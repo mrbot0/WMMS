@@ -3,6 +3,18 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.15.0 — 2026-11-28
+
+**Central server: protocol v2** (`wmm/agent/central.py`), so one central server, the one of Linux Maintenance
+Manager, manages Windows PCs and Linux machines together.
+
+- The PC sends the version of the protocol it speaks (`protocol: 2`) and its system. The central server of WMM ignores
+  both and keeps working as before; the one of LMM answers with the version both speak.
+- New job `settings`, only with the level *everything*: the centre may set the maintenance window, the high-risk
+  block, the reason, the confirmation with the PC name, approvals, automatic rollback, data retention, the
+  organisation name and offline mode. Each value is checked as if typed in Settings; other keys are refused.
+- Jobs of a kind this PC does not know are refused with the reason.
+
 ## 2.14.0 — 2026-11-09
 
 **Services: an analysis of this PC instead of a fixed list** (`wmm/agent/service_audit.py`).

@@ -2,6 +2,23 @@
 
 CHANGELOG = [
     {
+        "version": "2.15.0",
+        "date": "2026-11-28",
+        "title": "Central server: protocol v2, for one centre with Linux Maintenance Manager",
+        "highlights": [
+            "The PC tells the central server which version of the protocol it speaks (v2). The central server of Linux "
+            "Maintenance Manager manages these PCs together with Linux machines, and imports the backup of this server.",
+            "A central server that speaks v2 may set a few company rules on this PC: maintenance window, high-risk block, "
+            "reason, confirmation with the PC name, approvals, automatic rollback, data retention, organisation name and "
+            "offline mode. Only with the level 'everything' in Settings, each value checked as if typed here.",
+        ],
+        "changes": [
+            "Jobs of a kind this PC does not know (tools, packages, modules, access of Linux machines) are refused with the "
+            "reason, instead of reaching the runner.",
+            "With the central server of WMM nothing changes: it ignores the version and keeps sending the jobs of 2.12.",
+        ],
+    },
+    {
         "version": "2.14.0",
         "date": "2026-11-09",
         "title": "Services: an analysis of this PC instead of a fixed list",
