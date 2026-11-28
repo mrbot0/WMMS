@@ -35,6 +35,13 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 JOB_KINDS = ("actions", "winget", "policy", "baseline", "inventory", "relocate")
 HOST = re.compile(r"[A-Za-z0-9][\w.\-]{0,252}")
 LEVELS = ("reports", "safe", "all")
+# Protocol v2 (2.15): the agent says which version it speaks; the server of Linux Maintenance Manager (the successor
+# of this server, one centre for Windows and Linux) answers with the version both speak and may send the v2 jobs. Of
+# those this PC understands only "settings", and only the keys below, which a company may want the same everywhere.
+PROTOCOL = 2
+V2_KINDS = ("settings",)
+CENTRAL_SETTINGS = ("maint_window", "block_high_risk", "require_reason", "confirm_high_with_name", "approval_levels",
+                    "auto_rollback", "retention", "org_name", "offline")
 OFFLINE_MINUTES = 30
 
 SCHEMA = """
@@ -704,6 +711,8 @@ def allowed_job(livello: str, lavoro: dict) -> Optional[str]:
     """Why this PC refuses a job, or None. Decided here, whatever the server asks."""
     from . import actions
     tipo, carico = lavoro.get("kind"), lavoro.get("payload") or {}
+    if tipo not in JOB_KINDS and tipo not in V2_KINDS:
+        return f"this PC does not understand '{tipo}' jobs"
     if tipo in ("inventory", "baseline") and not carico.get("fix"):
         return None
     if tipo == "actions":
@@ -756,7 +765,8 @@ class Client:
         except (OSError, ValueError):
             raise CentralError("This PC is not enrolled.", 409) from None
         s = client_settings(self.data_dir)
-        corpo = {"version": self.version, "level": s["level"], "summary": self.summary(), "results": self._pending}
+        corpo = {"protocol": PROTOCOL, "os": "windows", "version": self.version, "level": s["level"],
+                 "summary": self.summary(), "results": self._pending}
         oggi = datetime.now().date().isoformat()
         if not (s["inventory_at"] or "").startswith(oggi):
             corpo["inventory"] = collect_inventory()
@@ -778,11 +788,32 @@ class Client:
             if motivo:
                 self._pending.append({"job_id": lavoro["job_id"], "status": "error", "result": {"error": motivo}})
                 continue
+            if lavoro.get("kind") == "settings":
+                self._pending.append({"job_id": lavoro["job_id"], **self._settings(lavoro.get("payload") or {})})
+                continue
             try:
                 self._pending.append({"job_id": lavoro["job_id"], "status": "done", "result": self.execute(lavoro)})
             except Exception as e:  # noqa: BLE001 - one failed job does not stop the others
                 self._pending.append({"job_id": lavoro["job_id"], "status": "error", "result": {"error": str(e)[:300]}})
         return risposta
+
+    def _settings(self, carico: dict) -> dict:
+        """Settings sent by the centre (v2): only CENTRAL_SETTINGS, each checked as if typed in Settings."""
+        from . import appsettings
+        grezzi = carico.get("values")
+        valori: dict = grezzi if isinstance(grezzi, dict) else {}
+        rifiutati = {k: "not a setting the central server may change on this PC" for k in valori if k not in CENTRAL_SETTINGS}
+        scelti = {k: v for k, v in valori.items() if k in CENTRAL_SETTINGS}
+        for k in list(scelti):
+            try:
+                appsettings.validate(k, scelti[k])
+            except appsettings.SettingsError as e:
+                rifiutati[k] = str(e)[:200]
+                del scelti[k]
+        if scelti:
+            appsettings.save(self.data_dir, scelti)
+        return {"status": "done" if scelti or not valori else "error",
+                "result": {"applied": sorted(scelti), "refused": rifiutati}}
 
     def _relocate(self, carico: dict) -> dict:
         """Calls the server at a new address from the next contact. The pinned fingerprint does not change, so only a
