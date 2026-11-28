@@ -800,7 +800,8 @@ class Client:
     def _settings(self, carico: dict) -> dict:
         """Settings sent by the centre (v2): only CENTRAL_SETTINGS, each checked as if typed in Settings."""
         from . import appsettings
-        valori = carico.get("values") if isinstance(carico.get("values"), dict) else {}
+        grezzi = carico.get("values")
+        valori: dict = grezzi if isinstance(grezzi, dict) else {}
         rifiutati = {k: "not a setting the central server may change on this PC" for k in valori if k not in CENTRAL_SETTINGS}
         scelti = {k: v for k, v in valori.items() if k in CENTRAL_SETTINGS}
         for k in list(scelti):
