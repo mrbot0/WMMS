@@ -39,7 +39,77 @@ LEVELS = ("reports", "safe", "all")
 # of this server, one centre for Windows and Linux) answers with the version both speak and may send the v2 jobs. Of
 # those this PC understands only "settings", and only the keys below, which a company may want the same everywhere.
 PROTOCOL = 2
-V2_KINDS = ("settings",)
+V2_KINDS = ("settings", "remote_desktop")
+RDP_PORT = 3389
+
+
+def rdp_enabled() -> bool:
+    """Remote Desktop is turned on in Windows (Settings, System, Remote Desktop). WMM never turns it on by itself."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Terminal Server") as k:
+            return int(winreg.QueryValueEx(k, "fDenyTSConnections")[0]) == 0
+    except (ImportError, OSError, ValueError):
+        return False
+
+
+def _pipe(a, b, until: float) -> None:
+    def one(src, dst) -> None:
+        try:
+            while time.time() < until:
+                src.settimeout(max(1.0, min(30.0, until - time.time())))
+                try:
+                    data = src.recv(65536)
+                except OSError as e:
+                    if "timed out" in str(e):
+                        continue
+                    break
+                if not data:
+                    break
+                dst.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for s in (src, dst):
+                with contextlib.suppress(OSError):
+                    s.shutdown(2)
+    t = threading.Thread(target=one, args=(b, a), daemon=True)
+    t.start()
+    one(a, b)
+    t.join(timeout=5)
+
+
+def connect_remote(host: str, relay_port: int, fingerprint: str, session: str, token: str, minutes: int,
+                   local_port: int = RDP_PORT, opener=None) -> threading.Thread:
+    """Remote desktop (LMM 0.6+ central server): the RDP of this PC, reached on localhost only, joined to the relay
+    of the centre over TLS with the pinned certificate and the one-time token of the session."""
+    import socket
+    local = socket.create_connection(("127.0.0.1", local_port), timeout=10)
+    try:
+        if opener is None:
+            from . import tlsutil
+            remote, _ = tlsutil.pinned_connection(host.strip("[]"), int(relay_port), fingerprint, timeout=20)
+        else:
+            remote = opener(host, relay_port, fingerprint)
+        remote.sendall((json.dumps({"session": session, "token": token}) + "\n").encode("utf-8"))
+        risposta = b""
+        while not risposta.endswith(b"\n") and len(risposta) < 256:
+            pezzo = remote.recv(256)
+            if not pezzo:
+                break
+            risposta += pezzo
+        if not json.loads(risposta.decode("utf-8") or "{}").get("ok"):
+            remote.close()
+            raise CentralError("the central server refused the session (expired or already used)", 403)
+    except BaseException:
+        local.close()
+        raise
+    t = threading.Thread(target=_pipe, args=(local, remote, time.time() + minutes * 60), daemon=True,
+                         name=f"wmm-remote-{session}")
+    t.start()
+    return t
+
+
 CENTRAL_SETTINGS = ("maint_window", "block_high_risk", "require_reason", "confirm_high_with_name", "approval_levels",
                     "auto_rollback", "retention", "org_name", "offline")
 OFFLINE_MINUTES = 30
@@ -791,11 +861,33 @@ class Client:
             if lavoro.get("kind") == "settings":
                 self._pending.append({"job_id": lavoro["job_id"], **self._settings(lavoro.get("payload") or {})})
                 continue
+            if lavoro.get("kind") == "remote_desktop":
+                self._pending.append({"job_id": lavoro["job_id"], **self._remote(d, lavoro.get("payload") or {})})
+                continue
             try:
                 self._pending.append({"job_id": lavoro["job_id"], "status": "done", "result": self.execute(lavoro)})
             except Exception as e:  # noqa: BLE001 - one failed job does not stop the others
                 self._pending.append({"job_id": lavoro["job_id"], "status": "error", "result": {"error": str(e)[:300]}})
         return risposta
+
+    def _remote(self, d: dict, carico: dict, enabled=rdp_enabled, opener=None) -> dict:
+        """A remote desktop session asked by the centre (v2): RDP only, and only when Remote Desktop is already on in
+        Windows; the person who signs in still needs a Windows account of this PC."""
+        if carico.get("protocol") != "rdp":
+            return {"status": "error", "result": {"error": "this PC offers remote desktop over RDP only"}}
+        if not enabled():
+            return {"status": "error", "result": {"error": "Remote Desktop is off on this PC: turn it on in Settings, "
+                                                           "System, Remote Desktop (Windows Pro or Server)"}}
+        try:
+            minuti = int(carico.get("minutes", 60))
+            connect_remote(str(d["server"]), int(carico.get("relay_port", 8771)), str(d["fingerprint"]),
+                           str(carico.get("session", "")), str(carico.get("token", "")), max(5, min(minuti, 240)),
+                           opener=opener)
+        except ConnectionRefusedError:
+            return {"status": "error", "result": {"error": "nothing answers on 127.0.0.1:3389 (Remote Desktop service)"}}
+        except (OSError, CentralError, ValueError) as e:
+            return {"status": "error", "result": {"error": str(e)[:200]}}
+        return {"status": "done", "result": {"session": carico.get("session"), "connected": True}}
 
     def _settings(self, carico: dict) -> dict:
         """Settings sent by the centre (v2): only CENTRAL_SETTINGS, each checked as if typed in Settings."""

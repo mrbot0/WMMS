@@ -3,6 +3,16 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.16.0 — 2026-11-29
+
+**Remote desktop through the central server** (`wmm/agent/central.py`).
+
+- New job `remote_desktop` (protocol v2), only with the level *everything*: the PC connects out to the relay of the
+  central server of Linux Maintenance Manager (TLS, pinned certificate, one-time token) and joins its own Remote
+  Desktop on 127.0.0.1:3389 to it, at most 4 hours. Works behind NAT; nothing new listens on the network.
+- Only when Remote Desktop is already on in Windows: WMM never turns it on, and the person signs in with a Windows
+  account of this PC.
+
 ## 2.15.0 — 2026-11-28
 
 **Central server: protocol v2** (`wmm/agent/central.py`), so one central server, the one of Linux Maintenance
