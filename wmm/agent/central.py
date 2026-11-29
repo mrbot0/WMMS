@@ -108,6 +108,8 @@ def connect_remote(host: str, relay_port: int, fingerprint: str, session: str, t
                          name=f"wmm-remote-{session}")
     t.start()
     return t
+
+
 CENTRAL_SETTINGS = ("maint_window", "block_high_risk", "require_reason", "confirm_high_with_name", "approval_levels",
                     "auto_rollback", "retention", "org_name", "offline")
 OFFLINE_MINUTES = 30

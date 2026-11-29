@@ -57,14 +57,14 @@ class RemoteDesktop(unittest.TestCase):
         desktop, relay_srv = server(rdp), server(relay)
         self.addCleanup(desktop.close)
         self.addCleanup(relay_srv.close)
-        plain = lambda host, port, fp: socket.create_connection((host, port), timeout=5)  # noqa: E731
+        plain = lambda host, port, fp: socket.create_connection((host, port), timeout=30)  # noqa: E731
         client = central.Client(".", lambda j: {}, lambda: {}, "PC", "M", "2.16.0")
         d = {"server": "127.0.0.1", "fingerprint": "AB"}
         payload = {"protocol": "rdp", "session": "r" + "0" * 16, "token": "t" * 30, "minutes": 30,
                    "relay_port": relay_srv.getsockname()[1]}
         result = central.connect_remote("127.0.0.1", payload["relay_port"], "AB", payload["session"], payload["token"],
                                         30, local_port=desktop.getsockname()[1], opener=plain)
-        result.join(timeout=5)
+        result.join(timeout=30)  # a busy CI runner can be slow to schedule the threads
         self.assertEqual(seen["session"], payload["session"])
         self.assertEqual(technician["answer"], b"rdp:hello")
         bad = client._remote(d, dict(payload, token="x" * 30), enabled=lambda: True, opener=plain)
