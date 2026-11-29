@@ -2,6 +2,21 @@
 
 CHANGELOG = [
     {
+        "version": "2.16.0",
+        "date": "2026-11-29",
+        "title": "Remote desktop through the central server",
+        "highlights": [
+            "A technician at the console of the central server (Linux Maintenance Manager) can open a remote desktop "
+            "session to this PC, also behind NAT: the PC connects out to the centre with the pinned certificate and a "
+            "one-time token, and joins its own Remote Desktop (RDP) on localhost to it for the time of the session.",
+            "Only with the level 'everything' in Settings, and only when Remote Desktop is already on in Windows: WMM "
+            "never turns it on by itself, and the person still signs in with a Windows account of this PC.",
+        ],
+        "changes": [
+            "New job remote_desktop of protocol v2; the session lasts at most 4 hours and ends when either side closes.",
+        ],
+    },
+    {
         "version": "2.15.0",
         "date": "2026-11-28",
         "title": "Central server: protocol v2, for one centre with Linux Maintenance Manager",
