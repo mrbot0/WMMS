@@ -40,35 +40,35 @@ class RemoteDesktop(unittest.TestCase):
         self.assertIn("Remote Desktop is off", client._remote(d, {"protocol": "rdp"}, enabled=lambda: False)["result"]["error"])
 
     def test_the_session_reaches_the_rdp_of_this_pc(self):
-        seen = {}
-        technician = {}
-
-        def relay(conn):
-            hello = b""
-            while not hello.endswith(b"\n"):
-                hello += conn.recv(256)
-            seen.update(json.loads(hello))
-            ok = seen["token"] == "t" * 30
-            conn.sendall(b'{"ok": true}\n' if ok else b'{"ok": false}\n')
-            if ok:
-                conn.sendall(b"hello")
-                technician["answer"] = conn.recv(100)
-            conn.close()
-        desktop, relay_srv = server(rdp), server(relay)
+        desktop = server(rdp)
         self.addCleanup(desktop.close)
-        self.addCleanup(relay_srv.close)
-        plain = lambda host, port, fp: socket.create_connection((host, port), timeout=30)  # noqa: E731
-        client = central.Client(".", lambda j: {}, lambda: {}, "PC", "M", "2.16.0")
-        d = {"server": "127.0.0.1", "fingerprint": "AB"}
-        payload = {"protocol": "rdp", "session": "r" + "0" * 16, "token": "t" * 30, "minutes": 30,
-                   "relay_port": relay_srv.getsockname()[1]}
-        result = central.connect_remote("127.0.0.1", payload["relay_port"], "AB", payload["session"], payload["token"],
-                                        30, local_port=desktop.getsockname()[1], opener=plain)
-        result.join(timeout=30)  # a busy CI runner can be slow to schedule the threads
-        self.assertEqual(seen["session"], payload["session"])
-        self.assertEqual(technician["answer"], b"rdp:hello")
-        bad = client._remote(d, dict(payload, token="x" * 30), enabled=lambda: True, opener=plain)
-        self.assertEqual(bad["status"], "error")  # the relay refused it (or nothing answers on 3389 here)
+        relay, pc_end = socket.socketpair()  # the relay of the centre: one end of a pair, no accept thread needed
+        self.addCleanup(relay.close)
+        relay.settimeout(30)
+        pc_end.settimeout(30)
+        relay.sendall(b'{"ok": true}\n')
+        session, token = "r" + "0" * 16, "t" * 30
+        result = central.connect_remote("127.0.0.1", 8771, "AB", session, token, 30,
+                                        local_port=desktop.getsockname()[1], opener=lambda host, port, fp: pc_end)
+        hello = b""
+        while not hello.endswith(b"\n"):
+            hello += relay.recv(256)
+        self.assertEqual(json.loads(hello), {"session": session, "token": token})
+        relay.sendall(b"hello")
+        self.assertEqual(relay.recv(100), b"rdp:hello")  # the technician reaches the RDP of this PC
+        relay.close()
+        result.join(timeout=30)
+
+    def test_a_refused_session_closes_everything(self):
+        desktop = server(rdp)
+        self.addCleanup(desktop.close)
+        relay, pc_end = socket.socketpair()
+        self.addCleanup(relay.close)
+        pc_end.settimeout(30)
+        relay.sendall(b'{"ok": false}\n')
+        with self.assertRaises(central.CentralError):
+            central.connect_remote("127.0.0.1", 8771, "AB", "r" + "0" * 16, "x" * 30, 30,
+                                   local_port=desktop.getsockname()[1], opener=lambda host, port, fp: pc_end)
 
 
 if __name__ == "__main__":
