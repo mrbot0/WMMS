@@ -48,7 +48,7 @@
           '<div class="grid grid-2">' + UI.card("Devices with errors", deviceTable, "", "card-flush") + UI.card("Recent update history", history, "", "card-flush") + "</div>" +
           '<div class="grid">' + UI.card("Third-party drivers", '<div id="drivers-table"></div>', "", "card-flush") + "</div>" +
           '<div class="grid">' + parts.recommendations + "</div>" + '<div class="grid">' + parts.actions + "</div>" +
-          '<div class="grid grid-2">' + parts.trend + parts.runs + "</div>";
+          '<div class="grid grid-2">' + parts.trend + parts.runs + "</div>" + Updates222.html;
 
         Components.dataTable(el.querySelector("#pending-table"), {
           rows: pending, exportName: "wmm-pending-updates", placeholder: "Search updates…", pageSize: 8, empty: d.search_ok === false ? "Windows Update could not be searched." : "No pending updates.",
@@ -73,7 +73,8 @@
             } }
           ]
         });
-        UI.bindArea(el, "updates", function () { self.render(el, App); });
+        UI.bindArea(el, "updates", function () { self.render(el, App); }, Updates222.TABS);
+        Updates222.render(el);
       });
     }
   };

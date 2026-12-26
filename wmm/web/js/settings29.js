@@ -218,7 +218,7 @@
   }
 
   // ---------- app and connections ----------
-  var SERVICES = [["update_check", "Program updates (GitHub)"], ["kev", "CISA catalog of exploited vulnerabilities"], ["virustotal", "VirusTotal lookups"],
+  var SERVICES = [["update_check", "Program updates (GitHub)"], ["kev", "CISA catalog of exploited vulnerabilities"], ["virustotal", "VirusTotal lookups"], ["pwned", "Check of stolen passwords (Have I Been Pwned)"],
     ["assistant", "Assistant (Anthropic)"], ["telegram", "Telegram alerts"], ["webhook", "Webhook alerts"]];
   function app(box) {
     API.get("/app-settings").then(function (r) {

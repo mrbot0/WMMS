@@ -92,6 +92,9 @@
   };
   ICONS.fleet = '<rect x="2" y="4" width="9" height="7" rx="1.5"/><rect x="13" y="4" width="9" height="7" rx="1.5"/><rect x="7.5" y="15" width="9" height="6" rx="1.5"/>' +
     '<path d="M6.5 11v2h11v-2M12 13v2"/>';
+  ICONS.camera = '<path d="M4 8a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M15 11l5-3v8l-5-3"/>';
+  ICONS.mic = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>';
+  ICONS.pin = '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>';
   ICONS.netscan = '<circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5.5" r="2"/><circle cx="19.5" cy="5.5" r="2"/><circle cx="4.5" cy="18.5" r="2"/>' +
     '<circle cx="19.5" cy="18.5" r="2"/><path d="M6 7l4 3M18 7l-4 3M6 17l4-3M18 17l-4-3"/>';
   ICONS.power = '<path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/>';
@@ -616,6 +619,7 @@
         var on = b.getAttribute("data-page-tab") === id;
         b.setAttribute("aria-selected", String(on));
         b.tabIndex = on ? 0 : -1;
+        if (on) requestAnimationFrame(function () { if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = b.offsetLeft - bar.offsetLeft - 40; });  // a narrow screen shows two tabs of six
       });
       if (window.FX && FX.pageEnter) owner.forEach(function (o) { if (o[1] === id) FX.pageEnter(o[0]); });
     }

@@ -16,7 +16,8 @@
   function whenSeen(el, run) {
     if (!el) return;
     if (!window.IntersectionObserver) { run(); return; }
-    var o = new IntersectionObserver(function (list) { if (list.some(function (x) { return x.isIntersecting; })) { o.disconnect(); run(); } });
+    // A little before it is on screen: on a phone the cards above push the tab below the edge, and it looked empty.
+    var o = new IntersectionObserver(function (list) { if (list.some(function (x) { return x.isIntersecting; })) { o.disconnect(); run(); } }, { root: el.closest("#scroller"), rootMargin: "800px 0px" });
     o.observe(el);
   }
   // Asks again every `ms` while `load` says so and the page is still there.

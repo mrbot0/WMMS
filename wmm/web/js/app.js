@@ -34,7 +34,17 @@
     "network.block": { id: "network.block", title: "Internet of a program blocked or allowed", area: "network", risk: "moderate" },
     "network.doh": { id: "network.doh", title: "Encrypted DNS changed", area: "network", risk: "moderate" },
     "network.wake": { id: "network.wake", title: "Turning on from the network changed", area: "network", risk: "moderate" },
-    "network.lan_speed": { id: "network.lan_speed", title: "Speed test between two PCs", area: "network", risk: "moderate" }
+    "network.lan_speed": { id: "network.lan_speed", title: "Speed test between two PCs", area: "network", risk: "moderate" },
+    "security.app_permission": { id: "security.app_permission", title: "Permission of an app blocked or given back", area: "security", risk: "moderate" },
+    "security.quarantine": { id: "security.quarantine", title: "Program put in quarantine or taken out", area: "security", risk: "moderate" },
+    "security.quarantine_delete": { id: "security.quarantine_delete", title: "Program deleted from the quarantine", area: "security", risk: "moderate" },
+    "apps.install": { id: "apps.install", title: "Programs installed", area: "startup", risk: "moderate" },
+    "apps.pc_move": { id: "apps.pc_move", title: "Settings brought from another PC", area: "startup", risk: "moderate" },
+    "updates.remove": { id: "updates.remove", title: "Update of Windows removed", area: "updates", risk: "high" },
+    "updates.pause": { id: "updates.pause", title: "Updates of Windows paused", area: "updates", risk: "moderate" },
+    "updates.driver_backup": { id: "updates.driver_backup", title: "Copy of the drivers", area: "updates", risk: "safe" },
+    "updates.driver_restore": { id: "updates.driver_restore", title: "Drivers put back from a copy", area: "updates", risk: "high" },
+    "updates.driver_delete": { id: "updates.driver_delete", title: "Copy of the drivers deleted", area: "updates", risk: "moderate" }
   };
   var state = { info: null, actions: {}, page: null, job: null, poll: null, rendering: 0, scores: {}, scanned: {}, leave: [], scanning: false, connected: true,
     scrollPos: {}, playbooks: [] };
@@ -726,7 +736,11 @@
       ["Move a game or a folder to another disk", "folder", "space steam epic junction", "storage?tab=move"],
       ["Internet traffic of each program", "network", "usage data gigabytes who uses the internet block firewall", "network?tab=programs"], ["Why is the internet slow?", "globe", "ping traceroute delay lag path provider", "network?tab=connection"],
       ["Encrypted DNS", "lock", "doh cloudflare quad9 google privacy names", "network?tab=connection"], ["Speed between two PCs of the house", "gauge", "lan cable wifi test iperf", "network?tab=home"],
-      ["Turn on another PC", "power", "wake on lan magic packet sleep", "network?tab=home"], ["Wi-Fi for the guests", "network", "qr code password share phone", "network?tab=home"]].forEach(function (c) {
+      ["Turn on another PC", "power", "wake on lan magic packet sleep", "network?tab=home"], ["Wi-Fi for the guests", "network", "qr code password share phone", "network?tab=home"],
+      ["Who used the webcam and the microphone", "camera", "camera privacy spy location permissions apps", "security?tab=privacy"], ["Was my password stolen?", "lock", "pwned breach leak hacked check", "security?tab=privacy"],
+      ["Uninstall several programs together", "trash", "remove bulk delete leftovers", "apps?tab=programs"], ["Programs for a new PC", "download", "install pack ninite winget firefox chrome", "apps?tab=newpc"],
+      ["Move to a new PC", "sparkle", "transfer migrate wifi printers settings old", "apps?tab=newpc"], ["Remove an update of Windows", "history", "uninstall kb rollback pause", "updates?tab=installed"],
+      ["Copy of the drivers", "download", "backup restore export reinstall", "updates?tab=drivers"]].forEach(function (c) {
       if (!window.Auth || Auth.canSee(c[3].split("?")[0])) list.push({ group: "Commands", title: c[0], icon: c[1], keywords: c[2], run: function () { location.hash = "#/" + c[3]; } });
     });
     list.push({ group: "Commands", title: "Scan all areas", icon: "refresh", run: scanAll });

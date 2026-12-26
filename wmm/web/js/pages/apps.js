@@ -69,7 +69,7 @@
       UI.kpi("To review", Components.num(review), "remote access, optimizers, unknown publishers", review ? "warning" : "ok") +
       UI.kpi("Not used for months", Components.num(unused.length), unusedMb ? size(unusedMb) + " to free" : "", unused.length ? "warning" : "ok") +
       UI.kpi("Browser caches", size(cacheMb), browsers.length + " browsers", cacheMb > 1024 ? "warning" : "info") + "</div>" +
-      overview(apps, d) + programs() + security(apps, d) + updates(d) + storeCard(store) + browserCards(browsers, inst);
+      overview(apps, d) + programs() + security(apps, d) + updates(d) + storeCard(store) + browserCards(browsers, inst) + Apps222.html;
     el.innerHTML = "";
     el.appendChild(root);
 
@@ -80,8 +80,12 @@
       { id: "security", label: "Security" + (risky + review ? " (" + (risky + review) + ")" : ""), icon: "security" },
       { id: "updates", label: "Updates", icon: "updates" },
       { id: "store", label: "Store apps (" + store.length + ")", icon: "explorer" },
-      { id: "browsers", label: "Browsers & leftovers" + (cacheMb >= 100 ? " (" + size(cacheMb) + ")" : ""), icon: "cleanup" }
+      { id: "browsers", label: "Browsers & leftovers" + (cacheMb >= 100 ? " (" + size(cacheMb) + ")" : ""), icon: "cleanup" },
+      Apps222.TAB
     ], { sharedHead: true });
+    Apps222.render(root, d, rescan);
+    var bulkPanel = root.querySelector("[data-bulk-panel]");
+    Apps222.follow(bulkPanel, rescan);  // a list started before this page was opened
     if (window.Upgrade) {
       Upgrade.setApps(d);
       var pending = Upgrade.takePendingApp();  // a program chosen in the command palette
@@ -99,6 +103,7 @@
       Components.dataTable(fresh, {
         rows: apps.filter(inView(view)), exportName: "wmm-applications", placeholder: "Search programs, publishers, versions…", sort: "name", pageSize: 25,
         empty: "No program in this view.",
+        select: !window.Auth || Auth.can("apps.manage") ? { key: "id", actions: [{ label: "Uninstall the selected", icon: "trash", cls: "btn-danger", run: function (sel) { return Apps222.uninstall(sel, bulkPanel, rescan); } }] } : null,
         filters: [{ key: "category", label: "All kinds", options: Object.keys(CATEGORY).map(function (k) { return [k, CATEGORY[k]]; }) },
           { key: "usage", label: "Any use", options: Object.keys(USAGE).map(function (k) { return [k, USAGE[k]]; }) }],
         columns: [
@@ -399,7 +404,7 @@
   }
 
   function programs() {
-    return '<div data-tab-group="programs"><div class="grid">' + UI.card("Installed programs",
+    return '<div data-tab-group="programs"><div data-bulk-panel aria-live="polite"></div><div class="grid">' + UI.card("Installed programs",
       '<div class="apps-views"><div class="segmented" role="radiogroup" aria-label="View">' + VIEWS.map(function (v) {
         return '<button type="button" role="radio" data-apps-view="' + v[0] + '" aria-checked="false">' + esc(v[1]) + "</button>";
       }).join("") + '</div></div><div id="apps-table"></div>', "", "card-flush") + "</div></div>";

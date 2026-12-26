@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -19,6 +20,7 @@ I18N_SCRIPT = Path(__file__).parent / "e2e" / "i18n_check.js"
 FLOWS_SCRIPT = Path(__file__).parent / "e2e" / "flows_check.js"
 SPEED_SCRIPT = Path(__file__).parent / "e2e" / "speed_check.js"
 NETWORK_SCRIPT = Path(__file__).parent / "e2e" / "network_check.js"
+PRIVACY_SCRIPT = Path(__file__).parent / "e2e" / "privacy_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -266,6 +268,62 @@ class Console(unittest.TestCase):
             esito = json.loads(risultato.stdout or "{}")
         except ValueError:
             self.fail(f"no result from the network check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertEqual(left_in_english(esito["misses"]), [])
+        self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
+
+    def test_privacy_and_programs(self):
+        """2.22: the new tabs of Security, Applications and Updates, in Italian, also at the width of a phone. The changes are
+        made for the page, but what would touch this PC (uninstallers, winget, policies, DISM, pnputil) is given here."""
+        from wmm.agent import apps, consent, driverstore, pcmove, pwned, quarantine, suspicious, winupdates
+        oggi = "2026-12-26T09:30:00"
+        zoom = {"capability": "webcam", "app": "C:\\Zoom\\Zoom.exe", "name": "Zoom", "desktop": True, "system": False, "last": oggi, "until": None, "times": 1, "seconds": 4000, "now": True, "refused": 0, "recent": []}
+        usi = [zoom, dict(zoom, capability="microphone", now=False, until=oggi, times=7), dict(zoom, capability="location", app="Meteo_8wekyb3d8bbwe", name="Meteo", desktop=False, now=False, last="", times=0, seconds=0, refused=2)]
+        permessi = {"permissions": [{"id": k, "name": v[0], "policy": bool(v[1])} for k, v in consent.PERMISSIONS.items()], "desktop": {"webcam": 1},
+                    "apps": [{"id": "Meteo_8wekyb3d8bbwe", "name": "Meteo", "allowed": 2, "can": {"location": "allow", "webcam": "blocked", "microphone": "forced", "broadFileSystemAccess": "allow", "contacts": "deny", "email": "ask"}}]}
+        spia = {"path": "C:\\Temp\\spia.exe", "name": "spia.exe", "sha256": "ab", "level": "high", "reasons": ["Unsigned"], "reasons_it": ["Senza firma"], "sources": [{"source": "running"}], "signer": "", "company": ""}
+        ultimo = {"checked": oggi, "items": 1, "files": 1, "rows": [spia], "counts": {"high": 1, "medium": 0, "low": 0}, "virustotal": False}
+        chiusi = []
+
+        def programma(c, nome, **altro):
+            return dict({"id": c * 16, "name": nome, "publisher": "Foo", "version": "1.0", "installed": "2026-01-01", "size_mb": 10.0, "key": "k", "scope": "machine", "uninstall": "x.exe", "quiet": True, "folder": "", "broken": False, "url": "",
+                         "category": "app", "startup": False, "last_used": None, "issues": [], "status": "ok", "usage": "unknown", "days_unused": None, "removable": True}, **altro)
+        programmi = [programma("a", "Alfa"), programma("b", "Beta", quiet=False), programma("c", "Gamma Runtime", category="runtime"), programma("d", "Delta", uninstall="", removable=False), programma("e", "Mozilla Firefox")]
+        elenco = {"apps": programmi, "store": [], "browsers": [], "installers": [], "suggestions": [], "errors": [], "usage_source": "", "winget": True, "scanned": oggi, "rules": dict(apps.RULES_INFO)}
+        rete = {"ssid": "Casa", "kind": "wpa2psk", "hidden": False, "key": "segreta99"}
+        vecchio = pcmove.clean({"format": "wmm-pc/1", "pc": "VECCHIO", "date": oggi, "programs": ["Git.Git"], "wifi": [rete], "printers": ["\\\\srv\\hp"], "drives": [{"letter": "Z", "path": "\\\\nas\\foto"}], "preferences": {"seconds": 1}})
+        copia = {"id": "here/2026", "path": "C:\\Copie\\2026", "date": oggi, "pc": "PC", "bytes": 5 << 20, "drivers": [{"id": "a/a.inf", "name": "a.inf", "maker": "Intel", "kind": "Network", "version": "1.2", "date": "2025-09-14"},
+                                                                                                                   {"id": "b/b.inf", "name": "b.inf", "maker": "Realtek", "kind": "Audio", "version": "3", "date": ""}]}
+
+        def piano(esiti):
+            def lavora(voce, coda):
+                time.sleep(1)
+                return esiti.get(voce["name"], ("done", ""))
+            return lavora
+        finti = [(consent, "view", lambda d: {"rows": usi, "source": "admin", "bytes": 0, "days": 30, "last": oggi}), (consent, "permissions", lambda: permessi), (consent, "block", lambda *a: {}),
+                 (pwned, "ending", lambda x: {"1E4C9B93F3F0682250B6CF8331B7EE68FD8": 9545824} if x == "5BAA6" else {}),
+                 (suspicious, "last", lambda d: ultimo), (quarantine, "check", lambda p: p), (quarantine, "isolate", lambda *a: chiusi.append({"id": "0" * 12, "name": "spia.exe", "path": spia["path"], "date": oggi, "bytes": 9, "why": ""}) or {}),
+                 (quarantine, "entries", lambda d: list(chiusi)), (quarantine, "restore", lambda d, i: chiusi.clear() or {}),
+                 (apps, "scan", lambda *a, **k: elenco), (apps, "read_installed", lambda: programmi), (apps, "recycle", lambda p: None),
+                 (apps, "leftovers", lambda a, altri: [{"id": a["id"][:12], "kind": "folder", "path": "C:\\ProgramData\\" + a["name"], "size_mb": 3.0}, {"id": "f" * 12, "kind": "folder", "path": "C:\\Users\\io\\AppData\\Roaming\\" + a["name"], "size_mb": 1.0}]),
+                 (pcmove, "collect", lambda parti, console: (dict(vecchio), ["printers: no spooler"])), (pcmove, "apply", lambda d: {"done": 4, "errors": []}),
+                 (winupdates, "installed", lambda admin: [{"kb": "KB5143899", "title": "2026-12 Update", "kind": "Update", "date": "2026-12-16", "package": "Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.4061.1.9"},
+                                                          {"kb": "KB5054156", "title": "", "kind": "Update", "date": "", "package": ""}]),
+                 (winupdates, "remove", lambda p: time.sleep(1) or {"restart": True}), (winupdates, "pause", lambda g: {"until": oggi}),
+                 (driverstore, "places", lambda d: [{"id": "here", "path": "x", "free": 9 << 30}, {"id": "U", "path": "U:\\x", "free": 9 << 30}]), (driverstore, "backups", lambda d: [copia]),
+                 (driverstore, "export", lambda d, p: time.sleep(1) or {"drivers": 2, "path": "U:\\x"}), (driverstore, "restore", lambda d, i, s: {"done": len(s), "errors": [], "restart": False})]
+        for oggetto, nome, finto in finti:
+            p = mock.patch.object(oggetto, nome, finto)
+            p.start()
+            self.addCleanup(p.stop)
+        self.agent.removals._work = piano({"Beta": ("kept", "Its uninstaller closed without removing it.")})
+        self.agent.installs._work = piano({"GIMP": ("failed", "winget ended with code 5")})
+        risultato = subprocess.run(["node", str(PRIVACY_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+                                   env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the privacy check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
         self.assertEqual(left_in_english(esito["misses"]), [])
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])

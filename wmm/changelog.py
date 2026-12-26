@@ -2,6 +2,26 @@
 
 CHANGELOG = [
     {
+        "version": "2.22.0",
+        "date": "2026-12-26",
+        "title": "Privacy, programs and updates: who uses the webcam, several programs at once, a new PC",
+        "highlights": [
+            "Who used the webcam, the microphone and the location, when and for how long, and what each app may do",
+            "Uninstall several programs together, with what they leave behind",
+            "A new PC: the programs you want in one go, and Wi-Fi, printers and preferences from the old one",
+        ],
+        "changes": [
+            "Privacy (Security): every use of webcam, microphone and location in the last 30 days, and the permissions of the Store apps on one page, with a block for everyone",
+            "Was my password stolen? The password never leaves the page: only five characters of its fingerprint do",
+            "Quarantine for the suspicious programs: closed, scrambled in a closed folder, and back in place with one click",
+            "Applications: tick the programs to remove, they go one after the other and the leftovers are listed at the end",
+            "New PC (Applications): six groups of programs installed with winget, and a file with a password to move from the old PC",
+            "Installed updates (Updates): remove the one that broke something, after a restore point, and pause the next ones",
+            "Copy of the drivers (Updates): keep the ones that work, also on a USB drive, and put back only those you choose",
+            "The apps of the Store have the name you see in Start, also in the traffic of the network",
+        ],
+    },
+    {
         "version": "2.21.0",
         "date": "2026-12-26",
         "title": "The network of the house: who uses the internet, where the delay starts, the other PCs",

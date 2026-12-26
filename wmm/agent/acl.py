@@ -228,6 +228,22 @@ def set_list(percorso: Path, testo: str) -> None:
         raise OSError(ctypes.get_last_error(), "the permissions could not be set", str(percorso))
 
 
+def set_list_of(maniglia: int, testo: str) -> None:
+    """The same on a file already open (with the right to change its permissions): whatever has its name meanwhile."""
+    advapi, kernel = _api()
+    advapi.SetKernelObjectSecurity.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+    protetta, descrittore = testo.startswith("D:P"), ctypes.c_void_p()
+    if testo.startswith("D:AI"):
+        testo = "D:AR" + testo[2:]
+    if not testo.startswith("D:") or not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(testo, SDDL_REVISION, ctypes.byref(descrittore), None):
+        raise OSError("the permissions could not be read")
+    try:
+        if not advapi.SetKernelObjectSecurity(maniglia, DACL | (PROTECTED if protetta else UNPROTECTED), descrittore):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.LocalFree(descrittore)
+
+
 def _only(percorso: Path, ammessi: Set[str], protetto: bool) -> bool:
     padrone, fermo, voci = read(percorso)
     return padrone in ammessi and (fermo or not protetto) and bool(voci) and all(sid in ammessi and tipo == 0 for sid, _, tipo in voci)
