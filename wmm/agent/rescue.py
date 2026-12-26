@@ -11,6 +11,7 @@ import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import winreg
 import xml.etree.ElementTree as ET
@@ -289,6 +290,24 @@ def _no_link(cartella: Path, nome: str) -> None:
         raise RescueError(f"The folder {nome} of this USB drive is a link: delete it, then try again.")
 
 
+def _writable(fai: Callable, percorso: str, _errore: object) -> None:
+    try:
+        os.chmod(percorso, stat.S_IWRITE)  # the drivers of some makers are read-only files
+        fai(percorso)
+    except OSError:
+        pass  # whatever stays is found by _fresh
+
+
+def _fresh(cartella: Path, nome: str) -> None:
+    """An empty folder of our own. What cannot be deleted could be a link to somewhere else: then nothing is written."""
+    if os.path.lexists(cartella):
+        _no_link(cartella, nome)
+        shutil.rmtree(cartella, onerror=_writable)
+        if os.path.lexists(cartella):
+            raise RescueError(f"The folder {nome} of this USB drive cannot be emptied: delete it, then try again.")
+    cartella.mkdir()
+
+
 def add_tools(lettera: str, lingua: str = "en", con_driver: bool = True, trova: Callable[[], List[Path]] = _removable, run: driverstore.Run = driverstore._pnputil,
               elenco: Callable[[], List[str]] = network_and_disk_drivers) -> dict:
     """Writes the folder of the menu on a USB drive that starts. A folder of before is replaced file by file; the rest stays."""
@@ -312,14 +331,10 @@ def add_tools(lettera: str, lingua: str = "en", con_driver: bool = True, trova: 
     messi, male = 0, []
     if con_driver:
         dentro = cartella / "drivers"
-        shutil.rmtree(dentro, ignore_errors=True)  # written by this console: the ones of today take its place
-        dentro.mkdir(exist_ok=True)
-        _no_link(dentro, f"{FOLDER}\\drivers")  # a link is not deleted by the line above
+        _fresh(dentro, f"{FOLDER}\\drivers")  # written by this console: the ones of today take its place
         for inf in elenco():
             dove = dentro / inf[:-4]
-            shutil.rmtree(dove, ignore_errors=True)
-            dove.mkdir(exist_ok=True)
-            _no_link(dove, f"{FOLDER}\\drivers\\{inf[:-4]}")
+            dove.mkdir()
             try:
                 r = run(["/export-driver", inf, str(dove)])
                 if r.returncode == 0 and any(dove.rglob("*.inf")):

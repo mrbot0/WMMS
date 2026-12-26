@@ -2,6 +2,7 @@
 tests), nobody is measured, and the rescue menu runs with WMM_TRY=1: it prints its commands instead of running them."""
 import json
 import os
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -283,6 +284,18 @@ class RescueTests(unittest.TestCase):
         with self.assertRaisesRegex(rescue.RescueError, "is a link"):
             self.add()
         self.assertEqual([p.name for p in fuori.iterdir()], ["theirs.txt"])
+
+    def test_the_drivers_of_before_go_away_even_if_read_only(self):
+        self.ready()
+        self.add()
+        vecchio = self.usb / "WMM-Rescue" / "drivers" / "oem1" / "old.sys"
+        vecchio.write_text("old")
+        os.chmod(vecchio, stat.S_IREAD)
+        self.add()
+        self.assertFalse(vecchio.exists())
+        vecchio.write_text("held")
+        with open(vecchio), self.assertRaisesRegex(rescue.RescueError, "cannot be emptied"):  # a file in use stays: nothing is written near it
+            self.add()
 
     def test_a_recovery_key_is_never_written(self):
         self.ready()
