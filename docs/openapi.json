@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.19.0",
+  "version": "2.20.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -4384,6 +4384,32 @@
     }
    }
   },
+  "/api/v1/energy": {
+   "get": {
+    "operationId": "energy_get",
+    "summary": "Energy get",
+    "tags": [
+     "energy"
+    ],
+    "x-permissions": [
+     "view.performance"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
   "/api/v1/events": {
    "get": {
     "operationId": "event_list",
@@ -4480,6 +4506,228 @@
       }
      }
     ]
+   }
+  },
+  "/api/v1/files/delete-later": {
+   "post": {
+    "operationId": "files_delete_later",
+    "summary": "Files delete later",
+    "tags": [
+     "files"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.high"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/files/locks": {
+   "post": {
+    "operationId": "files_locks",
+    "summary": "Files locks",
+    "tags": [
+     "files"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/files/restore": {
+   "post": {
+    "operationId": "files_restore",
+    "summary": "Files restore",
+    "tags": [
+     "files"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/files/reveal": {
+   "post": {
+    "operationId": "files_reveal",
+    "summary": "Files reveal",
+    "tags": [
+     "files"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/files/search": {
+   "post": {
+    "operationId": "files_search",
+    "summary": "Files search",
+    "tags": [
+     "files"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/files/versions": {
+   "post": {
+    "operationId": "files_versions",
+    "summary": "Files versions",
+    "tags": [
+     "files"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/fleet": {
@@ -4828,6 +5076,104 @@
     ],
     "x-permissions": [
      "fleet.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/frames": {
+   "get": {
+    "operationId": "frames_get",
+    "summary": "Frames get",
+    "tags": [
+     "frames"
+    ],
+    "x-permissions": [
+     "view.performance"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "frames_start",
+    "summary": "Frames start",
+    "tags": [
+     "frames"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/frames/install": {
+   "post": {
+    "operationId": "frames_install",
+    "summary": "Frames install",
+    "tags": [
+     "frames"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.moderate"
     ],
     "responses": {
      "200": {
@@ -5637,6 +5983,226 @@
      },
      "403": {
       "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/move": {
+   "get": {
+    "operationId": "move_get",
+    "summary": "Move get",
+    "tags": [
+     "move"
+    ],
+    "x-permissions": [
+     "view.storage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "move_start",
+    "summary": "Move start",
+    "tags": [
+     "move"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.high"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/move/candidates": {
+   "post": {
+    "operationId": "move_candidates",
+    "summary": "Move candidates",
+    "tags": [
+     "move"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/move/check": {
+   "post": {
+    "operationId": "move_check",
+    "summary": "Move check",
+    "tags": [
+     "move"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.high"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/move/stop": {
+   "post": {
+    "operationId": "move_stop",
+    "summary": "Move stop",
+    "tags": [
+     "move"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.high"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/move/{script_id}/back": {
+   "post": {
+    "operationId": "move_back",
+    "summary": "Move back",
+    "tags": [
+     "move"
+    ],
+    "x-permissions": [
+     "view.storage",
+     "run.storage.high"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "script_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
      }
     }
    }
@@ -7519,6 +8085,154 @@
     }
    }
   },
+  "/api/v1/profiles": {
+   "get": {
+    "operationId": "profiles_get",
+    "summary": "Profiles get",
+    "tags": [
+     "profiles"
+    ],
+    "x-permissions": [
+     "view.performance"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/profiles/off": {
+   "post": {
+    "operationId": "profiles_off",
+    "summary": "Profiles off",
+    "tags": [
+     "profiles"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/profiles/triggers": {
+   "put": {
+    "operationId": "profiles_triggers",
+    "summary": "Profiles triggers",
+    "tags": [
+     "profiles"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/profiles/{action}/on": {
+   "post": {
+    "operationId": "profiles_on",
+    "summary": "Profiles on",
+    "tags": [
+     "profiles"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "action",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^game|work|quiet$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/recommendations": {
    "get": {
     "operationId": "recommendations",
@@ -7528,6 +8242,118 @@
     ],
     "x-permissions": [
      "view.recommendations"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/recorder": {
+   "get": {
+    "operationId": "recorder_get",
+    "summary": "Recorder get",
+    "tags": [
+     "recorder"
+    ],
+    "x-permissions": [
+     "view.performance"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "put": {
+    "operationId": "recorder_put",
+    "summary": "Recorder put",
+    "tags": [
+     "recorder"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "recorder_clear",
+    "summary": "Recorder clear",
+    "tags": [
+     "recorder"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/recorder/at": {
+   "get": {
+    "operationId": "recorder_at",
+    "summary": "Recorder at",
+    "tags": [
+     "recorder"
+    ],
+    "x-permissions": [
+     "view.performance"
     ],
     "responses": {
      "200": {
@@ -9675,6 +10501,67 @@
     }
    }
   },
+  "/api/v1/speed": {
+   "get": {
+    "operationId": "speed_get",
+    "summary": "Speed get",
+    "tags": [
+     "speed"
+    ],
+    "x-permissions": [
+     "view.performance"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "speed_post",
+    "summary": "Speed post",
+    "tags": [
+     "speed"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/startup/boot": {
    "get": {
     "operationId": "boot_get",
@@ -9736,6 +10623,104 @@
       }
      }
     ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/stress": {
+   "get": {
+    "operationId": "stress_get",
+    "summary": "Stress get",
+    "tags": [
+     "stress"
+    ],
+    "x-permissions": [
+     "view.performance"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "stress_start",
+    "summary": "Stress start",
+    "tags": [
+     "stress"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/stress/stop": {
+   "post": {
+    "operationId": "stress_stop",
+    "summary": "Stress stop",
+    "tags": [
+     "stress"
+    ],
+    "x-permissions": [
+     "view.performance",
+     "run.performance.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
     "requestBody": {
      "required": false,
      "content": {

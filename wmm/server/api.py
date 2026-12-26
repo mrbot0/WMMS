@@ -46,6 +46,7 @@ from .accounts_api import ACCOUNT_ROUTES, AccountsHandler
 from .enterprise_api import ENTERPRISE_ROUTES, AgentEnterprise, HandlerEnterprise
 from .routes212 import PLUS_ROUTES, AgentPlus, HandlerPlus
 from .routes213 import BACKUP_ROUTES, HandlerBackups
+from .routes220 import SPEED_ROUTES, AgentSpeed, HandlerSpeed
 
 WEB = Path(wmm.__file__).resolve().parent / "web"
 STATIC_FILES: Dict[str, Path] = {p.relative_to(WEB).as_posix(): p for p in WEB.rglob("*") if p.is_file() and p.name != "index.html"}
@@ -79,7 +80,7 @@ def _delay(corpo: dict) -> int:
         raise ApiError(400, "The delay must be a number of minutes.") from None
 
 
-class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
+class Agent(AgentSpeed, AgentPlus, AgentEnterprise, AgentFeatures):
     def __init__(self, data_dir: Path, preview: bool, admin: bool):
         self.data_dir = Path(data_dir)
         self.preview = preview
@@ -861,7 +862,7 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
 Route = Tuple[str, "re.Pattern[str]", Callable]
 
 
-class Handler(HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, HandlerFeatures, BaseHTTPRequestHandler):
+class Handler(HandlerSpeed, HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, HandlerFeatures, BaseHTTPRequestHandler):
     agent: Agent
     server_version = "WMM/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -1022,6 +1023,19 @@ class Handler(HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, H
         from ..agent import governance
         if governance.needs_approval(self.agent.data_dir, self.user, noti):  # a second person decides (2.10)
             raise ApprovalPending(governance.request(self.agent.accounts, self.user, list(ids), str((corpo or {}).get("reason", ""))))
+        self._check_rules(regole, noti, corpo)
+
+    def _check_change(self, action_id: str, area: str, risk: str, corpo: Optional[dict] = None) -> None:
+        """The same rules for a change that is not a tool of the catalog (2.20: moving a folder, deleting at the next restart)."""
+        from types import SimpleNamespace
+
+        from ..agent import governance
+        voce = SimpleNamespace(id=action_id, area=area, risk=risk, kind="fix")
+        if governance.needs_approval(self.agent.data_dir, self.user, [voce]):
+            raise ApiError(409, "This change needs the approval of a second person, and only tools can wait for one: ask an administrator to do it.")
+        self._check_rules(appsettings.load(self.agent.data_dir), [voce], corpo)
+
+    def _check_rules(self, regole: dict, noti, corpo: Optional[dict]) -> None:
         if regole["block_high_risk"] and any(a.risk == "high" and a.kind != "report" for a in noti):
             raise ApiError(409, "High-risk tools are blocked on this PC (Settings › Runs).")
         corpo = corpo or {}
@@ -1465,7 +1479,7 @@ ROUTES: List[Route] = [
     _route("DELETE", r"/schedules/(\d+)", Handler.delete_schedule),
     _route("POST", r"/schedules/(\d+)/resync", Handler.resync_schedule),
     _route("POST", r"/schedules/(\d+)/test", Handler.test_schedule),
-] + [_route(m, s, f) for m, s, f in BACKUP_ROUTES] + [_route(m, s, f) for m, s, f in PLUS_ROUTES] + [_route(m, s, f) for m, s, f in ENTERPRISE_ROUTES] + [_route(m, s, f) for m, s, f in ACCOUNT_ROUTES] + [_route(m, s, f) for m, s, f in FEATURE_ROUTES]
+] + [_route(m, s, f) for m, s, f in SPEED_ROUTES] + [_route(m, s, f) for m, s, f in BACKUP_ROUTES] + [_route(m, s, f) for m, s, f in PLUS_ROUTES] + [_route(m, s, f) for m, s, f in ENTERPRISE_ROUTES] + [_route(m, s, f) for m, s, f in ACCOUNT_ROUTES] + [_route(m, s, f) for m, s, f in FEATURE_ROUTES]
 
 
 DISCONNECTED = (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError)

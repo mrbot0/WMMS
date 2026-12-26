@@ -296,6 +296,31 @@
   // Dynamic text: [pattern, replacement or function]. Applied when the exact phrase is not in the dictionary.
   var MONTHS = { Jan: "gen", Feb: "feb", Mar: "mar", Apr: "apr", May: "mag", Jun: "giu", Jul: "lug", Aug: "ago", Sep: "set", Oct: "ott", Nov: "nov", Dec: "dic" };
   var RULES = [
+    [/^(.+) was not made by this console: rename it, then try again\.$/, "$1 non è stata creata da questa console: rinominala, poi riprova."],
+    [/^Every user of this PC can change the folders of (.+): a program moved there would no longer be safe\. Move a folder of yours instead\.$/, "Ogni utente di questo PC può modificare le cartelle di $1: un programma spostato lì non sarebbe più sicuro. Sposta invece una tua cartella."],
+    [/^Windows did not say who can change this folder: (.+)$/, "Windows non ha detto chi può modificare questa cartella: $1"],
+    // 2.20: performance and disk
+    [/^Other programs were using (\d+)% of the processor: the PC is faster than this\. Measure again when it is quiet\.$/, "Altri programmi usavano il $1% del processore: il PC è più veloce di così. Misura di nuovo quando è tranquillo."],
+    [/^(.*[▲▼] ?[+-]?\d+) since the previous scan$/, "$1 dalla scansione precedente"],
+    [/^The (processor|disk|memory) was (full|full of work|almost full) \((\d+)%\)\.$/, function (m, a, b, n) { return ({ processor: "Il processore era al massimo", disk: "Il disco era pieno di lavoro", memory: "La memoria era quasi piena" })[a] + " (" + n + "%)."; }],
+    [/^([\d.,]+) hours a day$/, "$1 ore al giorno"], [/^from the last (\d+) days$/, "dagli ultimi $1 giorni"], [/^(.+) in a year$/, "$1 in un anno"], [/^On since (.+)$/, "Attivo da $1"],
+    [/^(Faster|Slower) than the measure before by ([\d.,]+)%\.$/, function (m, a, n) { return (a === "Faster" ? "Più veloce" : "Più lento") + " della misura precedente del " + n + "%."; }], [/^(\d+) points$/, "$1 punti"],
+    [/^in (\d+) seconds$/, "in $1 secondi"], [/^usually ([\d.,]+) ms$/, "di solito $1 ms"], [/^stops at (\d+) °C$/, "si ferma a $1 °C"], [/^of (\d+) minutes?$/, function (m, n) { return "di " + n + (n === "1" ? " minuto" : " minuti"); }],
+    [/^(.+) was working during the stutters$/, "$1 lavorava durante gli scatti"], [/^No frame of (.+) was seen: open the game, keep it in front and try again\.(.*)$/, "Nessun fotogramma di $1: apri il gioco, tienilo in primo piano e riprova.$2"],
+    [/^PresentMon is not started: standard users can change (.+)$/, "PresentMon non viene avviato: gli utenti standard possono modificare $1"], [/^winget could not install PresentMon: (.+)$/, "winget non ha installato PresentMon: $1"],
+    [/^the disk test (could not start|stopped) \(error (\d+)\)$/, function (m, a, n) { return "la prova del disco " + (a === "stopped" ? "si è fermata" : "non è partita") + " (errore " + n + ")"; }], [/^Nothing could be measured: (.+)$/, "Non è stato possibile misurare: $1"],
+    [/^Stopped at (\d+) °C: the cooling is not enough\. Clean the dust and check the fans and the thermal paste\.$/, "Fermata a $1 °C: il raffreddamento non basta. Togli la polvere e controlla le ventole e la pasta termica."],
+    [/^Stable, but hot: (\d+) °C at most\. Clean the dust and check the fans\.$/, "Stabile, ma calda: $1 °C al massimo. Togli la polvere e controlla le ventole."], [/^Stable and cool: (\d+) °C at most\.$/, "Stabile e fresca: $1 °C al massimo."],
+    [/^The test stopped by itself: (.*)$/, "La prova si è fermata da sola: $1"], [/^The test lasts from 1 to (\d+) minutes\.$/, "La prova dura da 1 a $1 minuti."], [/^The temperature limit is between (\d+) and (\d+) °C\.$/, "Il limite di temperatura è tra $1 e $2 °C."],
+    [/^([\d.,]+) files looked at in (.+)$/, "$1 file guardati in $2"], [/^(.+) is deleted by Windows when the PC restarts\. It does not go to the Recycle Bin and cannot be undone\.$/, "$1 viene eliminato da Windows quando il PC si riavvia. Non va nel Cestino e non si può annullare."],
+    [/^(less than two minutes) left$/, "meno di due minuti alla fine"], [/^about (\d+) minutes left$/, "circa $1 minuti alla fine"],
+    [/^(.+) go to (.+)\. Do not open it until the end\. You can move it back from here\.$/, "$1 vanno in $2. Non aprirla fino alla fine. Puoi riportarla indietro da qui."], [/^There is a link inside: (.+)$/, "C'è un collegamento all'interno: $1"],
+    [/^A folder cannot be read: (.+)$/, "Una cartella non si può leggere: $1"], [/^Some files are only in the cloud \(OneDrive or similar\): (.+)$/, "Alcuni file sono solo nel cloud (OneDrive o simili): $1"], [/^The disk must be NTFS \(this one is (.+)\)\.$/, "Il disco deve essere NTFS (questo è $1)."],
+    [/^There is not enough room on (.+): ([\d.,]+) GB to move, ([\d.,]+) GB free \(5 GB must stay free\)\.$/, "Non c'è abbastanza spazio su $1: $2 GB da spostare, $3 GB liberi (5 GB devono restare liberi)."], [/^The copy failed: (.+)$/, "La copia non è riuscita: $1"],
+    [/^The copy is different from the original \((.+)\): the folder is where it was\.$/, "La copia è diversa dall'originale ($1): la cartella è dov'era."], [/^Close these programs first: (.+)$/, "Prima chiudi questi programmi: $1"],
+    [/^Windows (cannot check these files|did not answer) \(error (\d+)\)$/, function (m, a, n) { return (a === "did not answer" ? "Windows non ha risposto" : "Windows non può controllare questi file") + " (errore " + n + ")"; }],
+    [/^(Game|Work|Quiet) profile on(?: \(started by (.+)\))?$/, function (m, a, e) { return "Profilo " + IT[a] + " attivo" + (e ? " (avviato da " + e + ")" : ""); }],
+    [/^Move (.+) to ([A-Z]:)(.*)$/, "Sposta $1 su $2$3"], [/^Move (.+) back$/, "Riporta indietro $1"], [/^Delete (.+) at the next restart$/, "Elimina $1 al prossimo riavvio"], [/^Copy the version of (.+) of (.+)$/, "Copia la versione del $1 di $2"],
     [/^(\d+) days old$/, "$1 giorni"],
     [/^All (\d+) improvements$/, "Tutti i $1 miglioramenti"], [/^What's new in ([\d.]+)$/, "Novità della $1"],
     // 2.19: short texts with a number or a name

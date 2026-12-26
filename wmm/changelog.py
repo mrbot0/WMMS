@@ -2,6 +2,27 @@
 
 CHANGELOG = [
     {
+        "version": "2.20.0",
+        "date": "2026-12-26",
+        "title": "Faster and roomier: what slowed the PC, one-click profiles, move and find files",
+        "highlights": [
+            "What happened at 15:32? The PC remembers what was busy and which program did it, for seven days",
+            "Game, Work and Quiet: one click, or together with a program, and everything goes back at the end",
+            "Move heavy games to another disk, find any file, see who keeps it locked, recover an earlier version",
+        ],
+        "changes": [
+            "Slowdowns (Performance): choose a day and a time, or click the chart; the slow moments of the day with the program behind each one. The recordings stay on this PC and can be turned off or deleted",
+            "Electricity: kWh and euro in a month, with the price you set, and the hours the PC is on for nothing. It is an estimate",
+            "Profiles: Game, Work and Quiet, by hand or when a program opens; no program is closed and no service is stopped",
+            "Speed in points: processor, memory, disk and the opening of a program, compared with the measure before; Boost can measure before and after",
+            "Why a game stutters (with PresentMon by Intel): frames per second, stutters and what was busy at that moment",
+            "Stress test: full load with a temperature limit; it stops at the limit, at the first wrong calculation or when the page is closed",
+            "Move to another disk (Storage): the folder is copied, compared and replaced by a link, so games keep working; Move back undoes it",
+            "Find files (Storage): the whole disk by name in an instant, which program keeps a file locked, and its earlier versions from the restore points",
+            "The text of the red buttons is readable again",
+        ],
+    },
+    {
         "version": "2.19.0",
         "date": "2026-12-26",
         "title": "Clearer: what to do now, in your language",

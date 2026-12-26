@@ -75,8 +75,9 @@
           (d.battery_info ? '<div class="grid grid-3">' + UI.card("Battery", battery) + "</div>" : "") +
           '<div class="grid grid-2">' + UI.card("Memory modules", modules, "", "card-flush") + UI.card("Page files", pagefiles, "", "card-flush") + "</div>" +
           '<div class="grid">' + parts.recommendations + "</div>" + '<div class="grid">' + parts.actions + "</div>" +
-          '<div class="grid grid-2">' + parts.trend + parts.runs + "</div>";
-        UI.bindArea(el, "performance", function () { self.render(el, App); });
+          '<div class="grid grid-2">' + parts.trend + parts.runs + "</div>" + Speed220.html;
+        UI.bindArea(el, "performance", function () { self.render(el, App); }, Speed220.TABS);
+        Speed220.render(el);
         startLive(el, App);
       });
     }

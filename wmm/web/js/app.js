@@ -25,7 +25,12 @@
     "integrity.system_restore": { id: "integrity.system_restore", title: "System Restore opened", area: "integrity", risk: "safe" },
     "agent.update": { id: "agent.update", title: "Program updated", area: "integrity", risk: "moderate" },
     "integrity.fleet_firewall": { id: "integrity.fleet_firewall", title: "Firewall rule for the PC summary", area: "security", risk: "moderate" },
-    "apps.leftovers": { id: "apps.leftovers", title: "Program leftovers removed", area: "startup", risk: "moderate" }
+    "apps.leftovers": { id: "apps.leftovers", title: "Program leftovers removed", area: "startup", risk: "moderate" },
+    "performance.profile": { id: "performance.profile", title: "Profile turned on", area: "performance", risk: "safe" },
+    "performance.frame_tool": { id: "performance.frame_tool", title: "Game measuring tool (PresentMon)", area: "performance", risk: "moderate" },
+    "storage.move": { id: "storage.move", title: "Folder moved to another disk", area: "storage", risk: "high" },
+    "storage.version_restore": { id: "storage.version_restore", title: "Earlier version of a file copied", area: "storage", risk: "moderate" },
+    "storage.delete_later": { id: "storage.delete_later", title: "File deleted at the next restart", area: "storage", risk: "high" }
   };
   var state = { info: null, actions: {}, page: null, job: null, poll: null, rendering: 0, scores: {}, scanned: {}, leave: [], scanning: false, connected: true,
     scrollPos: {}, playbooks: [] };
@@ -350,6 +355,7 @@
           var freed = job.results.reduce(function (a, r) { return a + (r.bytes_freed || 0); }, 0);
           var text = job.results.length + " action(s)" + (freed ? ", " + UI.formatBytes(freed) + " freed" : "") + (errors ? ", " + errors + " failed" : "");
           Clarity.runToast(job.results);
+          Speed220.afterRun();
           Components.notifications.add(errors ? "Run finished with errors" : "Run completed", text, errors ? "error" : "ok");
           var problems = job.results.some(function (r) { return r.status === "error" || r.status === "warning"; });
           if (problems || !Components.store("notifyProblemsOnly")) desktopNotify(errors ? "Run finished with errors" : "Run completed", text);
@@ -706,6 +712,11 @@
     list.push({ group: "Help", title: "Glossary: technical words explained", icon: "support", keywords: "dictionary words meaning trim dns", run: Clarity.glossary });
     list.push({ group: "Help", title: "Show all page tips again", icon: "support", keywords: "help guides reset", run: function () {
       Guides.reset(); UI.toast("Page tips are back: each page shows its tip once.", "ok"); render(); } });
+    [["What happened when the PC was slow?", "clock", "slowdown recorder time history freeze", "performance?tab=slowdowns"], ["Profiles: Game, Work, Quiet", "bolt", "gaming mode silent fan focus", "performance?tab=profiles"],
+      ["Measure the speed of this PC", "gauge", "benchmark points score fps stutter stress test temperature", "performance?tab=tests"], ["Find a file", "search", "search name everything locate locked in use versions", "storage?tab=files"],
+      ["Move a game or a folder to another disk", "folder", "space steam epic junction", "storage?tab=move"]].forEach(function (c) {
+      if (!window.Auth || Auth.canSee(c[3].split("?")[0])) list.push({ group: "Commands", title: c[0], icon: c[1], keywords: c[2], run: function () { location.hash = "#/" + c[3]; } });
+    });
     list.push({ group: "Commands", title: "Scan all areas", icon: "refresh", run: scanAll });
     list.push({ group: "Commands", title: "Open the Toolbox", icon: "explorer", keywords: "tools diagnostics reports fixes", run: function () { location.hash = "#/toolbox"; } });
     list.push({ group: "Commands", title: "Run every diagnostic report", icon: "reports", keywords: "reports read-only check audit",
