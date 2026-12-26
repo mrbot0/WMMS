@@ -23,7 +23,7 @@ Se in azienda gli account sono attivi, accedi con il tuo nome utente e la passwo
 
 - **Cerca (Ctrl K):** scrivi con parole tue, per esempio "il PC è lento" o "stampante". Trova pagine, strumenti, singole impostazioni, programmi e risposte.
 - **Nomi semplici:** gli strumenti si chiamano per quello che fanno. Per il nome tecnico passa il mouse sul nome o apri i dettagli; per vederlo sempre, Impostazioni › Aspetto › **Mostra i nomi tecnici**.
-- **Schede da disporre:** trascina una scheda dalla maniglia in alto a destra per spostarla, dall'angolo per cambiarne la misura. **Rimettile a posto** annulla tutto.
+- **Schede da disporre:** trascina una scheda dalla maniglia in alto a destra per spostarla: la linea blu mostra dove andrà, Esc annulla. Trascina l'angolo per cambiarne la misura. **Rimettile a posto** annulla tutto.
 - **Senza mouse:** Tab passa da un comando all'altro, le frecce si muovono tra le schede della pagina, Esc chiude le finestre. Su una maniglia, le frecce spostano la scheda e Maiusc con le frecce ne cambia la misura.
 - **Dal telefono:** nella pagina PC, "Console dal telefono", attiva l'accesso e inserisci il codice sul telefono collegato alla stessa rete. Da lì vedi ogni area, avvii una scansione e gli strumenti sicuri, e segui ciò che è in corso.
 

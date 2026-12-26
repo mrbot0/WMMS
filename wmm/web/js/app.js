@@ -1038,6 +1038,7 @@
     if (!text || /not reachable|not connected|aborted/i.test(text) || (text === lastError.text && now - lastError.at < 15000)) return;
     lastError = { text: text, at: now };
     if (window.Upgrade) Upgrade.logError(text, current());
+    if (/^ResizeObserver loop/.test(text)) return;  // the browser puts a measure off to the next frame: worth a line in the list, nothing is broken
     UI.toast("Something went wrong on this page: " + text + " (Shift R reloads it).", "error");
   }
   window.addEventListener("error", function (e) {

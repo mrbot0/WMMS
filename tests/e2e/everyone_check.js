@@ -2,6 +2,9 @@
      pages   every page and tab: names for the screen reader, contrast light and dark, nothing out of the screen on a tablet and a phone
      words   simple names of the tools, the technical one on request, both found by the search
      cards   cards moved and resized with the mouse and the keyboard, kept, put back
+     arrange a card moved on every page and tab with the effects on: nothing moves meanwhile, it goes where the line was,
+             nothing breaks after, no error in the log
+     narrow  the same in a window where the columns fold
      keys    dialogs, tabs, menu and skip link with the keyboard only
      phone   the console from the phone (TOKEN is the pairing code) */
 const { chromium } = require("playwright");
@@ -162,42 +165,206 @@ async function words(browser) {
 }
 
 /* ---------- cards ---------- */
-async function cards(browser) {
-  const c = await context(browser, {}, {}), page = await start(c, "support");
-  const order = () => page.evaluate(() => Array.from(document.querySelectorAll("#content .card[data-card]")).filter((n) => n.getClientRects().length && !n.parentElement.closest(".card"))
-    .map((n) => { const r = n.getBoundingClientRect(); return [n.dataset.card.split("|")[1], Math.round(r.top + document.getElementById("scroller").scrollTop), Math.round(r.left), Math.round(r.width), Math.round(r.height)]; }));
-  const top = async () => (await order()).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]), size = async (n) => (await order()).find((x) => x[0] === n);
-  const before = await order(), names = await top();
-  check(names.length > 4, "few cards: " + names.length);
-  // With the mouse: the third card over the first one.
-  const grip = (n) => page.locator(`#content .card[data-card$="|${n}"] .card-grip`).first();
-  const from = names.find((n) => (before.find((x) => x[0] === n)[2]) > before[0][2]) || names[2];
-  await grip(from).hover();
+/* Where the pieces of a page are: without the effects, which move what comes in. */
+const PIECES = () => {
+  const root = document.getElementById("content"), seen = (n) => n.getClientRects().length > 0, cards = Array.from(root.querySelectorAll(".card[data-card]")).filter((n) => seen(n) && !n.parentElement.closest(".card"));
+  if (!cards.length) return [];
+  let zone = cards[0].parentElement; while (!cards.every((c) => zone.contains(c))) zone = zone.parentElement;
+  const at = (n) => { let x = 0, y = 0; for (let m = n; m; m = m.offsetParent) { x += m.offsetLeft; y += m.offsetTop; } return { x, y, w: n.offsetWidth, h: n.offsetHeight }; }, out = [], z = at(zone), cs = getComputedStyle(zone);
+  (function walk(box) { for (const n of box.children) { if (cards.includes(n)) out.push({ k: n.dataset.card.split("|").slice(1).join("|"), card: true, text: n.innerText.length, ...at(n) });
+    else if (cards.some((c) => n.contains(c))) walk(n); else if (seen(n) && n.offsetHeight && !n.matches(".cards-note") && getComputedStyle(n).position !== "sticky") out.push({ k: "." + Array.from(n.classList).filter((x) => !/^(fx|cards)-/.test(x)).slice(0, 2).join("."), ...at(n) }); } })(zone);
+  const count = {};
+  out.forEach((p) => { count[p.k] = (count[p.k] || 0) + 1; if (!p.card && count[p.k] > 1) p.k += "~" + count[p.k]; p.room = z.x + z.w - parseFloat(cs.paddingRight) - (p.x + p.w); });
+  return out;
+};
+const LOG = () => { const l = JSON.parse(sessionStorage.getItem("wmm.pageErrors") || "[]").map((e) => e.text); sessionStorage.removeItem("wmm.pageErrors"); return l; };
+const meet = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 2 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2;
+/* Waits for the page to stand still: some parts read their data after the page is there. */
+async function calm(page) {
+  let last = "", same = 0;
+  for (let i = 0; i < 60 && same < 4; i++) { const now = JSON.stringify(await page.evaluate(PIECES)); same = now === last ? same + 1 : 0; last = now; await page.waitForTimeout(150); }
+  return same === 4;
+}
+/* The first piece that is not where it was, or nothing. */
+function differ(a, b, sides) {
+  if (a.length !== b.length) return a.length + " pieces, then " + b.length;
+  const i = a.findIndex((p, n) => p.k !== b[n].k || sides.some((s) => Math.abs(p[s] - b[n][s]) > 1));
+  return i < 0 ? "" : a[i].k + " " + JSON.stringify(sides.map((s) => a[i][s])) + " to " + b[i].k + " " + JSON.stringify(sides.map((s) => b[i][s]));
+}
+const row = (l, p) => l.filter((q) => Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) > 4);
+function broken(now, log, sideways) {  // what must never be true, wherever a card went
+  const out = log.map((t) => "error in the log: " + t);
+  now.forEach((p, i) => { now.slice(i + 1).forEach((q) => { if (meet(p, q)) out.push(p.k + " covers " + q.k); }); if (p.room < -2) out.push(p.k + " goes out of the page"); });
+  if (sideways) out.push("the page scrolls sideways");
+  return out;
+}
+const SIDEWAYS = () => { const s = document.getElementById("scroller"); return s.scrollWidth > s.clientWidth + 1; };
+/* Takes the grip of a card and goes to a point of another one, at the pace of a hand. */
+async function carry(page, from, to, fx, fy) {
+  const grip = page.locator(`#content .card[data-card$="|${from}"] .card-grip`).first(), card = page.locator(`#content .card[data-card$="|${to}"]`).first();
+  await grip.scrollIntoViewIfNeeded();
+  await grip.hover();
+  const a = await grip.boundingBox(), b = await card.boundingBox(), x = b.x + b.width * fx, y = b.y + b.height * fy;
   await page.mouse.down();
-  await page.mouse.move(before[0][2] + 200, 400, { steps: 12 });
-  await page.waitForTimeout(150);
+  for (let i = 1; i <= 10; i++) { await page.mouse.move(a.x + 14 + (x - a.x - 14) * i / 10, a.y + 14 + (y - a.y - 14) * i / 10); await page.waitForTimeout(12); }
+  await page.waitForTimeout(60);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));  // the line is drawn with the next frame
+}
+const LINE = () => { const l = document.querySelector(".card-line"), r = l && !l.hidden && l.getBoundingClientRect(); return r ? { x: r.left, y: r.top + document.getElementById("scroller").scrollTop, w: r.width, h: r.height } : null; };
+/* The card is on the side of the others where the line was. */
+function astray(line, during, now, from) {
+  const moved = now.find((p) => p.k === from), side = line.w < 8, over = (a, b, x, w) => Math.min(a[x] + a[w], b[x] + b[w]) - Math.max(a[x], b[x]) > 4;
+  for (const p of during.filter((q) => q.k !== from && over(q, line, side ? "y" : "x", side ? "h" : "w"))) {
+    const q = now.find((n) => n.k === p.k), [x, w] = side ? ["x", "w"] : ["y", "h"];
+    if (!q || (!side && !over(q, moved, "x", "w"))) continue;
+    if (p[x] + p[w] <= line[x] + 6 && q[x] + q[w] > moved[x] + 4) return from + " is not after " + p.k;
+    if (p[x] >= line[x] - 6 && moved[x] + moved[w] > q[x] + 4) return from + " is not before " + p.k;
+  }
+  return "";
+}
+const SIDES = [[0.985, 0], [0.015, 0], [0.5, 0.97], [0.5, 0.02]];  // right, left, under, over
+const narrow = (browser) => arrange(browser, 1100);
+async function arrange(browser, width) {
+  // Each its own browser context: tabs of the same one share the place where the arrangements are kept, and write over each other.
+  const all = [];
+  for (let i = 0; i < 6; i++) all.push(await start(await context(browser, { viewport: { width: width || 1600, height: 1000 } }, { animations: "fun" }), "support"));  // one after the other: the agent of a test is small
+  const first = all[0];
+  const names = await first.evaluate(() => Object.keys(Pages).filter((p) => !Pages[p].hub).concat(SEARCH_INDEX.tabs.map((t) => t[0] + "?tab=" + t[1])));
+  let tried = 0;
+  await Promise.all(all.map(async (page, i) => {
+    for (let k = i; k < names.length; k += all.length) {
+      const say = (what) => problems.push(names[k] + ": " + what);
+      await open(page, names[k]);
+      let before, during, line, from, to, late = true;
+      let side = (k + Number(process.env.WMM_SIDE || 0)) % 4;
+      for (let turn = 0; late && turn < 4; turn++) {
+        await calm(page);
+        await page.evaluate(LOG);
+        before = await page.evaluate(PIECES);
+        const list = before.filter((p) => p.card), top = await page.evaluate(() => document.getElementById("scroller").scrollTop);
+        if (list.length < 2 || new Set(list.map((p) => p.k)).size < list.length) break;
+        let sight = list.slice(1).filter((p) => p.y - top + Math.min(p.h / 2, 60) < 880);
+        if (side === 2 && !sight.some((p) => p.y - top + p.h < 880)) side = 3;  // its lower side is out of sight
+        if (side === 2) sight = sight.filter((p) => p.y - top + p.h < 880);
+        from = list[0];
+        to = sight[sight.length - 1];
+        if (!to) break;
+        await carry(page, from.k, to.k, SIDES[side][0], SIDES[side][1] || Math.min(0.5, 60 / to.h));
+        line = await page.evaluate(LINE);
+        during = await page.evaluate(PIECES);
+        const early = (await page.evaluate(() => document.getElementById("scroller").scrollTop)) === top && differ(before, during, ["x", "y"]);
+        late = !!early || !!differ(before, during, ["h"]);  // the data of the page came while the card was in the air: once more
+        if (!late) break;
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+        if (early && turn === 3) say("the cards move before the button is let go: " + early);
+      }
+      if (late) continue;
+      await page.mouse.up();
+      if (!line) {  // it is already there: nothing changes
+        await calm(page);
+        if (await page.evaluate(() => !!document.querySelector("#content .cards-piece"))) say(from.k + " moves without a line");
+        continue;
+      }
+      tried++;
+      if (!(await calm(page))) say("the page does not stand still after the move");  // a card that grows by itself
+      const now = await page.evaluate(PIECES);
+      broken(now, await page.evaluate(LOG), await page.evaluate(SIDEWAYS)).forEach(say);
+      const moved = now.find((p) => p.k === from.k), home = [from.k, to.k];
+      for (let n = 0; n < home.length; n++) row(before, before.find((p) => p.k === home[n])).forEach((p) => { if (!home.includes(p.k)) home.push(p.k); });  // the rows it left and it came to
+      const lost = astray(line, during, now, from.k);
+      if (lost) say("the card is not where the line was: " + lost);
+      if (Math.abs(moved.x - from.x) < 3 && Math.abs(moved.y - from.y) < 3 && Math.abs(moved.w - from.w) < 3) say(from.k + " does not move");
+      now.filter((p) => !home.includes(p.k)).forEach((p) => {  // the rest of the page stays as it is
+        const was = before.find((q) => q.k === p.k);
+        const high = was && Math.max(...row(before, was).map((q) => q.h));  // as tall as the one beside it, no more
+        if (was && (Math.abs(p.x - was.x) > 9 || Math.abs(p.w - was.w) > 9 || (p.text === was.text && (p.h > high + 48 || p.h < was.h - 24)))) say(p.k + " changes: " + [was.x, was.w, was.h] + " to " + [p.x, p.w, p.h]);
+      });
+      now.forEach((p) => {  // the card that moved keeps its distance from what is over and under it
+        const side = Math.min(p.x + p.w, moved.x + moved.w) - Math.max(p.x, moved.x) > 4, far = Math.max(p.y - moved.y - moved.h, moved.y - p.y - p.h);
+        if (p !== moved && p.card && side && far < 12) say(from.k + " is " + far + " pixels from " + p.k);
+      });
+      row(now, moved).filter((p) => !row(now, moved).some((q) => q.x > p.x + 2)).forEach((p) => { if (p.room > 9) say("a hole of " + Math.round(p.room) + " pixels beside " + p.k); });
+      await page.evaluate(() => Cards225.back());
+      await calm(page);
+      const end = await page.evaluate(PIECES), both = (l, m) => l.filter((p) => m.some((q) => q.k === p.k)), after = differ(both(before, end), both(end, before), ["x", "w"]);
+      if (after) say("the cards are not put back as before: " + after);
+    }
+  }));
+  check(tried > (width ? 10 : 20), "cards moved on few pages: " + tried);
+}
+async function cards(browser) {
+  const c = await context(browser, {}, { animations: "fun" }), page = await start(c, "support");
+  const order = async () => (await page.evaluate(PIECES)).filter((p) => p.card).map((p) => [p.k, p.y, p.x, p.w, p.h]), size = async (n) => (await order()).find((x) => x[0] === n);
+  const top = async () => (await order()).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+  const grip = (n) => page.locator(`#content .card[data-card$="|${n}"] .card-grip`).first();
+  const still = async (what) => broken(await page.evaluate(PIECES), await page.evaluate(LOG), await page.evaluate(SIDEWAYS)).forEach((x) => problems.push(what + ": " + x));
+  await calm(page);
+  const before = await order(), first = await page.evaluate(PIECES);
+  check(before.length > 4, "few cards: " + before.length);
+  // With the mouse: a card of the right column goes to the left of the first one, and a line shows where before it moves.
+  const from = "Risk levels";
+  await carry(page, from, before[0][0], 0.05, 0.4);
+  check(await page.evaluate(() => { const l = document.querySelector(".card-line"), g = document.querySelector(".card-ghost"); return l && !l.hidden && l.offsetHeight > 100 && l.offsetWidth < 8 && !!g; }), "no line shows where the card goes");
+  const early = differ(first, await page.evaluate(PIECES), ["x", "y", "w", "h"]);
+  check(!early, "the cards move before the button is let go: " + early);
   await page.mouse.up();
+  await page.waitForTimeout(400);
   check((await top())[0] === from, "the card does not move with the mouse: " + (await top()).join(", "));
-  check(await page.evaluate(() => document.getElementById("scroller").scrollWidth <= document.getElementById("scroller").clientWidth), "the page scrolls sideways after a move");
-  const taken = await page.evaluate(() => {  // no hole where one of the next cards fits
-    const z = document.querySelector(".cards-zone"), r = z.getBoundingClientRect(), l = Array.from(z.querySelectorAll(".card[data-card]")).filter((n) => n.offsetParent).map((n) => n.getBoundingClientRect());
-    const first = l.filter((c) => c.top < r.top + 700), wide = first.reduce((a, c) => Math.max(a, c.right), 0);
-    return wide > r.left + r.width * 0.9;
-  });
-  check(taken, "a hole stays beside the cards");
-  // With the keyboard: one place on, one step wider, one step taller; the focus stays on the grip.
-  await page.evaluate(() => { document.getElementById("announcer").textContent = ""; });
-  await grip(from).focus();
+  check(!(await page.locator(".card-line, .card-ghost, .cards-dragging, .card-moving").count()), "something of the drag stays on the page");
+  await still("after a move");
+  // Escape leaves everything as it was, and so does a page read again while the card is in the air: the drag goes on.
+  let was = JSON.stringify(await order());
+  await carry(page, from, "Frequently asked questions", 0.5, 0.2);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  check(JSON.stringify(await order()) === was && !(await page.locator(".card-line, .cards-dragging").count()), "Escape does not leave the cards as they were");
+  await carry(page, from, before[0][0], 0.95, 0.3);
+  await page.evaluate(() => App.render());
+  await ready(page);
+  await page.waitForTimeout(300);
+  await page.mouse.move(700, 500);
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  check(!(await page.locator(".card-line, .card-ghost, .cards-dragging, .card-moving").count()), "a page read again leaves the drag hanging");
+  check((await order()).length === before.length, "a page read again during a drag loses cards");
+  await still("after a page read again");
+  // With the keyboard: it changes place with the next one, one step wider, one step taller; the focus stays on the grip.
+  await page.evaluate(() => { Cards225.back(); document.getElementById("announcer").textContent = ""; });
+  await page.waitForTimeout(200);
+  const one = before[0][0];
+  await grip(one).focus();
   await page.keyboard.press("ArrowRight");
-  check((await top())[1] === from || (await top())[0] !== from, "the card does not move with the keyboard");
+  await page.waitForTimeout(300);
+  check((await size(one))[1] !== before[0][1] || (await size(one))[2] !== before[0][2], "the card does not move with the keyboard");
   await page.waitForFunction(() => /^Scheda \d+ di \d+$/.test(document.getElementById("announcer").textContent.trim()), null, { timeout: 5000 }).catch(() => problems.push("the new place is not announced"));
-  const was = await size(from);
+  await grip("Risk levels").focus();
+  was = await size("Risk levels");
   await page.keyboard.press("Shift+ArrowRight");
-  const wide = await size(from);  // wider, its text may need fewer lines
+  const wide = await size("Risk levels");  // wider, its text may need fewer lines
   await page.keyboard.press("Shift+ArrowDown");
-  const now = await size(from);
+  const now = await size("Risk levels");
   check(wide[3] > was[3] && now[4] > wide[4], "the size does not change with the keyboard: " + [was, wide, now].map((x) => x.slice(3)).join(" to "));
-  check(await grip(from).evaluate((n) => n === document.activeElement), "the focus leaves the grip");
+  check(await grip("Risk levels").evaluate((n) => n === document.activeElement), "the focus leaves the grip");
+  await calm(page);
+  await still("after the keyboard");
+  // With the corner: a frame shows the size, then the card takes it and the one beside gives the room.
+  const name = "Getting started";
+  await page.locator(`#content .card[data-card$="|${name}"]`).first().scrollIntoViewIfNeeded();
+  was = await size(name);
+  const box = await page.locator(`#content .card[data-card$="|${name}"]`).first().boundingBox();
+  if (box.y + box.height < 860) {
+    await page.mouse.move(box.x + box.width - 6, box.y + box.height - 6);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 230, box.y + box.height - 6, { steps: 8 });
+    await page.waitForTimeout(60);
+    check(await page.locator(".card-frame").count() === 1 && (await size(name))[3] === was[3], "the corner does not show the size before");
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    check((await size(name))[3] < was[3] - 80, "the corner does not change the width: " + was[3] + " to " + (await size(name))[3]);
+    await still("after the corner");
+  } else problems.push("the corner of " + name + " is out of sight");
   // Kept after the page is read again and after another page; then put back, and back again with Undo.
   const kept = JSON.stringify(await order());
   await page.reload();
@@ -205,20 +372,47 @@ async function cards(browser) {
   await page.waitForTimeout(300);
   check(JSON.stringify(await order()) === kept, "the cards are not where they were after a reload");
   await open(page, "storage");
-  check(!(await page.locator("#content .cards-note").count()), "another page is arranged too");
+  check(!(await page.locator("#content .cards-note, #content .cards-piece").count()), "another page is arranged too");
   await open(page, "support");
   await page.waitForTimeout(300);
   check(JSON.stringify(await order()) === kept, "the cards are not where they were after another page");
   await page.click("[data-cards-back]");
-  await page.waitForTimeout(200);
-  check(JSON.stringify(await order()) === JSON.stringify(before), "the cards are not put back as before");
+  await calm(page);
+  const after = differ(first, await page.evaluate(PIECES), ["x", "y", "w", "h"]);
+  check(!after, "the cards are not put back as before: " + after);
   await page.click(".toast-act");
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
   check(JSON.stringify((await order()).map((x) => x.slice(1, 4))) === JSON.stringify(JSON.parse(kept).map((x) => x.slice(1, 4))), "Undo does not bring the arrangement back");
-  // On a phone the cards are one under the other, whole.
+  // On a tablet two columns at most, on a phone the cards are one under the other, whole.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.waitForTimeout(300);
+  await still("on a tablet");
   await page.setViewportSize({ width: 375, height: 800 });
   await page.waitForTimeout(300);
   check((await order()).every((x) => x[3] > 320), "on a phone the cards keep their columns: " + JSON.stringify((await order()).map((x) => x[3])));
+  await still("on a phone");
+  // Recommendations: a card goes into the other pile. The pile keeps its distances, the card left alone beside it its height.
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await open(page, "recommendations");
+  await calm(page);
+  const alone = await size("By impact");
+  await carry(page, "By area", "Filters", 0.5, 0.9);
+  await page.mouse.up();
+  await calm(page);
+  const pile = [await size("Filters"), await size("By area"), await size("Improvements")], gaps = [1, 2].map((i) => pile[i][1] - pile[i - 1][1] - pile[i - 1][4]);
+  check(gaps.every((g) => g >= 12 && g <= 30), "the cards of a pile are not at their distance: " + gaps);
+  check(Math.abs((await size("By impact"))[4] - alone[4]) < 24, "a card beside a pile is stretched: " + alone[4] + " to " + (await size("By impact"))[4]);
+  await still("on the recommendations");
+  // The dashboard, where in 2.25.0 a card grew without end, with the arrangement that version left behind.
+  await page.evaluate(() => localStorage.setItem("wmm.cards", JSON.stringify({ dashboard: { order: ["Boost", "To do now"], size: { Boost: { w: 9, h: 300 } } } })));
+  await open(page, "dashboard");
+  await page.waitForSelector('#content .card[data-card$="|Boost"]', { timeout: WAIT });
+  await page.waitForTimeout(500);
+  const boost = await size("Boost"), todo = await size("To do now");
+  check(boost[1] === todo[1] && boost[2] < todo[2] && boost[4] === 300, "the arrangement of 2.25.0 is not kept: " + JSON.stringify([boost, todo]));
+  await page.waitForTimeout(600);
+  check((await size("To do now"))[4] === todo[4] && todo[4] < 500, "a card of the dashboard grows by itself: " + todo[4] + " to " + (await size("To do now"))[4]);
+  await still("on the dashboard");
 }
 
 /* ---------- keyboard ---------- */
@@ -321,7 +515,7 @@ async function phone(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { await { pages, words, cards, keys, phone }[PART](browser); } catch (e) { problems.push(PART + ": " + (e.stack || e.message).split("\n").slice(0, 4).join(" ")); }
+  try { await { pages, words, cards, arrange, narrow, keys, phone }[PART](browser); } catch (e) { problems.push(PART + ": " + (e.stack || e.message).split("\n").slice(0, 4).join(" ")); }
   await browser.close();
   if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
   console.log(PART + " ok");

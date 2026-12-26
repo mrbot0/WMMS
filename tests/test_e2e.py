@@ -436,6 +436,18 @@ class Console(unittest.TestCase):
         self.programs()
         self.everyone("cards")
 
+    def test_everyone_arrange(self):
+        """2.25.1: a card moved on every page and tab, with the effects on: nothing breaks and the log of the page stays empty."""
+        self.agent.preview = True
+        self.programs()
+        self.everyone("arrange")
+
+    def test_everyone_narrow(self):
+        """2.25.1: the same in a window where the columns fold."""
+        self.agent.preview = True
+        self.programs()
+        self.everyone("narrow")
+
     def test_everyone_keys(self):
         """2.25: dialogs, tabs and menu with the keyboard only."""
         self.agent.preview = True

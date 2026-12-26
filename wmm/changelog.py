@@ -2,6 +2,21 @@
 
 CHANGELOG = [
     {
+        "version": "2.25.1",
+        "date": "2026-12-26",
+        "title": "The cards of a page, fixed: they move and resize without breaking it",
+        "highlights": [
+            "While you drag a card the page stands still: a blue line shows where the card goes, and it moves when you let go",
+            "The cards no longer grow without end, cover each other or stretch: the ones you do not move stay as they are",
+        ],
+        "changes": [
+            "The corner of a card shows the new size with a frame and applies it when you let go; Esc leaves everything as it was",
+            "A page that is read again while you drag no longer stops the drag halfway",
+            "The arrangements made with 2.25.0 are kept, and on a narrow window the cards arrange themselves like the rest of the page",
+            "An error from the agent is in Italian too when it ends with its code, like (HTTP 409)",
+        ],
+    },
+    {
         "version": "2.25.0",
         "date": "2026-12-26",
         "title": "For everyone: simple words, cards you arrange, the whole console with the keyboard and on a phone",
