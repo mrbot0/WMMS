@@ -3,6 +3,26 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.20.0 — 2026-12-26
+
+**Faster and roomier: what slowed the PC, one-click profiles, move and find files.**
+
+- **Slowdowns** (Performance): "what happened at 15:32?". A sample every ten seconds, one row a minute, seven days, in
+  `dati/recorder.db` on this PC only (`wmm/agent/recorder.py`). The day as a chart, the slow moments with the program behind
+  each one, a switch and a button to delete everything. **Electricity**: kWh and euro in a month, declared as an estimate.
+- **Profiles** (`wmm/agent/profiles.py`): Game, Work and Quiet, by hand or when a program opens. Every change goes through the
+  undo journal, so the end of a profile puts everything back, also after a restart of the console. No program is closed and
+  no service is stopped.
+- **Speed tests**: the PC in points (`speed.py`), with the difference from the measure before, also around Boost; why a game
+  stutters (`frames.py`, with PresentMon by Intel, installed on request by winget); a stress test (`stress.py`) that stops at
+  the temperature limit, at the first wrong calculation, when temperatures can no longer be read or when the page is closed.
+- **Move to another disk** (Storage, `mover.py`): copy, compare, replace with a link, and only then delete the original. The
+  same path keeps working. Move back undoes it. Internal NTFS disks only.
+- **Find files** (Storage): the whole disk by name from the file table when the console runs as administrator, else from
+  Windows Search (`filesearch.py`); which program keeps a file locked, with the Restart Manager of Windows (`locks.py`); the
+  earlier versions of a file, or the files that are gone from a folder, from the restore points (`shadows.py`).
+- The text of the red buttons was red on red since 2.12: it is readable again.
+
 ## 2.19.0 — 2026-12-26
 
 **Clearer: what to do now, in your language.**

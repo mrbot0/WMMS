@@ -61,6 +61,7 @@
     var todo = b.items.filter(function (x) { return x.status === "improve"; }).length;
     return '<div class="boost-compact"><p><strong>' + esc(todo ? todo + " can be improved." : "this PC is already in order.") + "</strong> <span>" + esc(b.items.length + " checks on what slows a PC down: ").replace(/: $/, "") + "</span></p>" +
       (b.items.some(function (x) { return x.actions.length; }) ? UI.button("Boost now", "data-boost-run", "btn-primary btn-lg", "bolt") : "") + "</div>" +
+      (todo ? '<label class="boost-measure"><input type="checkbox" data-boost-measure' + (Components.store("boostMeasure") ? " checked" : "") + "><span>Measure the speed before and after (10 seconds each)</span></label>" : "") +
       '<details class="boost-more"' + (boostOpen ? " open" : "") + "><summary>The ten checks</summary>" + boostBody(b) + "</details>";
   }
   function startBoost(el, App) {
@@ -87,7 +88,13 @@
       });
       if (!ids.length) { UI.toast("Tick at least one improvement.", "info"); return; }
       var before = { at: Date.now(), metrics: boostLast.metrics };
-      App.runActions(ids).then(function (run) { if (run) Components.store("boostBefore", before); });
+      var measure = box.querySelector("[data-boost-measure]"), button = e.target.closest("[data-boost-run]");
+      Components.store("boostMeasure", !!(measure && measure.checked));
+      button.disabled = true;
+      (measure && measure.checked ? Speed220.beforeBoost() : Promise.resolve()).then(function () {
+        button.disabled = false;
+        App.runActions(ids).then(function (run) { if (run) Components.store("boostBefore", before); else Components.store("speedAfterBoost", null); });
+      });
     });
     draw();
     load(false);

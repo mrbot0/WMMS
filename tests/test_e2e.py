@@ -17,6 +17,7 @@ from wmm.agent import apps
 SCRIPT = Path(__file__).parent / "e2e" / "console_check.js"
 I18N_SCRIPT = Path(__file__).parent / "e2e" / "i18n_check.js"
 FLOWS_SCRIPT = Path(__file__).parent / "e2e" / "flows_check.js"
+SPEED_SCRIPT = Path(__file__).parent / "e2e" / "speed_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -171,6 +172,58 @@ class Console(unittest.TestCase):
             self.fail(f"no result from the flows check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito, indent=1))
         self.assertGreaterEqual(esito.get("steps", 0), 9)
+
+    def test_speed_and_files(self):
+        """2.20: the new tabs of Performance and Storage with a slow day, a game and a locked file, in Italian."""
+        import time
+        from datetime import datetime, timedelta
+        from wmm.agent import filesearch, frames, locks, mover, shadows, speed, stress
+        self.agent.preview = True
+        ieri = (datetime.now() - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        registratore = self.agent.recorder
+        for minuto in range(14 * 60, 16 * 60 + 30):
+            lento = 15 * 60 + 30 <= minuto < 15 * 60 + 40
+            registratore._write(int((ieri + timedelta(minutes=minuto)).timestamp()), [{"cpu": 12.0, "mem": 60.0, "disk": 99.0 if lento else 5.0, "net": 1000.0, "watts": 50.0,
+                                "top": {"cpu": [["TiWorker", 11.0]], "io": [["TiWorker", 42_000_000]], "mem": [["chrome", 2400]]}}])
+        misure = iter([1.0, 1.2, 1.4])
+
+        def misura(data_dir, label="", parti=None):
+            k = next(misure)
+            valori = {n: v / k if n == "start_ms" else v * k for n, v in speed.REFERENCE.items()}
+            return vera(data_dir, label, {"tutto": lambda: valori})
+        vera = speed.measure
+        file = "C:\\Users\\x\\bilancio.xlsx"
+        calda = {"active": False, "started": time.time() - 9, "minutes": 5, "limit": 90, "memory": False, "samples": [{"s": 60, "cpu": 96.0, "gpu": 60.0, "clock": 100.0, "watts": 90.0}],
+                 "errors": 0, "stopped_by": "heat", "blind": False, "loaded": True}
+        calda["verdict"] = stress.verdict(calda)
+        partita = {"active": False, "program": "gioco.exe", "seconds": 60, "started": 0, "error": "", "installed": True, "programs": ["gioco.exe"], "admin": True,
+                   "result": {"fps": 61.0, "low1": 58.0, "worst_ms": 22.0, "usual_ms": 16.4, "stutter_count": 0, "stutters": [], "seconds": 60, "limit": "gpu", "line": [16, 17, 16],
+                              "causes": [{"tone": "info", "title": "The graphics card sets the speed", "text": "Lower the resolution, the shadows or the effects to get more frames."}]}}
+        disco = [{"letter": x, "fs": "NTFS", "free": 200 << 30, "total": 900 << 30, "ok": True} for x in "CD"]
+        finti = [(speed, "measure", misura), (self.agent, "capture_view", lambda: partita),
+                 (speed, "busy", lambda *a: 5), (filesearch.FileSearch, "search", lambda *a: {"query": "bilancio", "source": "disk", "files": 900000, "more": False, "why": "", "ms": 12, "results": [
+                     {"path": file, "name": "bilancio.xlsx", "folder": "C:\\Users\\x", "size": 20480, "modified": "2026-12-20T10:00:00", "dir": False}]}),
+                 (locks, "who", lambda p: {"path": p, "folder": False, "files": 1, "partial": False, "running": [], "programs": [
+                     {"pid": 4242, "name": "Microsoft Excel", "exe": "EXCEL.EXE", "path": "", "kind": "", "service": "", "own": False, "critical": False}]}),
+                 (shadows, "versions", lambda p: {"path": p, "folder": False, "exists": True, "copies": 2, "missing": [], "versions": [
+                     {"copy": "2026-12-20T03:00:00", "modified": "2026-12-19T18:00:00", "size": 20000, "same": False}, {"copy": "2026-12-24T03:00:00", "modified": "2026-12-20T10:00:00", "size": 20480, "same": True}]}),
+                 (mover, "disks", lambda *a: disco), (mover, "candidates", lambda *a: [{"path": "C:\\Games\\Heavy Game", "name": "Heavy Game", "kind": "Games", "bytes": 40 << 30, "files": 900, "problem": "", "partial": False}]),
+                 (mover.Mover, "check", lambda *a: {"path": "C:\\Games\\Heavy Game", "disk": "D", "target": "D:\\Games\\Heavy Game", "files": 900, "bytes": 40 << 30, "running": []}),
+                 (stress.StressTest, "start", lambda *a: calda), (stress.StressTest, "status", lambda *a: calda), (frames.Capture, "status", lambda *a: partita)]
+        for oggetto, nome, finto in finti:
+            p = mock.patch.object(oggetto, nome, finto)
+            p.start()
+            self.addCleanup(p.stop)
+        misura(self.agent.data_dir)
+        risultato = subprocess.run(["node", str(SPEED_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token, json.dumps({"day": ieri.strftime("%Y-%m-%d"), "file": file})],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the speed check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertEqual(left_in_english(esito["misses"]), [])
+        self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
 
     def test_italian_is_complete(self):
         """2.11: every page and tab in Italian; English sentences on screen must be in the baseline (which only shrinks)."""

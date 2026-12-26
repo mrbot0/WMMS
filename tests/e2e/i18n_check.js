@@ -19,7 +19,7 @@ async function settle(page) {
   await page.waitForTimeout(250);
 }
 
-// The text of a page is read from its own audit; three pages of the browser share the work, so the check stays quick.
+// The text of a page is read from its own audit; five pages of the browser share the work, so the check stays quick.
 async function visit(context, names, problems) {
   const page = await context.newPage();
   await page.goto(BASE + "/#/" + names[0]);
@@ -66,7 +66,7 @@ async function visit(context, names, problems) {
       };
     });
   }, [TOKEN]);
-  const problems = [], groups = [0, 1, 2].map((g) => PAGES.filter((_, i) => i % 3 === g));
+  const problems = [], groups = [0, 1, 2, 3, 4].map((g) => PAGES.filter((_, i) => i % 5 === g));
   const parts = await Promise.all(groups.map((names) => visit(context, names, problems)));
   await browser.close();
   if (parts.some((p) => p === null)) { process.stdout.write(JSON.stringify({ pages: 0, untranslated: [], problems: ["I18N.misses is missing"] })); process.exit(2); }
