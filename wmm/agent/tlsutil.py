@@ -8,6 +8,7 @@ import base64
 import hashlib
 import ipaddress
 import secrets
+import os
 import socket
 import ssl
 from datetime import datetime, timedelta, timezone
@@ -197,7 +198,10 @@ def ensure(data_dir: Path) -> dict:
         # Before the key is written; and at every start, because before 2.18 an installation over an existing copy reset
         # the permissions of the whole data folder, this one included. Tried again until it succeeds.
         cartella.mkdir(parents=True, exist_ok=True)
+        aperta = not nuovo and os.name == "nt" and acl.exposed(chiave)
         chiusa = acl.restrict(cartella)
+        if aperta and chiusa:  # not renewed by itself: the PCs that trust this certificate would stop connecting
+            print("Warning: until now other users of this PC could read the private key. Renew the certificate in Settings if you share this PC with people you do not trust.")
         if not nuovo and not (cert.exists() and chiave.exists()):  # it was a link to a file elsewhere, now removed
             nuovo = True
             print("Warning: the certificate files were links to other files: a new certificate is created, with a new fingerprint.")
