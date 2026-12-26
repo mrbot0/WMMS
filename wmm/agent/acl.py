@@ -13,7 +13,7 @@ from .autostart import current_user_sid
 
 ADMINISTRATORS, SYSTEM = "S-1-5-32-544", "S-1-5-18"
 FILE_OBJECT, SDDL_REVISION = 1, 1
-OWNER, DACL, PROTECTED, UNPROTECTED = 0x1, 0x4, 0x80000000, 0x20000000
+OWNER, DACL, PROTECTED = 0x1, 0x4, 0x80000000
 FULL_CONTROL = 0x1F01FF
 
 
@@ -21,9 +21,7 @@ def _api():
     advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
     p, d, w = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p
     advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [w, d, p, p]
-    advapi.GetSecurityDescriptorDacl.argtypes = [p, p, p, p]
-    advapi.GetSecurityDescriptorOwner.argtypes = [p, p, p]
-    advapi.SetNamedSecurityInfoW.argtypes = [w, ctypes.c_int, d, p, p, p, p]
+    advapi.SetFileSecurityW.argtypes = [w, d, p]
     advapi.GetNamedSecurityInfoW.argtypes = [w, ctypes.c_int, d, p, p, p, p, p]
     advapi.ConvertSidToStringSidW.argtypes = [p, p]
     advapi.GetSecurityDescriptorControl.argtypes = [p, p, p]
@@ -33,16 +31,13 @@ def _api():
 
 
 def _set(percorso: Path, sddl: str, cosa: int) -> bool:
+    """On this file or folder only: SetNamedSecurityInfo would hand the change down to what is inside, links included."""
     advapi, kernel = _api()
-    descrittore, dacl, padrone, c, e = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_int(), ctypes.c_int()
+    descrittore = ctypes.c_void_p()
     if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION, ctypes.byref(descrittore), None):
         return False
     try:
-        if cosa & DACL:
-            advapi.GetSecurityDescriptorDacl(descrittore, ctypes.byref(c), ctypes.byref(dacl), ctypes.byref(e))
-        else:
-            advapi.GetSecurityDescriptorOwner(descrittore, ctypes.byref(padrone), ctypes.byref(e))
-        return advapi.SetNamedSecurityInfoW(str(percorso), FILE_OBJECT, cosa, padrone, None, dacl, None) == 0
+        return bool(advapi.SetFileSecurityW(str(percorso), cosa, descrittore))
     finally:
         kernel.LocalFree(descrittore)
 
@@ -85,10 +80,10 @@ def _only(percorso: Path, ammessi: Set[str], protetto: bool) -> bool:
     return padrone in ammessi and (fermo or not protetto) and bool(voci) and all(sid in ammessi and tipo == 0 for sid, _, tipo in voci)
 
 
-def _plain(p: Path) -> bool:
-    """Not a link: changing the permissions of a link changes those of the file it points to, anywhere on the PC."""
+def _link(p: Path) -> bool:
+    """A link, or a second name of a file that lives elsewhere: its permissions are those of the other file."""
     s = os.lstat(p)
-    return not getattr(s, "st_file_attributes", 0) & 0x400 and (os.path.isdir(p) or s.st_nlink <= 1)
+    return bool(getattr(s, "st_file_attributes", 0) & 0x400) or (not os.path.isdir(p) and s.st_nlink > 1)
 
 
 def write_new(percorso: Path, testo: str) -> None:
@@ -103,7 +98,8 @@ def write_new(percorso: Path, testo: str) -> None:
 
 
 def restrict(cartella: Path) -> bool:
-    """Only administrators, SYSTEM and this account, on the folder and on every file in it."""
+    """Only administrators, SYSTEM and this account, on the folder and on every file in it. The folder first: from then on
+    nobody else can add anything. Links found inside are removed (the link, never what it points to)."""
     if os.name != "nt":
         return False
     cartella = Path(cartella)
@@ -115,21 +111,18 @@ def restrict(cartella: Path) -> bool:
             io = ""
         if io:
             ammessi.add(io)
-        tutto = "".join(f"(A;OICI;FA;;;{sid})" for sid in sorted(ammessi))
 
-        def padrone(p: Path) -> None:  # an owner can always change the permissions back
+        def chiudi(p: Path, eredita: str) -> bool:
             if read(p)[0] not in ammessi and not _set(p, f"O:{ADMINISTRATORS}", OWNER) and io:
-                _set(p, f"O:{io}", OWNER)
-        if not _plain(cartella) or not all(_plain(p) for p in cartella.iterdir()):  # Windows hands the change down to what is inside
+                _set(p, f"O:{io}", OWNER)  # an owner can always change the permissions back
+            return _set(p, "D:P" + "".join(f"(A;{eredita};FA;;;{sid})" for sid in sorted(ammessi)), DACL | PROTECTED) and _only(p, ammessi, True)
+        if _link(cartella) or not chiudi(cartella, "OICI"):
             return False
-        padrone(cartella)
-        if not _set(cartella, "D:P" + tutto, DACL | PROTECTED) or not _only(cartella, ammessi, True):
-            return False
-        for p in cartella.iterdir():  # from here on nobody else can add files
-            if not _plain(p):
+        for p in list(cartella.iterdir()):
+            if _link(p):
+                p.rmdir() if os.path.isdir(p) else p.unlink()
+            elif os.path.isdir(p) or not chiudi(p, ""):  # only files live here
                 return False
-            padrone(p)
-            _set(p, "D:", DACL | UNPROTECTED)  # nothing of its own: only what the folder gives
-        return _only(cartella, ammessi, True) and all(_only(p, ammessi, False) for p in cartella.iterdir())
+        return True
     except OSError:
         return False
