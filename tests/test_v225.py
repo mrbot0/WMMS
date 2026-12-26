@@ -139,6 +139,12 @@ class Phone(unittest.TestCase):
         self.assertIn("3 accounts are local administrators.", testo)
         self.assertNotIn("Anna", testo)
 
+    def test_no_address_of_this_pc_in_the_reasons(self):
+        motivi = [("network.proxy", "Traffic goes through http://anna:segreta@10.0.0.9:8080. Check it is expected (malware often sets one)."),
+                  ("network.hosts", "2 custom entries, e.g. 10.0.0.7 nas.casa.")]
+        d = phone.clean_page({"area": "network", "recommendations": [{"id": i, "title": "x", "reason": m} for i, m in motivi]})
+        self.assertEqual([m["reason"] for m in d["improvements"]], ["Traffic goes through a proxy. Check it is expected (malware often sets one).", "2 custom entries."])
+
     def test_scan_and_reason(self):
         self.assertEqual(self.call("POST", "/phone/v1/scan", {"area": "storage"})[0], 202)
         self.assertEqual(self.call("POST", "/phone/v1/scan", {"area": "../x"})[0], 404)
@@ -162,6 +168,14 @@ class PhoneOnTheAgent(test_api.ApiTests):
                 self.assertEqual(registro.call_args.args, ("phone", "run.reason", "cleanup.temp", "ticket 12"))
                 self.assertEqual(self.agent._phone_start(["network.open_ports"]), "x")  # a report changes nothing
             self.assertEqual(avvio.call_count, 3)
+
+    def test_another_console_follows_the_rule_of_the_reason_too(self):
+        regole = dict(appsettings.load(self.agent.data_dir), require_reason=True)
+        with mock.patch.object(self.agent.jobs, "start", return_value="x"), mock.patch.object(self.agent, "admin", True):
+            self.assertEqual(self.agent._fleet_start(["cleanup.temp"]), "x")
+            with mock.patch.object(appsettings, "load", return_value=regole):
+                self.assertRaises(RuntimeError, self.agent._fleet_start, ["cleanup.temp"])
+                self.assertEqual(self.agent._fleet_start(["network.open_ports"]), "x")
 
     def test_a_page_starts_no_scan(self):
         with mock.patch.object(self.agent, "scan") as scansione:

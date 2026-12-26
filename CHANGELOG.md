@@ -21,6 +21,8 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
 - **The console from the phone** (`phone.html`): a page for each area with its improvements, all the safe tools with a
   search, the scan of an area, what is running with the time left, what ran. It asks for the reason of a change when the
   rules of this PC want one (it is written in the audit log), and the names of the accounts never leave the PC.
+- A PC that wants a reason for every change refuses the changes asked by another console, which cannot give one. The phone
+  does not receive the address of the proxy nor the lines of the hosts file.
 - The working copy of the Windows database that says who used the camera and the microphone (2.22) is now made in a folder
   that is closed from the first moment; when it cannot be closed, nothing is copied.
 - `tests/e2e/everyone_check.js` opens every page and tab in a real browser and fails on a control without a name, a weak

@@ -181,6 +181,10 @@ def clean_page(vista: dict) -> dict:
         motivo = str(r.get("reason") or "")
         if r.get("id") == "security.admins":
             motivo = motivo.split(":")[0] + "."
+        elif r.get("id") == "network.proxy":  # its address may hold a user name and a password
+            motivo = "Traffic goes through a proxy. Check it is expected (malware often sets one)."
+        elif r.get("id") == "network.hosts":
+            motivo = motivo.split(",")[0] + "."
         strumento = r.get("action_id")
         migliorie.append({"title": str(r.get("title") or "")[:160], "reason": motivo[:300], "impact": r.get("impact"), "risk": r.get("risk"),
                           "action": strumento if allowed("safe", actions.CATALOG.get(strumento or "")) else None})

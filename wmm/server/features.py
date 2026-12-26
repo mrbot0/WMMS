@@ -677,6 +677,8 @@ class AgentFeatures:
         """A run asked by another console (already checked against what this PC allows): never asks, never risky."""
         if any(actions.CATALOG[a].kind != "report" for a in ids) and not (self.admin or self.preview):
             raise RuntimeError("this PC runs without administrator rights: only reports can run")
+        if appsettings.needs_reason(appsettings.load(self.data_dir), [actions.CATALOG[a] for a in ids]):  # the request carries no reason
+            raise RuntimeError("this PC wants a reason for every change: start it from its own console")
         return self.jobs.start(list(ids), "fleet", False)
 
     def fleet_run(self, pc_id: str, corpo: dict) -> dict:
