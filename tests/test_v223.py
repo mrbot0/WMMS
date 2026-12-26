@@ -272,6 +272,18 @@ class RescueTests(unittest.TestCase):
             self.add()
         self.assertEqual(list(fuori.iterdir()), [])
 
+    def test_the_folder_of_the_drivers_that_is_a_link_is_refused(self):
+        self.ready()
+        fuori = self.usb.parent / "elsewhere"
+        fuori.mkdir()
+        (fuori / "theirs.txt").write_text("theirs")
+        (self.usb / "WMM-Rescue").mkdir()
+        fatto = subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(self.usb / "WMM-Rescue" / "drivers"), str(fuori)], capture_output=True)
+        self.assertEqual(fatto.returncode, 0)
+        with self.assertRaisesRegex(rescue.RescueError, "is a link"):
+            self.add()
+        self.assertEqual([p.name for p in fuori.iterdir()], ["theirs.txt"])
+
     def test_a_recovery_key_is_never_written(self):
         self.ready()
         self.add()
@@ -399,6 +411,26 @@ class RoutesTests(unittest.TestCase):
                                         ("POST", "/printers/action", {"name": "HP", "action": "purge", "confirmed": True}), ("POST", "/rescue/tools", {"drive": "U", "confirmed": True})):
             self.assertEqual(self.ask(metodo, percorso, corpo, headers=vera)[0], 403, percorso)
         self.assertEqual(self.ask("GET", "/usage")[0], 401)
+
+    def test_removing_a_printer_needs_the_right_of_its_risk(self):
+        s = self.spooler()
+        self.ask("POST", "/auth/setup", {"username": "admin", "password": "Adm1n!Help2026"})
+        ruolo = self.agent.accounts.create_role({"name": "Desk", "permissions": ["view.hardware", "run.services.moderate"]})
+        self.agent.accounts.create_user({"username": "dino", "role_id": ruolo["id"], "password": "D3sk!Help2026xx"})
+        dino = {"X-WMM-Session": self.ask("POST", "/auth/login", {"username": "dino", "password": "D3sk!Help2026xx"})[1]["token"]}
+        corpo = {"name": "HP", "confirmed": True}
+        self.assertEqual(self.ask("POST", "/printers/action", dict(corpo, action="remove"), headers=dino)[0], 403)
+        self.assertEqual(s.done, [])
+        self.assertEqual(self.ask("POST", "/printers/action", dict(corpo, action="pause"), headers=dino)[0], 200)
+
+    def test_what_is_about_people_needs_the_key_of_the_console(self):
+        """With accounts off every program of this PC can read the pages: not these."""
+        self.spooler()
+        for percorso in ("/usage", "/usage/history", "/privacy/uses"):
+            self.assertEqual(self.ask("GET", percorso, token=False)[0], 403, percorso)
+        codice, r = self.ask("GET", "/printers", token=False)
+        self.assertEqual((codice, r["printers"][0]["waiting"], r["printers"][0]["jobs"][0]["title"]), (200, 1, ""))
+        self.assertFalse("Rossi" in json.dumps(r) or "anna" in json.dumps(r))
 
     def test_the_page_may_use_the_microphone(self):
         """The tests of the devices need it: only this page, never one inside it."""

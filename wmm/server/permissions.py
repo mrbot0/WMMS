@@ -10,6 +10,9 @@ from typing import Callable, Dict, List, Sequence, Union
 PUBLIC = {"info", "proof", "pair", "changelog", "auth_state", "auth_login", "auth_setup"}
 # Reachable with a limited session (password to change, two-step to set up).
 LIMITED_OK = {"info", "proof", "changelog", "auth_state", "auth_me", "auth_logout", "auth_password", "auth_2fa_begin", "auth_2fa_confirm", "token_check", "actions_list_noop"}
+# 2.23: what is about people (who uses the PC and when, which program used the webcam): with accounts
+# off these need the key of the console, like a change does, because every program and every user of this PC reaches the port.
+PERSONAL = {"usage_get", "usage_history", "privacy_uses"}
 ADMIN = ("users.manage", "roles.manage")
 
 # 2.19: undoing a manual change is that change made again the other way round, so it needs the same permission besides
@@ -19,7 +22,7 @@ UNDO_ALSO = {"integrity.registry": "registry.edit", "services.audit": "services.
              "agent.update": "agent.control", "performance.profile": "run.performance.safe",
              "network.block": "run.network.moderate", "network.doh": "run.network.moderate", "network.wake": "run.network.moderate",
              "security.app_permission": "run.security.moderate", "security.quarantine": "run.security.moderate", "updates.pause": "run.updates.moderate", "apps.pc_move": "apps.manage",
-             "printers.default": "run.services.moderate", "printers.remove": "run.services.moderate"}
+             "printers.default": "run.services.moderate", "printers.remove": "run.services.high"}
 
 Rule = Union[str, Sequence[str], Callable[[tuple], Union[str, Sequence[str]]]]
 

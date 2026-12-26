@@ -14,6 +14,7 @@ from .routes220 import as_system
 
 ERRORS = (printers.PrinterError, rescue.RescueError)
 QUEUE = "run.services.moderate"
+REMOVE = "run.services.high"
 PRINTER_ACTIONS = {
     "default": ("printers.default", "Default printer: {}", "safe", printers.set_default),
     "pause": ("printers.pause", "Printer paused: {}", "safe", lambda n: printers.command(n, "pause")),
@@ -47,6 +48,7 @@ class HandlerHelp:
     _json: Any
     _confirmed: Any
     _audit: Any
+    _connected: Any
 
     def _help(self, funzione, *a, **k):
         try:
@@ -70,7 +72,8 @@ class HandlerHelp:
     # ---------- printers ----------
 
     def printers_get(self, query):
-        self._json(200, {"printers": self._help(printers.listing, self._may(QUEUE)), "mine": not as_system()})
+        titoli = self._may(QUEUE) if self.user is not None else self._connected()
+        self._json(200, {"printers": self._help(printers.listing, titoli), "mine": not as_system()})
 
     def printers_action(self, query):
         corpo = self._body()
@@ -78,6 +81,8 @@ class HandlerHelp:
         if azione not in PRINTER_ACTIONS or not isinstance(nome, str) or not 0 < len(nome) <= 500:
             raise ApiError(400, "Choose a printer from the list.")
         ident, testo, rischio, fai = PRINTER_ACTIONS[azione]
+        if rischio == "high" and not self._may(REMOVE):
+            raise ApiError(403, f"Your role does not allow this ({REMOVE}).")
         self._confirmed(corpo, ident, rischio)
         if azione == "default" and as_system():
             raise ApiError(409, "The default printer is different for each person: open the console from your own desktop to change it.")

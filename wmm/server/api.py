@@ -957,9 +957,12 @@ class Handler(HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, HandlerBackups
             return
         # Pairing is the one write without a token: it only works after a click on Yes at the PC.
         if self.command not in ("GET", "HEAD") and urlsplit(self.path).path not in ("/api/v1/pair", "/api/v1/auth/oidc/callback"):
-            token = self.headers.get("X-WMM-Token", "")
-            if not hmac.compare_digest(token, self.agent.token):
+            if not self._connected():
                 raise ApiError(403, "Missing or invalid token.")
+
+    def _connected(self) -> bool:
+        """The request comes from a window that was given the key of the console, not from any program of this PC."""
+        return hmac.compare_digest(self.headers.get("X-WMM-Token", "").encode("latin-1", "replace"), self.agent.token.encode("latin-1"))
 
     # ---------- accounts (2.9) ----------
 
@@ -969,9 +972,12 @@ class Handler(HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, HandlerBackups
         """With accounts on: a valid session for every route but the sign-in ones, and the permissions the route needs."""
         self.user = None
         conti = self.agent.accounts
-        if not conti.enabled:
-            return
         nome = funzione.__name__
+        if not conti.enabled:
+            # Without accounts the pages can be read without the key; what is about people cannot.
+            if nome in permissions.PERSONAL and not self._connected():
+                raise ApiError(403, "Missing or invalid token.")
+            return
         if nome in permissions.PUBLIC:
             return
         intestazione = self.headers.get("Authorization", "")

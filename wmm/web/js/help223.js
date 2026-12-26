@@ -33,7 +33,7 @@
       (p.state.todo ? '<p class="modal-text">' + esc(p.state.todo) + "</p>" : "") + queueTable(p, i, manage) +
       (manage ? '<div class="page-actions">' + (p.default || !mine ? "" : UI.button("Use as default", data("default"), "btn-sm")) + (p.virtual ? "" : UI.button("Print a test page", data("test"), "btn-sm", "print")) +
         (p.paused ? UI.button("Resume", data("resume"), "btn-sm btn-primary", "play") : p.waiting ? UI.button("Pause", data("pause"), "btn-sm") : "") + (p.waiting ? UI.button("Empty the queue", data("purge"), "btn-sm") : "") +
-        UI.button("Remove", data("remove"), "btn-sm btn-ghost", "trash") + "</div>" : "") + "</li>";
+        (can("run.services.high") ? UI.button("Remove", data("remove"), "btn-sm btn-ghost", "trash") : "") + "</div>" : "") + "</li>";
   }
   function printers(host) {
     host.innerHTML = UI.card("Printers", '<div data-list aria-live="polite">' + UI.loading() + "</div>", UI.button("Read again", "data-again", "btn-sm", "refresh"));

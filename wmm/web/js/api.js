@@ -50,10 +50,12 @@
     });
   }
 
+  // Reads about people (permissions.py, PERSONAL) carry the key like a change does; the others never send it around.
+  var PERSONAL = /^\/(usage|privacy\/uses|printers)\b/;
   function request(method, path, body) {
     if (HELD) return Promise.reject(new Error("The console is being updated."));
     var options = { method: method, headers: { "Accept": "application/json" }, credentials: "same-origin" };
-    if (method !== "GET") options.headers["X-WMM-Token"] = TOKEN;
+    if (method !== "GET" || PERSONAL.test(path)) options.headers["X-WMM-Token"] = TOKEN;
     if (SESSION) options.headers["X-WMM-Session"] = SESSION;
     if (body !== undefined) {
       options.headers["Content-Type"] = "application/json";
