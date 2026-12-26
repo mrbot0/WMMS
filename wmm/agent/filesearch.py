@@ -26,6 +26,7 @@ KINDS = {"documents": ("doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "odt"
          "pictures": ("jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "tif", "tiff", "svg", "raw"),
          "videos": ("mp4", "mkv", "avi", "mov", "wmv", "webm", "m4v"), "music": ("mp3", "flac", "wav", "m4a", "ogg", "wma", "aac"),
          "archives": ("zip", "rar", "7z", "tar", "gz", "iso"), "programs": ("exe", "msi", "bat", "cmd", "ps1", "appx", "msix")}
+CHUNK = 4_000_000  # characters looked at between two checks of the time
 
 
 class SearchError(ValueError):
@@ -117,11 +118,20 @@ class Index:
             return ""  # a file whose folder is gone, or the hidden files of NTFS
         return self.letter + ":\\" + "\\".join(reversed(parti))
 
+    def _matches(self, modello: "re.Pattern", fine: float) -> Iterator["re.Match"]:
+        """A piece of the text at a time, so the time limit counts also when nothing is found."""
+        da, lungo = 0, len(self.text)
+        while da < lungo and time.monotonic() <= fine:
+            a = self.text.find("\n", da + CHUNK)
+            a = lungo if a < 0 else a
+            yield from modello.finditer(self.text, da, a)
+            da = a + 1
+
     def find(self, modello: "re.Pattern", tipo: str = "", massimo: int = SHOW, limite: float = 3.0) -> Tuple[List[str], bool]:
         trovati: List[str] = []
         fine, ultimo = time.monotonic() + limite, -1
         estensioni = tuple("." + e for e in KINDS.get(tipo, ()))
-        for m in modello.finditer(self.text):
+        for m in self._matches(modello, fine):
             i = bisect_right(self.starts, m.start()) - 1
             if i == ultimo:
                 continue
@@ -144,8 +154,13 @@ def pattern(testo: str) -> "re.Pattern":
     if not parole or len(testo) > 120 or len(parole) > 6 or len("".join(parole).replace("*", "").replace("?", "")) < 2:
         raise SearchError("Write at least two letters of the name.")
     if len(parole) == 1 and re.search(r"[*?]", testo):
-        corpo = "".join(r"[^\n]*" if c == "*" else r"[^\n]" if c == "?" else re.escape(c) for c in parole[0])
-        return re.compile(r"^" + corpo + "$", re.I | re.M)
+        # Every piece between two * is taken where it comes first and never looked for again (a group inside a lookahead does
+        # not go back), so the time grows with the length of a name and not with the number of *.
+        pezzi = ["".join(r"[^\n]" if c == "?" else re.escape(c) for c in p) for p in re.split(r"\*+", parole[0])]
+        if len(pezzi) == 1:
+            return re.compile(rf"^{pezzi[0]}$", re.I | re.M)
+        mezzo = "".join(rf"(?=(?P<p{n}>[^\n]*?{p}))(?P=p{n})" for n, p in enumerate(pezzi[1:-1]) if p)
+        return re.compile(rf"^{pezzi[0]}{mezzo}[^\n]*{pezzi[-1]}$", re.I | re.M)
     if len(parole) == 1:
         return re.compile(re.escape(parole[0]), re.I)
     return re.compile("^" + "".join(rf"(?=[^\n]*{re.escape(p)})" for p in parole) + r"[^\n]+$", re.I | re.M)

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests import test_api
-from wmm.agent import filesearch, frames, locks, mover, profiles, recorder, shadows, speed, stress, undo
+from wmm.agent import acl, filesearch, frames, locks, mover, profiles, recorder, shadows, speed, stress, undo
 
 
 def sample(cpu=10.0, disk=5.0, mem=50.0, top=None, watts=40.0):
@@ -355,7 +355,7 @@ class MoverTests(Folder):
 
     def test_a_bad_copy_leaves_the_folder_where_it_was(self):
         def copia(da, a, ferma):
-            a.mkdir(parents=True)
+            a.mkdir(parents=True, exist_ok=True)
             (a / "game.exe").write_bytes(b"short")
         s = self.move(mover.Mover(self.data, copy=copia, inside=lambda p: []))
         self.assertIn("different", s["error"])
@@ -404,6 +404,53 @@ class MoverTests(Folder):
                 m.check(str(self.game), "X")
             self.assertIn("not enough room", str(e.exception))
 
+    def test_the_copy_opens_to_the_same_people(self):
+        io = acl.current_user_sid()
+        chiusa = self.game / "data" / "sub"
+        acl.set_list(chiusa, f"D:P(A;OICI;FA;;;{io})")
+        acl.set_list(chiusa / "a.pak", f"D:P(A;;FA;;;{io})")
+        prima = {p: acl.explicit(acl.sddl(self.game / p)) for p in ("", "data", "data/sub", "data/sub/a.pak", "game.exe")}
+        originale = acl.sddl(self.game)
+        acl.set_list(self.dir, f"D:P(A;OICI;FA;;;{io})(A;OICI;0x1301bf;;;S-1-5-11)")  # as on a data disk: everyone writes
+        m = mover.Mover(self.data, inside=lambda p: [])
+        self.assertEqual(self.move(m)["error"], "")
+        self.assertEqual({p: acl.explicit(acl.sddl(self.target / p)) for p in prima}, prima)
+        self.assertFalse(acl.open_to_others(self.target))
+        self.assertEqual(self.move(m, back=mover.moved(self.data)[0]["id"])["error"], "")
+        self.assertEqual({p: acl.explicit(acl.sddl(self.game / p)) for p in prima}, prima)
+        self.assertEqual(acl.explicit(acl.sddl(self.game)), acl.explicit(originale))
+
+    def test_a_folder_already_there_is_not_touched(self):
+        self.target.mkdir(parents=True)
+        (self.target / "mine.txt").write_text("x", encoding="utf-8")
+        self.assertTrue(self.move(mover.Mover(self.data, inside=lambda p: []))["error"])
+        self.assertTrue((self.target / "mine.txt").exists())
+        self.assertFalse(mover.is_link(self.game))
+
+    def test_the_folder_on_the_other_disk(self):
+        c = self.dir / "WMM-moved"
+        mover.container(c)
+        self.addCleanup(acl.set_list, c, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})")
+        padrone, protetta, voci = acl.read(c)
+        self.assertTrue(protetta)
+        self.assertEqual([v[0] for v in voci if v[1] & acl.WRITE], [acl.ADMINISTRATORS, acl.SYSTEM])
+        mover.container(c)  # already there and ours
+        link = self.dir / "planted"
+        mover.junction(str(link), str(self.data))
+        with self.assertRaises(mover.MoveError):
+            mover.container(link)
+        with mock.patch.object(acl, "read", return_value=("S-1-5-21-1-2-3-1009", False, [])), self.assertRaises(mover.MoveError):
+            mover.container(c)
+
+    def test_programs_need_a_safe_disk(self):
+        with mock.patch.dict(os.environ, {"ProgramFiles": str(self.dir / "Games")}):
+            acl.set_list(self.dir, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;FA;;;WD)")
+            with self.assertRaises(mover.MoveError):
+                mover.check_disk(self.game, self.dir)
+            acl.set_list(self.dir, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;0x1200a9;;;WD)")
+            mover.check_disk(self.game, self.dir)
+        mover.check_disk(self.game, self.dir)
+
     def test_links_inside_are_refused(self):
         mover.junction(str(self.game / "link"), str(self.data))
         self.assertIn("link inside", mover.scan(self.game)["problem"])
@@ -441,6 +488,17 @@ class LockTests(Folder):
             with self.assertRaises(locks.LockError):
                 locks.delete_at_restart(p, self.dir / "dati", visto.append)
         self.assertEqual(len(visto), 1)
+        # A folder on the way that others can swap, or a link: Windows would delete by name something else.
+        acl.set_list(f.parent, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;0x1301bf;;;S-1-5-11)")
+        with self.assertRaises(locks.LockError):
+            locks.delete_at_restart(str(f), self.dir / "dati", visto.append)
+        vera = self.dir / "b"
+        vera.mkdir()
+        (vera / "x.txt").write_text("x", encoding="utf-8")
+        mover.junction(str(self.dir / "ponte"), str(vera))
+        with self.assertRaises(locks.LockError):
+            locks.delete_at_restart(str(self.dir / "ponte" / "x.txt"), self.dir / "dati", visto.append)
+        self.assertEqual(len(visto), 1)
 
 
 class ShadowTests(Folder):
@@ -474,6 +532,21 @@ class ShadowTests(Folder):
         with self.assertRaises(shadows.ShadowError):
             shadows.restore(os.path.join(os.environ["SystemRoot"], "win.ini"), "2026-12-20T10:00:00", self.dir / "dati", self.copies)
 
+    def test_the_copy_is_closed_before_it_is_written(self):
+        visti = []
+        vero = shadows.shutil.copyfileobj
+
+        def copia(da, a, quanto):
+            visti.append(acl.explicit(acl.sddl(next(self.home.glob("budget (*")))))
+            with self.assertRaises(OSError):
+                open(next(self.home.glob("budget (*")), "rb").close()  # nobody else, while it is written
+            vero(da, a, quanto)
+        origine = Path(self.copies[0]["device"]) / str(self.file)[3:]
+        acl.set_list(origine, f"D:P(A;;FA;;;{acl.current_user_sid()})")
+        with mock.patch.object(shadows.shutil, "copyfileobj", copia):
+            shadows.restore(str(self.file), "2026-12-20T10:00:00", self.dir / "dati", self.copies)
+        self.assertEqual(visti, [acl.explicit(acl.sddl(origine))])
+
     def test_files_gone_from_a_folder(self):
         d = shadows.versions(str(self.home), self.copies)
         self.assertEqual([(x["name"], x["copy"]) for x in d["missing"]], [("lost.txt", "2026-12-20T10:00:00")])
@@ -497,11 +570,23 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(trova("budget"), ["C:\\Users\\Anna\\Budget 2026.xlsx", "C:\\Users\\Anna\\budget"])
             self.assertEqual(trova("2026 budget"), ["C:\\Users\\Anna\\Budget 2026.xlsx"])
             self.assertEqual(trova("*.jpg"), ["C:\\Users\\Anna\\foto mare.JPG"])
+            for q, attesi in (("b*g*t*2026*x", 1), ("bud*get", 1), ("*?udget*", 2), ("budge*et", 0), ("*mare", 0), ("**foto**.jpg", 1)):
+                self.assertEqual(len(trova(q)), attesi, q)
             self.assertEqual(trova("budget", "folders"), ["C:\\Users\\Anna\\budget"])
             self.assertEqual(trova("budget", "documents"), ["C:\\Users\\Anna\\Budget 2026.xlsx"])
         for q in ("", "a", "*", "x" * 200):
             with self.assertRaises(filesearch.SearchError):
                 filesearch.pattern(q)
+
+    def test_many_wildcards_do_not_take_forever(self):
+        ix = filesearch.Index("C", iter([(n, 5, 32, "a" * 250) for n in range(20, 3020)]))
+        inizio = time.monotonic()
+        self.assertEqual(ix.find(filesearch.pattern("*a" * 40 + "*b"))[0], [])
+        self.assertEqual(ix.find(filesearch.pattern("*" * 90 + "ab*"))[0], [])
+        self.assertLess(time.monotonic() - inizio, 3)
+        with mock.patch.object(filesearch, "CHUNK", 300):  # the pieces are joined without losing names
+            self.assertEqual(len(ix.find(filesearch.pattern("aaa*"), massimo=9999)[0]), 3000)
+            self.assertEqual(ix.find(filesearch.pattern("zz"), limite=-1), ([], False))
 
     def test_records_of_the_file_table(self):
         def record(numero, padre, attributi, nome):
@@ -594,7 +679,30 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(self.ask("PUT", "/recorder", {"enabled": "no"})[0], 400)
         self.assertEqual(self.ask("POST", "/stress", {"minutes": 1, "limit": 90})[0], 400)
         self.assertEqual(self.ask("POST", "/stress", {"minutes": 1, "limit": 900, "confirmed": True})[0], 409)
-        self.assertEqual(self.ask("GET", "/files/search?q=a")[0], 409)
+        self.assertEqual(self.ask("POST", "/files/search", {"q": "a"})[0], 409)
+
+    def test_names_of_files_need_the_key_of_the_console(self):
+        for percorso in ("/files/search", "/move/candidates"):
+            self.assertIn(self.request("GET", "/api/v1" + percorso)[0], (404, 405))
+            self.assertIn(self.request("POST", "/api/v1" + percorso, {"q": "budget"}, token=None)[0], (401, 403))
+
+    def test_the_rules_of_the_runs(self):
+        from wmm.agent import appsettings
+        casa = tempfile.TemporaryDirectory(prefix="wmm-test-")
+        self.addCleanup(casa.cleanup)
+        percorso = os.path.join(casa.name, "x.txt")
+        Path(percorso).write_text("x", encoding="utf-8")
+        richieste = (("/files/delete-later", {"path": percorso}), ("/move", {"path": casa.name, "disk": "D"}), ("/move/00000000/back", {}))
+        with mock.patch.object(locks, "delete_at_restart", return_value={"path": percorso, "restart": True}) as cancella:
+            for regola, valido in (({"block_high_risk": True}, None), ({"require_reason": True}, {"reason": "ticket 12"}),
+                                   ({"confirm_high_with_name": True}, {"confirm_name": self.agent.hostname})):
+                regole = dict(appsettings.load(self.agent.data_dir), **regola)
+                with mock.patch.object(appsettings, "load", return_value=regole):
+                    for dove, corpo in richieste:
+                        self.assertIn(self.ask("POST", dove, dict(corpo, confirmed=True))[0], (400, 409), (regola, dove))
+                    self.assertEqual(cancella.call_count, 0 if valido is None or "reason" in valido else 1)
+                    if valido:
+                        self.assertEqual(self.ask("POST", "/files/delete-later", dict(richieste[0][1], confirmed=True, **valido))[0], 200)
 
     def test_permissions(self):
         self.ask("POST", "/auth/setup", {"username": "admin", "password": "Adm1n!Speed2026"})
@@ -602,7 +710,7 @@ class RoutesTests(unittest.TestCase):
         conti.create_user({"username": "vera", "role_id": "viewer", "password": "V1ewer!Speed2026"})
         vera = {"X-WMM-Session": self.ask("POST", "/auth/login", {"username": "vera", "password": "V1ewer!Speed2026"})[1]["token"]}
         self.assertEqual(self.ask("GET", "/recorder", headers=vera)[0], 200)
-        for metodo, percorso in (("GET", "/files/search?q=budget"), ("POST", "/files/versions"), ("POST", "/move"), ("POST", "/profiles/game/on"), ("POST", "/stress"),
+        for metodo, percorso in (("POST", "/files/search"), ("POST", "/files/versions"), ("POST", "/move"), ("POST", "/profiles/game/on"), ("POST", "/stress"),
                                  ("POST", "/files/delete-later"), ("POST", "/files/reveal"), ("DELETE", "/recorder")):
             self.assertEqual(self.ask(metodo, percorso, None if metodo == "GET" else {}, headers=vera)[0], 403, percorso)
 

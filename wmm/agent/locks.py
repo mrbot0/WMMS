@@ -9,6 +9,8 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from . import acl
+
 MAX_FILES = 3000
 KIND = {3: "Service", 4: "Windows Explorer", 5: "Console"}
 
@@ -113,6 +115,12 @@ def delete_at_restart(percorso: str, data_dir: Path, move: Optional[Callable[[st
     programmi = [_norm(x) for x in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")) if x]
     if any(_inside(n, d) for d in dentro + programmi) or len(p.parts) < 3:
         raise LockError("This file belongs to Windows, to an installed program or to this console: it is not deleted from here.")
+    try:
+        scambiabile = acl.replaceable(p)
+    except OSError as e:
+        raise LockError(f"Windows did not say who can change this folder: {e.strerror or e}") from None
+    if scambiabile:  # Windows deletes by name, as SYSTEM: whoever can swap a folder on the way would choose the file
+        raise LockError("Other users of this PC can change the folder of this file, or there is a link on the way: delete it by hand after a restart.")
     if move is None:
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.MoveFileExW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]

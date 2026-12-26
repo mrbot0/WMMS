@@ -1023,6 +1023,19 @@ class Handler(HandlerSpeed, HandlerBackups, HandlerPlus, HandlerEnterprise, Acco
         from ..agent import governance
         if governance.needs_approval(self.agent.data_dir, self.user, noti):  # a second person decides (2.10)
             raise ApprovalPending(governance.request(self.agent.accounts, self.user, list(ids), str((corpo or {}).get("reason", ""))))
+        self._check_rules(regole, noti, corpo)
+
+    def _check_change(self, action_id: str, area: str, risk: str, corpo: Optional[dict] = None) -> None:
+        """The same rules for a change that is not a tool of the catalog (2.20: moving a folder, deleting at the next restart)."""
+        from types import SimpleNamespace
+
+        from ..agent import governance
+        voce = SimpleNamespace(id=action_id, area=area, risk=risk, kind="fix")
+        if governance.needs_approval(self.agent.data_dir, self.user, [voce]):
+            raise ApiError(409, "This change needs the approval of a second person, and only tools can wait for one: ask an administrator to do it.")
+        self._check_rules(appsettings.load(self.agent.data_dir), [voce], corpo)
+
+    def _check_rules(self, regole: dict, noti, corpo: Optional[dict]) -> None:
         if regole["block_high_risk"] and any(a.risk == "high" and a.kind != "report" for a in noti):
             raise ApiError(409, "High-risk tools are blocked on this PC (Settings › Runs).")
         corpo = corpo or {}

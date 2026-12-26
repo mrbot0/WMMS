@@ -180,6 +180,7 @@ class HandlerSpeed:
     user: Optional[dict]
     _body: Any
     _json: Any
+    _check_change: Any
 
     def _try(self, funzione, *a, **k):
         try:
@@ -198,9 +199,11 @@ class HandlerSpeed:
                 raise processes.ControlError(str(errore)) from None
         return self.agent._logged_change(action_id, descrizione, protetto)
 
-    def _confirmed(self, corpo: dict) -> None:
+    def _confirmed(self, corpo: dict, action_id: str = "", risk: str = "") -> None:
         if corpo.get("confirmed") is not True:
             raise ApiError(400, "Confirmation is required.")
+        if action_id:
+            self._check_change(action_id, action_id.split(".")[0], risk, corpo)
 
     # ---------- recorder and electricity ----------
     def recorder_get(self, query):
@@ -270,7 +273,7 @@ class HandlerSpeed:
         self._json(202, self._try(self.agent.capture.start, str(corpo.get("program") or ""), corpo.get("seconds")))
 
     def frames_install(self, query):
-        self._confirmed(self._body())
+        self._confirmed(self._body(), "performance.frame_tool", "moderate")
         self._json(200, self._change("performance.frame_tool", "Install PresentMon", lambda: {"path": frames.install()}))
 
     # ---------- moving folders ----------
@@ -286,13 +289,13 @@ class HandlerSpeed:
 
     def move_start(self, query):
         corpo = self._body()
-        self._confirmed(corpo)
+        self._confirmed(corpo, "storage.move", "high")
         percorso, disco = str(corpo.get("path") or ""), str(corpo.get("disk") or "")
         self._try(self.agent.mover.check, percorso, disco)
         self._json(202, self._try(self.agent._moving, f"Move {percorso} to {disco.strip(':').upper()}:", lambda fine: self.agent.mover.start(percorso, disco, fine)))
 
     def move_back(self, query, ident):
-        self._confirmed(self._body())
+        self._confirmed(self._body(), "storage.move", "high")
         voce = next((v for v in mover.moved(self.agent.data_dir) if v["id"] == ident), None)
         if voce is None:
             raise ApiError(404, "This folder is not in the list.")
@@ -303,14 +306,16 @@ class HandlerSpeed:
 
     # ---------- files ----------
     def files_search(self, query):
-        self._json(200, self._try(self.agent.file_search.search, str(query.get("q", ""))[:200], str(query.get("kind", ""))[:20]))
+        # POST, so the key of the console is always needed: as administrator the names are those of every user of the PC.
+        corpo = self._body()
+        self._json(200, self._try(self.agent.file_search.search, str(corpo.get("q") or "")[:200], str(corpo.get("kind") or "")[:20]))
 
     def files_locks(self, query):
         self._json(200, self._try(locks.who, str(self._body().get("path") or "")))
 
     def files_delete_later(self, query):
         corpo = self._body()
-        self._confirmed(corpo)
+        self._confirmed(corpo, "storage.delete_later", "high")
         percorso = str(self._try(locks.check_path, str(corpo.get("path") or "")))
         self._json(200, self._change("storage.delete_later", f"Delete {percorso} at the next restart", lambda: locks.delete_at_restart(percorso, self.agent.data_dir)))
 
@@ -320,6 +325,7 @@ class HandlerSpeed:
 
     def files_restore(self, query):
         corpo = self._body()
+        self._check_change("storage.version_restore", "storage", "moderate", corpo)
         percorso, copia = str(corpo.get("path") or ""), str(corpo.get("copy") or "")[:30]
         self._json(200, self._change("storage.version_restore", f"Copy the version of {copia.replace('T', ' ')} of {percorso}",
                                      lambda: shadows.restore(percorso, copia, self.agent.data_dir)))
@@ -349,12 +355,12 @@ SPEED_ROUTES = [
     ("POST", "/frames", HandlerSpeed.frames_start),
     ("POST", "/frames/install", HandlerSpeed.frames_install),
     ("GET", "/move", HandlerSpeed.move_get),
-    ("GET", "/move/candidates", HandlerSpeed.move_candidates),
+    ("POST", "/move/candidates", HandlerSpeed.move_candidates),
     ("POST", "/move/check", HandlerSpeed.move_check),
     ("POST", "/move", HandlerSpeed.move_start),
     ("POST", "/move/stop", HandlerSpeed.move_stop),
     ("POST", "/move/([0-9a-f]{8})/back", HandlerSpeed.move_back),
-    ("GET", "/files/search", HandlerSpeed.files_search),
+    ("POST", "/files/search", HandlerSpeed.files_search),
     ("POST", "/files/locks", HandlerSpeed.files_locks),
     ("POST", "/files/delete-later", HandlerSpeed.files_delete_later),
     ("POST", "/files/versions", HandlerSpeed.files_versions),

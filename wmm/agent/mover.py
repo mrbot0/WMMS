@@ -23,6 +23,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from . import acl
+
 GB = 1024 ** 3
 SPARE = 5 * GB          # left free on the destination
 WORTH = GB              # smaller folders are not proposed
@@ -239,6 +241,37 @@ def _write_moved(data_dir: Path, voci: List[dict]) -> None:
     os.replace(nuovo, f)
 
 
+def container(cartella: Path) -> None:
+    """The folder that holds what was moved to a disk. Out of Program Files everyone could change a program that an
+    administrator starts later, so only administrators write here; every folder inside keeps the permissions it had."""
+    if cartella.exists() or is_link(cartella):
+        padrone = "" if is_link(cartella) or not cartella.is_dir() else acl.read(cartella)[0]
+        if padrone not in (acl.ADMINISTRATORS, acl.SYSTEM, acl.current_user_sid()):
+            raise MoveError(f"{cartella} was not made by this console: rename it, then try again.")
+    else:
+        cartella.mkdir()
+    acl.set_list(cartella, f"D:P(A;OICI;FA;;;{acl.ADMINISTRATORS})(A;OICI;FA;;;{acl.SYSTEM})(A;;0x1200a9;;;S-1-5-32-545)")
+
+
+def check_disk(sorgente: Path, radice: Path) -> None:
+    """A program goes only where nobody but an administrator can swap its folder."""
+    e = os.environ
+    protette = [_norm(e[k]) for k in ("ProgramFiles", "ProgramFiles(x86)", "ProgramData") if e.get(k)]
+    if any(_inside(_norm(sorgente), p) for p in protette) and acl.open_to_others(radice, acl.REPLACE):
+        raise MoveError(f"Every user of this PC can change the folders of {radice}: a program moved there would no longer be safe. Move a folder of yours instead.")
+
+
+def same_access(da: Path, a: Path) -> None:
+    """Every folder of the copy opens to whoever could open the original, no more: what came from the folders above becomes its own."""
+    pila = [""]
+    while pila:
+        rel = pila.pop()
+        voluta = acl.explicit(acl.sddl(da / rel))
+        if not rel or acl.explicit(acl.sddl(a / rel)) != voluta:
+            acl.set_list(a / rel, voluta)
+        pila += [os.path.join(rel, v.name) for v in os.scandir(da / rel) if v.is_dir(follow_symlinks=False)]
+
+
 def junction(link: str, bersaglio: str) -> None:
     import _winapi
     _winapi.CreateJunction(bersaglio, link)
@@ -346,6 +379,7 @@ class Mover:
         libero = shutil.disk_usage(lettera + ":\\").free
         if libero < d["bytes"] + SPARE:
             raise MoveError(f"There is not enough room on {lettera}: {d['bytes'] / GB:.1f} GB to move, {libero / GB:.1f} GB free (5 GB must stay free).")
+        check_disk(p, Path(lettera + ":\\"))
         return dict(d, path=str(p), disk=lettera, target=str(Path(lettera + ":\\") / COPY_FOLDER / p.name), running=self._inside(p))
 
     def start(self, percorso: str, lettera: str, on_done: Optional[Callable[[dict], None]] = None) -> dict:
@@ -387,14 +421,24 @@ class Mover:
         s = self.state
         # Going back, the copy is made next to the link and takes its place at the end.
         copia = a.with_name(a.name + ".wmm-" + secrets.token_hex(3)) if back else a
-        fatta = False
+        fatta = creata = False
         try:
-            copia.parent.mkdir(parents=True, exist_ok=True)
+            prima = acl.sddl(da)
+            if not back and copia.parent == Path(copia.anchor) / COPY_FOLDER:
+                container(copia.parent)
+            else:
+                copia.parent.mkdir(parents=True, exist_ok=True)
+            copia.mkdir()  # new for sure: what is already there is somebody else's
+            creata = True
+            acl.set_list(copia, acl.explicit(prima))  # before anything is inside
             self._copy(da, copia, self._stop)
             s["step"] = "check"
             diverso = compare(da, copia)
             if diverso:
                 raise MoveError(f"The copy is different from the original ({diverso}): the folder is where it was.")
+            same_access(da, copia)
+            if back and back.get("access"):
+                acl.set_list(copia, back["access"])
             if self._stop.is_set():
                 raise MoveError("Stopped: the folder is where it was.")
             s["step"] = "link"
@@ -421,7 +465,7 @@ class Mover:
                 fatta = True
             voci = [v for v in moved(self.data_dir) if not back or v["id"] != back["id"]]
             if not back:
-                voci.append({"id": secrets.token_hex(4), "from": str(da), "to": str(a), "bytes": d["bytes"], "files": d["files"], "date": datetime.now().isoformat(timespec="seconds")})
+                voci.append({"id": secrets.token_hex(4), "from": str(da), "to": str(a), "bytes": d["bytes"], "files": d["files"], "access": prima, "date": datetime.now().isoformat(timespec="seconds")})
             _write_moved(self.data_dir, voci)
             s["step"] = "clean"
             s["left_behind"] = _delete(originale)[:5]
@@ -429,7 +473,7 @@ class Mover:
         except (MoveError, OSError, subprocess.SubprocessError) as errore:
             s["error"] = str(errore) if isinstance(errore, MoveError) else ("A program is using a file of this folder: close it and try again. The folder is where it was."
                                                                             if getattr(errore, "winerror", 0) in (5, 32) else str(errore)[:300])
-            if not fatta and copia.is_dir() and not is_link(copia):
+            if creata and not fatta and copia.is_dir() and not is_link(copia):
                 _delete(copia)  # the unfinished copy, made by this move
         finally:
             s["active"] = False

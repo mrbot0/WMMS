@@ -253,7 +253,7 @@
       UI.confirm("Install PresentMon", "winget downloads PresentMon by Intel and installs it for all users. You can remove it from Applications.", { ok: "Install" }).then(function (ok) {
         if (!ok) return;
         busy(b, true);
-        API.post("/frames/install", { confirmed: true }).then(function (r) { UI.toast(r.preview ? "Preview mode: nothing was changed." : "PresentMon installed.", "ok"); watch(); }, function (err) { busy(b, false); fail(err); });
+        Auth.runExtras([{ risk: "moderate", kind: "fix" }], App.state.info).then(function (extra) { return API.post("/frames/install", Object.assign({ confirmed: true }, extra)); }).then(function (r) { UI.toast(r.preview ? "Preview mode: nothing was changed." : "PresentMon installed.", "ok"); watch(); }, function (err) { busy(b, false); fail(err); });
       });
     });
     API.get("/frames?programs=1").then(function (d) { programs = d.programs; admin = d.admin; draw(d); if (d.active) watch(); }, function (e) { box.innerHTML = UI.card("Why does a game stutter?", UI.errorBox(e)); });

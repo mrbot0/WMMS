@@ -4657,7 +4657,7 @@
    }
   },
   "/api/v1/files/search": {
-   "get": {
+   "post": {
     "operationId": "files_search",
     "summary": "Files search",
     "tags": [
@@ -4679,6 +4679,16 @@
      },
      "403": {
       "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
      }
     }
    }
@@ -6039,7 +6049,7 @@
    }
   },
   "/api/v1/move/candidates": {
-   "get": {
+   "post": {
     "operationId": "move_candidates",
     "summary": "Move candidates",
     "tags": [
@@ -6061,6 +6071,16 @@
      },
      "403": {
       "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
      }
     }
    }

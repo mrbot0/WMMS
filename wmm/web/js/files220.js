@@ -5,6 +5,10 @@
   var esc = UI.esc, busy = Speed220.busy, fail = Speed220.fail;
   function can(p) { return !window.Auth || Auth.can(p); }
   function path(p) { return '<span class="cell-mono" data-no-i18n>' + esc(p) + "</span>"; }
+  // The rules of Settings › Runs (reason, name of the PC, high-risk changes blocked) hold for these changes too.
+  function send(url, risk, body) {
+    return Auth.runExtras([{ risk: risk, kind: "fix" }], App.state.info).then(function (extra) { return API.post(url, Object.assign({ confirmed: true }, body, extra)); });
+  }
   function note(tone, icon, text) { return '<div class="callout ' + (tone ? "callout-" + tone : "") + '">' + UI.icon(icon) + "<div>" + text + "</div></div>"; }
 
   /* ---------- find ---------- */
@@ -20,7 +24,7 @@
 
     function search(q, kind) {
       out.innerHTML = UI.loading();
-      return API.get("/files/search?q=" + encodeURIComponent(q) + "&kind=" + kind).then(function (d) {
+      return API.post("/files/search", { q: q, kind: kind }).then(function (d) {
         out.innerHTML = '<p class="muted small">' + (d.source === "disk" ? esc(d.files.toLocaleString(I18N.locale()) + " files looked at in " + (d.ms < 1000 ? d.ms + " ms" : (d.ms / 1000).toFixed(1) + " s")) :
           "From the index of Windows Search: some folders are not in it. As administrator the console looks at the whole disk.") + (d.more ? " · <span>only the first 200 are shown</span>" : "") + '</p><div data-list></div>';
         Components.dataTable(out.querySelector("[data-list]"), {
@@ -83,11 +87,11 @@
       }
       if (b.hasAttribute("data-later")) {
         return UI.confirm("Delete at the next restart", b.getAttribute("data-later") + " is deleted by Windows when the PC restarts. It does not go to the Recycle Bin and cannot be undone.", { ok: "Delete at the restart", danger: true }).then(function (ok) {
-          if (ok) API.post("/files/delete-later", { path: b.getAttribute("data-later"), confirmed: true }).then(function (r) { UI.toast(r.preview ? "Preview mode: nothing was changed." : "The file goes away at the next restart.", "ok"); }, fail);
+          if (ok) send("/files/delete-later", "high", { path: b.getAttribute("data-later") }).then(function (r) { UI.toast(r.preview ? "Preview mode: nothing was changed." : "The file goes away at the next restart.", "ok"); }, fail);
         });
       }
       busy(b, true);
-      API.post("/files/restore", { path: b.getAttribute("data-file"), copy: b.getAttribute("data-copy") }).then(function (r) {
+      send("/files/restore", "moderate", { path: b.getAttribute("data-file"), copy: b.getAttribute("data-copy") }).then(function (r) {
         busy(b, false);
         UI.toast(r.preview ? "Preview mode: nothing was changed." : "Copied next to the original, with its date in the name.", "ok", r.path ? { label: "Show", run: function () { API.post("/files/reveal", { path: r.path }).then(null, fail); } } : null);
       }, function (err) { busy(b, false); fail(err); });
@@ -143,7 +147,7 @@
         API.post("/move/check", { path: p, disk: disk }).then(function (c) {
           if (c.running.length) { UI.modal("Close these programs first", '<p class="modal-text">They run from this folder:</p><p data-no-i18n>' + esc(c.running.join(", ")) + "</p>", [{ label: "Close", cls: "btn-primary" }]); return; }
           UI.confirm("Move the folder", UI.formatBytes(c.bytes) + " go to " + c.target + ". Do not open it until the end. You can move it back from here.", { ok: "Move" }).then(function (ok) {
-            if (ok) API.post("/move", { path: p, disk: disk, confirmed: true }).then(function (r) { if (r.preview) UI.toast("Preview mode: nothing was changed.", "info"); watch(); }, fail);
+            if (ok) send("/move", "high", { path: p, disk: disk }).then(function (r) { if (r.preview) UI.toast("Preview mode: nothing was changed.", "info"); watch(); }, fail);
           });
         }, fail);
       });
@@ -152,11 +156,11 @@
     host.addEventListener("click", function (e) {
       var b = e.target.closest("[data-move-find],[data-move],[data-move-back],[data-move-stop]");
       if (!b) return;
-      if (b.hasAttribute("data-move-find")) { busy(b, true); return API.get("/move/candidates").then(function (d) { found = d.folders; draw(); }, function (err) { busy(b, false); fail(err); }); }
+      if (b.hasAttribute("data-move-find")) { busy(b, true); return API.post("/move/candidates").then(function (d) { found = d.folders; draw(); }, function (err) { busy(b, false); fail(err); }); }
       if (b.hasAttribute("data-move")) return start(found[+b.getAttribute("data-move")].path);
       if (b.hasAttribute("data-move-stop")) { busy(b, true); return API.post("/move/stop").then(null, fail); }
       UI.confirm("Move the folder back", "The files return to where they were and the link goes away.", { ok: "Move back" }).then(function (ok) {
-        if (ok) API.post("/move/" + b.getAttribute("data-move-back") + "/back", { confirmed: true }).then(function (r) { if (r.preview) UI.toast("Preview mode: nothing was changed.", "info"); watch(); }, fail);
+        if (ok) send("/move/" + b.getAttribute("data-move-back") + "/back", "high").then(function (r) { if (r.preview) UI.toast("Preview mode: nothing was changed.", "info"); watch(); }, fail);
       });
     });
     host.innerHTML = UI.loading();

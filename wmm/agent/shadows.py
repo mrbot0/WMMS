@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import ctypes
 import json
+import msvcrt
 import os
 import re
 import shutil
 from ctypes import wintypes
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import BinaryIO, Callable, List, Optional
 
 SHADOW = re.compile(r"\\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy\d{1,6}")
 LIST = r"""@(Get-CimInstance Win32_ShadowCopy -ErrorAction Stop | ForEach-Object {
@@ -109,6 +110,17 @@ def _same_access(da: str, a: str) -> None:
         raise OSError(ctypes.get_last_error(), "The access rights of the file could not be copied.")
 
 
+def _new_file(percorso: str) -> BinaryIO:
+    """A new file that nobody else can open while it is written."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    maniglia = k32.CreateFileW(percorso, 0x40000000, 0, None, 1, 0x80, None)  # GENERIC_WRITE, no sharing, CREATE_NEW
+    if maniglia == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(maniglia, os.O_BINARY | os.O_WRONLY), "wb")
+
+
 def restore(percorso: str, copia: str, data_dir: Path, disponibili: Optional[List[dict]] = None) -> dict:
     """Copies a version next to the original as "name (2026-12-20 10.30).ext"; an existing file is never replaced."""
     p, relativo = _split(percorso)
@@ -131,7 +143,7 @@ def restore(percorso: str, copia: str, data_dir: Path, disponibili: Optional[Lis
     for n in range(100):
         destinazione = p.with_name(f"{p.stem} ({quando}{f', {n + 1}' if n else ''}){p.suffix}")
         try:
-            uscita = open(destinazione, "xb")
+            uscita = _new_file(str(destinazione))
         except FileExistsError:
             continue
         break
@@ -139,8 +151,8 @@ def restore(percorso: str, copia: str, data_dir: Path, disponibili: Optional[Lis
         raise ShadowError("There are already too many copies of this version in the folder.")
     try:
         with uscita, open(origine, "rb") as f:
+            _same_access(origine, str(destinazione))  # first who can open it, then what is in it
             shutil.copyfileobj(f, uscita, 4 << 20)
-        _same_access(origine, str(destinazione))
         os.utime(destinazione, (s.st_atime, s.st_mtime))
     except OSError:
         try:

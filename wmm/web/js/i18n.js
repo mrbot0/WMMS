@@ -296,6 +296,9 @@
   // Dynamic text: [pattern, replacement or function]. Applied when the exact phrase is not in the dictionary.
   var MONTHS = { Jan: "gen", Feb: "feb", Mar: "mar", Apr: "apr", May: "mag", Jun: "giu", Jul: "lug", Aug: "ago", Sep: "set", Oct: "ott", Nov: "nov", Dec: "dic" };
   var RULES = [
+    [/^(.+) was not made by this console: rename it, then try again\.$/, "$1 non è stata creata da questa console: rinominala, poi riprova."],
+    [/^Every user of this PC can change the folders of (.+): a program moved there would no longer be safe\. Move a folder of yours instead\.$/, "Ogni utente di questo PC può modificare le cartelle di $1: un programma spostato lì non sarebbe più sicuro. Sposta invece una tua cartella."],
+    [/^Windows did not say who can change this folder: (.+)$/, "Windows non ha detto chi può modificare questa cartella: $1"],
     // 2.20: performance and disk
     [/^Other programs were using (\d+)% of the processor: the PC is faster than this\. Measure again when it is quiet\.$/, "Altri programmi usavano il $1% del processore: il PC è più veloce di così. Misura di nuovo quando è tranquillo."],
     [/^(.*[▲▼] ?[+-]?\d+) since the previous scan$/, "$1 dalla scansione precedente"],
