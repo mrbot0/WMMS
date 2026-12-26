@@ -234,7 +234,22 @@ class Https(unittest.TestCase):
             self.assertEqual(acl.read(fuori), cartella)
             (Path(d) / "junction").rmdir()
             (tls / "sub").mkdir()
-            self.assertFalse(acl.restrict(tls))  # nothing else belongs here
+            (tls / "a.key").write_text("k", encoding="ascii")
+            vera = acl._set
+            with mock.patch.object(acl, "_set", side_effect=lambda p, s, c: p.name != "sub" and vera(p, s, c)):
+                self.assertFalse(acl.restrict(tls))  # one entry that stays open is reported...
+            self.assertTrue(acl.read(tls / "a.key")[1])  # ...and the others are closed all the same
+            self.assertTrue(acl.restrict(tls))
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_a_linked_key_is_replaced(self):
+        with tempfile.TemporaryDirectory() as d:
+            prima = tlsutil.ensure(Path(d))
+            os.link(prima["key"], Path(d) / "copy.key")
+            tlsutil._PROTECTED.clear()
+            dopo = tlsutil.ensure(Path(d))
+            self.assertNotEqual(dopo["fingerprint"], prima["fingerprint"])
+            self.assertEqual(os.stat(dopo["key"]).st_nlink, 1)
 
     def test_certificate_and_pinning(self):
         import http.server

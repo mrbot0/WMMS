@@ -6,6 +6,7 @@ from __future__ import annotations
 import ctypes
 import os
 import secrets
+import subprocess
 from pathlib import Path
 from typing import List, Set, Tuple
 
@@ -107,7 +108,7 @@ def restrict(cartella: Path) -> bool:
         ammessi = {ADMINISTRATORS, SYSTEM}
         try:
             io = current_user_sid()
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
             io = ""
         if io:
             ammessi.add(io)
@@ -118,11 +119,15 @@ def restrict(cartella: Path) -> bool:
             return _set(p, "D:P" + "".join(f"(A;{eredita};FA;;;{sid})" for sid in sorted(ammessi)), DACL | PROTECTED) and _only(p, ammessi, True)
         if _link(cartella) or not chiudi(cartella, "OICI"):
             return False
-        for p in list(cartella.iterdir()):
-            if _link(p):
-                p.rmdir() if os.path.isdir(p) else p.unlink()
-            elif os.path.isdir(p) or not chiudi(p, ""):  # only files live here
-                return False
-        return True
+        tutti = True
+        for p in list(cartella.iterdir()):  # every entry, whatever happened to the one before: a planted one must not leave the key open
+            try:
+                if _link(p):
+                    p.rmdir() if os.path.isdir(p) else p.unlink()
+                elif not chiudi(p, "OICI" if os.path.isdir(p) else ""):
+                    tutti = False
+            except OSError:
+                tutti = False
+        return tutti
     except OSError:
         return False
