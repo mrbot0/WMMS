@@ -53,6 +53,6 @@ async function settle(page) {
   await browser.close();
   if (misses === null) { process.stdout.write(JSON.stringify({ pages: 0, untranslated: [], problems: ["I18N.misses is missing"] })); process.exit(2); }
   const untranslated = misses.filter((s) => ENGLISH.test(s) && /[a-z]{3}/.test(s) && !/^[\w.\-]+@|^https?:|^[A-Z]:\\|^wmm[_:]/.test(s)).sort();
-  process.stdout.write(JSON.stringify({ pages: PAGES.length, untranslated: untranslated, problems: problems }));
+  process.stdout.write(JSON.stringify({ pages: PAGES.length, untranslated: untranslated, misses: misses, problems: problems }));
   process.exit(0);
 })().catch((e) => { process.stdout.write(JSON.stringify({ pages: 0, untranslated: [], problems: [String(e && e.stack || e)] })); process.exit(2); });

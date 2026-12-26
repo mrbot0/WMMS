@@ -296,6 +296,25 @@
   // Dynamic text: [pattern, replacement or function]. Applied when the exact phrase is not in the dictionary.
   var MONTHS = { Jan: "gen", Feb: "feb", Mar: "mar", Apr: "apr", May: "mag", Jun: "giu", Jul: "lug", Aug: "ago", Sep: "set", Oct: "ott", Nov: "nov", Dec: "dic" };
   var RULES = [
+    [/^(\d+) (access points|automatic|connected now|enabled|errors|found|installations|installed|jobs waiting|online|successful|turned off|values|subkeys|steps|runs|threads|cores)$/, function (m, n, w) {
+      return n + " " + { "access points": "punti di accesso", automatic: "automatici", "connected now": "collegati ora", enabled: "attivi", errors: "errori", found: "trovati", installations: "installazioni",
+        installed: "installati", "jobs waiting": "lavori in attesa", online: "in linea", successful: "riuscite", "turned off": "spenti", values: "valori", subkeys: "sottochiavi", steps: "passaggi", runs: "esecuzioni",
+        threads: "thread", cores: "core" }[w];
+    }],
+    [/^(\d+) (high impact|medium|low)$/, function (m, n, w) { return n + " " + { "high impact": "ad alto impatto", medium: "medi", low: "bassi" }[w]; }],
+    [/^(\d+) days? old$/, "vecchia di $1 giorni"], [/^(\d+) volume\(s\)$/, "$1 volumi"], [/^(.+): (\d+) runs$/, "$1: $2 esecuzioni"], [/^(\d+) files in (\d+) categories$/, "$1 file in $2 categorie"],
+    [/^(\d+) steps · (.+)$/, "$1 passaggi · $2"], [/^(\d+) cores · (\d+) threads$/, "$1 core · $2 thread"], [/^(\d+) OK · (\d+) warnings? · (\d+) failed$/, "$1 OK · $2 avvisi · $3 non superati"],
+    [/^(\d+) routines · (\d+) playbooks$/, "$1 routine · $2 playbook"], [/^(\d+) enabled · (\d+) routines$/, "$1 attive · $2 routine"], [/^(\d+) managed PCs · (\d+) online$/, "$1 PC gestiti · $2 in linea"],
+    [/^(\d+) network devices · (\d+) Wi-Fi access points · (\d+) Bluetooth devices$/, "$1 dispositivi in rete · $2 punti di accesso Wi-Fi · $3 dispositivi Bluetooth"],
+    [/^(\d+) devices · read in ([\d.]+) s$/, "$1 dispositivi · letti in $2 s"], [/^([\d.]+) \/ ([\d.]+) GB free$/, "$1 / $2 GB liberi"], [/^(\d+)% load · (.+)$/, "carico $1% · $2"],
+    [/^(.+) · made in (\d{4})$/, "$1 · prodotto nel $2"], [/^Ends around (.+)$/, "Finisce verso le $1"], [/^Fix recommended \((\d+)\)$/, "Correggi i consigliati ($1)"], [/^Generated (.+)$/, "Creato il $1"],
+    [/^Health score (\d+)\/100$/, "Punteggio di salute $1/100"], [/^Integrity check passed \((.+)\)$/, "Controllo di integrità superato ($1)"], [/^Updated (\d.+)$/, "Aggiornato alle $1"],
+    [/^Read (.+) · Write (.+)$/, "Lettura $1 · Scrittura $2"], [/^R (.+\/s) · W (.+\/s)$/, "L $1 · S $2"], [/^In (.+\/s) · Out (.+\/s)$/, "Ricevuti $1 · Inviati $2"], [/^([\d.]+) of ([\d.]+) GB in use$/, "$1 di $2 GB in uso"],
+    [/^Scan · (.+) · took (\d+) s$/, "Scansione · $1 · durata $2 s"], [/^Scan · (.+)$/, function (m, a) { return "Scansione · " + (IT[a] || a); }], [/^· (.+)$/, function (m, a) { return IT[a] ? "· " + IT[a] : m; }],
+    [/^(.+?) score · (.+)$/, function (m, a, r) { return IT[a] ? IT[a] + " · punteggio · " + r : m; }], [/^just now · (.+)$/, "adesso · $1"], [/^Version ([\d.]+)$/, "Versione $1"], [/^Local agent · (.+)$/, "Agente locale · $1"],
+    [/^Weakest: (.+) (\d+)$/, function (m, a, n) { return "Punto debole: " + (IT[a] || a) + " " + n; }], [/^This scan is (\d+) days old\.$/, "Questa scansione ha $1 giorni."],
+    [/^(.+): (\d+) versions installed$/, "$1: $2 versioni installate"], [/^(.+) gets no security fixes since (.+)\.$/, "$1 non riceve correzioni di sicurezza dal $2."], [/^Top: (.+)$/, "Più attivo: $1"],
+    [/^Every (\d+) min$/, "Ogni $1 min"], [/^Auto-refresh every minute$/, "Aggiornamento automatico ogni minuto"], [/^Auto-refresh every (.+)$/, "Aggiornamento automatico ogni $1"],
     [/^Installing version ([\d.]+)$/, "Installazione della versione $1"], [/^Updated to version ([\d.]+)\.$/, "Aggiornata alla versione $1."],
     [/^Version ([\d.]+) is ready\.$/, "La versione $1 è pronta."], [/^Version ([\d.]+) is back, with your data as it was\.$/, "La versione $1 è tornata, con i tuoi dati com'erano."],
     [/^Go back to version ([\d.]+)$/, "Torna alla versione $1"], [/^Version ([\d.]+) did not start: (.+)$/i, "La versione $1 non è partita: $2"],
@@ -574,7 +593,7 @@
     [/^(.+?) \(([\d.,]+(?: [KMGT]?B)?)\)$/, function (m, label, n) { return IT[label] ? IT[label] + " (" + n + ")" : m; }],
     // "Label:" and "Label…": the same phrase with punctuation.
     [/^(.+?)([:…])$/, function (m, label, p) { return IT[label] ? IT[label] + p : m; }],
-    [/^([^:]+): (\d+)$/, function (m, label, n) { return IT[label] ? IT[label] + ": " + n : m; }],  // bars of a chart
+    [/^([^:]+): ([\d.,]+(?: [KMGT]?B| ms| GB)?(?: \([\d.,]+%\))?)$/, function (m, label, n) { return IT[label] ? IT[label] + ": " + n : m; }],  // bars and slices of a chart
     // Dates written by UI.formatDate ("Nov 03, 2026, 19:24").
     [/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})(.*)$/, function (m, mon, d, y, rest) { return d + " " + MONTHS[mon] + " " + y + rest; }]
   ];
