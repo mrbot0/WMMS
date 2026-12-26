@@ -62,7 +62,7 @@ class AgentNet:
         viste = [{"name": str(d.get("name") or d.get("title") or d.get("vendor") or ""), "ip": str(d.get("ip") or ""), "mac": str(d.get("mac") or ""), "type": str(d.get("type") or ""), "off": spento}
                  for spento, righe in ((False, scansione.get("devices")), (True, scansione.get("missing"))) for d in righe or []
                  if d.get("mac") and not d.get("this_pc") and not d.get("gateway") and str(d.get("type") or "") in COMPUTERS and not int(str(d["mac"])[:2], 16) & 2]
-        viste.sort(key=lambda v: COMPUTERS.index(v["type"]))
+        viste.sort(key=lambda v: COMPUTERS.index(str(v["type"])))
         return {"devices": viste, "scanned": scansione.get("scanned"), "state": self.waker.status(), "addresses": wake.own_addresses()}
 
 
@@ -201,8 +201,8 @@ NET_ROUTES = [
     ("POST", "/network/wake", HandlerNet.net_wake_send),
     ("GET", "/network/wake/this", HandlerNet.net_wake_this),
     ("POST", "/network/wake/this", HandlerNet.net_wake_this_set),
-    ("GET", "/network/wifi", HandlerNet.net_wifi),
-    ("POST", "/network/wifi", HandlerNet.net_wifi_card),
+    ("GET", "/network/wifi-card", HandlerNet.net_wifi),
+    ("POST", "/network/wifi-card", HandlerNet.net_wifi_card),
 ]
 
 _N = "view.network"

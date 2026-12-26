@@ -42,7 +42,7 @@
 
 @media (max-width: 640px) {
   .net-path li { grid-template-columns: 28px minmax(0, 1fr) auto; }
-  .net-path .badge { display: none; }
+  .net-path .badge, .net-path .net-none, .net-path .quiet .net-bar { display: none; }
   .net-path .net-bar { grid-column: 2 / -1; grid-row: 2; }
   .net-share { display: none; }
 }

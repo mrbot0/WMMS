@@ -3605,5 +3605,7 @@ window.I18N_PAGES = {
 "At home (Network): the speed between two PCs without the internet, with what holds it back: cable, router or Wi-Fi": "In casa (Rete): la velocità tra due PC senza internet, con ciò che la frena: cavo, router o Wi-Fi",
 "Wake on LAN: turns on another PC of the network and waits for it to answer; and lets this one be turned on": "Wake on LAN: accende un altro PC della rete e aspetta che risponda; e permette di accendere questo",
 "The Wi-Fi as a QR code for the phones of your guests, also on paper": "Il Wi-Fi come codice QR per i telefoni degli ospiti, anche su carta",
-"Changing page while the one before is still loading no longer brings the old one back": "Cambiare pagina mentre quella prima sta ancora caricando non riporta più indietro la vecchia"
+"Changing page while the one before is still loading no longer brings the old one back": "Cambiare pagina mentre quella prima sta ancora caricando non riporta più indietro la vecchia",
+"The connection with the other PC was lost.": "La connessione con l'altro PC si è interrotta.",
+"Search networks, BSSID, channel…": "Cerca reti, BSSID, canale…"
 };

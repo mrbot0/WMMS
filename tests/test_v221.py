@@ -3,6 +3,7 @@ PCs, Wake on LAN and the Wi-Fi card. Nothing leaves this PC: servers, rules and 
 two checks that only an administrator can make (the CI): a real rule for a program made here, the DNS of the loopback."""
 import ctypes
 import os
+import re
 import shutil
 import socket
 import sys
@@ -17,6 +18,7 @@ from uuid import UUID
 from tests import test_api
 from wmm.agent import doh, lanspeed, netblock, netpath, traffic, undo, wake, wifiqr
 from wmm.agent.core import is_admin
+from wmm.server import api
 
 
 def wait_for(domanda, secondi=10.0):
@@ -469,7 +471,7 @@ class RoutesTests(unittest.TestCase):
 
     def test_wifi_password_is_written_in_the_audit_log_without_the_password(self):
         with mock.patch.object(wifiqr, "card", return_value={"ssid": "Casa", "security": "WPA2", "password": "segreta99", "svg": "<svg/>"}):
-            self.assertEqual(self.ask("POST", "/network/wifi", {"profile": "Casa"})[1]["password"], "segreta99")
+            self.assertEqual(self.ask("POST", "/network/wifi-card", {"profile": "Casa"})[1]["password"], "segreta99")
         voci = self.agent.accounts.audit_list(action="network.wifi_password")["entries"]
         self.assertEqual((len(voci), voci[0]["target"]), (1, "Casa"))
         self.assertNotIn("segreta99", str(voci))
@@ -513,6 +515,16 @@ class RealTests(unittest.TestCase):
         self.assertEqual(doh._describe(doh.read(g, False), False), {"servers": s["v4"], "service": "quad9", "encrypted": True, "strict": False})
         doh.write(g, False, prima)
         self.assertEqual(doh.read(g, False), prima)
+
+
+
+class RouteTests(unittest.TestCase):
+    def test_no_address_answers_for_another(self):
+        """A new fixed address must not hide one with a pattern, as /network/wifi hid the Wi-Fi scanner's."""
+        rotte = [(m, p.pattern) for m, p, _ in api.ROUTES]
+        doppi = [(m, p, q) for i, (m, p) in enumerate(rotte) if not re.search(r"[(\[\\]", p)
+                 for j, (n, q) in enumerate(rotte) if i != j and m == n and re.fullmatch(q, p)]
+        self.assertEqual([d for d in doppi if not d[1].startswith("/api/v1/roles/")], [])  # those two are listed first on purpose
 
 
 if __name__ == "__main__":

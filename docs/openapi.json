@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.20.0",
+  "version": "2.21.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -6207,6 +6207,80 @@
     }
    }
   },
+  "/api/v1/network/allow": {
+   "post": {
+    "operationId": "net_allow",
+    "summary": "Net allow",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/block": {
+   "post": {
+    "operationId": "net_block",
+    "summary": "Net block",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/network/bluetooth/ignore": {
    "post": {
     "operationId": "bluetooth_ignore_post",
@@ -6329,6 +6403,67 @@
     }
    }
   },
+  "/api/v1/network/dns": {
+   "get": {
+    "operationId": "net_doh",
+    "summary": "Net doh",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "net_doh_set",
+    "summary": "Net doh set",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/network/interfaces": {
    "get": {
     "operationId": "scan_interfaces_get",
@@ -6388,6 +6523,205 @@
     ],
     "x-permissions": [
      "view.netscan"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/lan-speed": {
+   "get": {
+    "operationId": "net_lan",
+    "summary": "Net lan",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "net_lan_run",
+    "summary": "Net lan run",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/lan-speed/stop": {
+   "post": {
+    "operationId": "net_lan_stop",
+    "summary": "Net lan stop",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/lan-speed/wait": {
+   "post": {
+    "operationId": "net_lan_wait",
+    "summary": "Net lan wait",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/now": {
+   "get": {
+    "operationId": "net_now",
+    "summary": "Net now",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/network/path": {
+   "post": {
+    "operationId": "net_path",
+    "summary": "Net path",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.safe"
     ],
     "responses": {
      "200": {
@@ -6486,6 +6820,216 @@
     ],
     "x-permissions": [
      "network.scan"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/usage": {
+   "get": {
+    "operationId": "net_usage",
+    "summary": "Net usage",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/network/wake": {
+   "get": {
+    "operationId": "net_wake",
+    "summary": "Net wake",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "view.netscan"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "net_wake_send",
+    "summary": "Net wake send",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.safe"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/wake/this": {
+   "get": {
+    "operationId": "net_wake_this",
+    "summary": "Net wake this",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "net_wake_this_set",
+    "summary": "Net wake this set",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/network/wifi-card": {
+   "get": {
+    "operationId": "net_wifi",
+    "summary": "Net wifi",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "net_wifi_card",
+    "summary": "Net wifi card",
+    "tags": [
+     "network"
+    ],
+    "x-permissions": [
+     "view.network",
+     "run.network.moderate"
     ],
     "responses": {
      "200": {

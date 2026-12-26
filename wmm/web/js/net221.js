@@ -96,7 +96,7 @@
     var top = Math.max.apply(null, [20].concat(d.steps.map(function (p) { return p.delay || 0; })));
     return note(d.tone === "ok" ? "info" : d.tone, d.tone === "ok" ? "check" : "alert", "<strong>" + esc(d.text) + "</strong>") + '<ol class="net-path">' + d.steps.map(function (p) {
       return '<li class="' + (p.n === d.step ? "here" : "") + (p.ip ? "" : " quiet") + '"><span class="net-n" data-no-i18n>' + p.n + "</span><div><strong>" + (p.ip ? raw(p.arrived ? d.host : p.name || p.ip) : "<span>Does not answer</span>") + "</strong>" +
-        (p.ip && (p.arrived || p.name) ? '<span class="cell-sub cell-mono" data-no-i18n>' + esc(p.ip) + "</span>" : "") + "</div>" + (p.zone && p.ip ? '<span class="badge net-' + p.zone + '">' + ZONE[p.zone] + "</span>" : "<span></span>") +
+        (p.ip && (p.arrived || p.name) ? '<span class="cell-sub cell-mono" data-no-i18n>' + esc(p.ip) + "</span>" : "") + "</div>" + (p.zone && p.ip ? '<span class="badge net-' + p.zone + '">' + ZONE[p.zone] + "</span>" : '<span class="net-none"></span>') +
         '<div class="net-bar" aria-hidden="true"><span style="width:' + (p.ip ? Math.max(2, Math.round(100 * (p.delay || 0) / top)) : 0) + '%"></span></div><span class="num">' + (p.best == null ? "—" : p.best + " ms") + "</span></li>";
     }).join("") + '</ol><p class="muted small">Many routers answer slowly to these questions while they pass the traffic at full speed: a slow step counts only when all the ones after it are slow too.</p>';
   }
@@ -237,7 +237,7 @@
     me();
   }
   function wifi(host) {
-    API.get("/network/wifi").then(function (d) {
+    API.get("/network/wifi-card").then(function (d) {
       var usable = d.networks.filter(function (n) { return n.shareable; });
       host.innerHTML = '<p class="modal-text">Guests point the camera of the phone at the code and are connected, without the password being dictated.</p>' + (!usable.length ? note("", "info", "<span>This PC has no saved Wi-Fi network to share.</span>") :
         !can("run.network.moderate") ? note("", "info", "<span>Your role does not show the passwords of the Wi-Fi.</span>") : '<form class="sp-ask" data-wifi><label class="grow">Network<select name="profile" data-no-i18n>' + usable.map(function (n) {
@@ -247,7 +247,7 @@
       e.preventDefault();
       var b = e.target.querySelector("[type=submit]");
       busy(b, true);
-      API.post("/network/wifi", { profile: e.target.profile.value }).then(function (c) {
+      API.post("/network/wifi-card", { profile: e.target.profile.value }).then(function (c) {
         busy(b, false);
         UI.modal("Wi-Fi for the guests", '<div class="net-card"><div class="net-qr" role="img" aria-label="Code to connect to the Wi-Fi">' + c.svg + "</div><h2 data-no-i18n>" + esc(c.ssid) + "</h2>" +
           (c.password ? '<p><span>Password</span> <strong class="cell-mono" data-no-i18n>' + esc(c.password) + "</strong></p>" : "<p>No password</p>") + "<p>Point the camera of the phone at the code.</p></div>",
