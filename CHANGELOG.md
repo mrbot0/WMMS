@@ -21,10 +21,9 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   the repository variable `AUTO_RELEASE` set to `true`. No release had ever been published.
 - Installing over an existing copy no longer resets the permissions of `dati\tls`, the folder with the private key of the
   HTTPS certificate (every start puts them back where an earlier version had removed them). If other people use this PC
-  and phone or central server access was on, delete `dati\tls` and restart the console: it makes a new certificate, and
-  phones and PCs connect again.
-- The folder of the private key is restricted before the key is written, and also when the console runs in the background
-  (as SYSTEM the command failed without a word); when Windows refuses, the console says so and tries again.
+  and phone or central server access was on, make a new certificate from Settings: phones and PCs then connect again.
+- The folder of the private key is restricted before the key is written, also when the console runs in the background (as
+  SYSTEM the command failed without a word), the permissions are read back, and without them no key is written.
 - A console started hidden no longer writes the link with its key in `wmm-console.log`.
 - The console listens on its port exclusively: before, Windows let another program share it.
 - API: `GET /update/status`, `POST /update/back`, `GET /agent/proof`.

@@ -119,11 +119,11 @@ class Permissions(Base):
     def test_for_real(self):
         def voci(p):
             return subprocess.run(["icacls", str(p)], capture_output=True, text=True).stdout
-        from wmm.agent import tlsutil
+        from wmm.agent import acl
         tls = self.dati / "tls"
         tls.mkdir()
         (tls / "server.key").write_text("key", encoding="utf-8")
-        tlsutil._protect_folder(tls)
+        self.assertTrue(acl.restrict(tls))
         prima = voci(tls / "server.key")
         swap.protect(self.target)  # the owner may be refused to a standard user; the permissions are what matters here
         self.assertEqual(voci(tls / "server.key"), prima)
