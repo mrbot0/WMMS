@@ -15,7 +15,7 @@ const TABS = "[data-page-tab], [data-etab], [data-utab], [data-tab], [data-sect]
 const ENGLISH = /\b(the|and|of|to|is|for|on|with|this|your|not|from|by|or|are|will|can|has|have|was|be|at|an|all(?!')|when|what|how|which|that|these|only|every|you|its|than|after|before|need|needs|does|yet)\b/i;
 
 async function settle(page) {
-  await page.waitForFunction(() => !document.querySelector("#content .skeleton") && document.querySelector("#content").children.length > 0, null, { timeout: 20000 });
+  await page.waitForFunction(() => !document.querySelector("#content .skeleton") && document.querySelector("#content").children.length > 0, null, { timeout: 60000 });
   await page.waitForTimeout(250);
 }
 

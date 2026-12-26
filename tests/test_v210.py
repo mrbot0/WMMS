@@ -206,7 +206,27 @@ class Https(unittest.TestCase):
             self.assertTrue(acl.read(tls)[1])  # no more inheritance from the folder above
             self.assertEqual((tls / "server.key").read_text(encoding="ascii"), "key")
             with mock.patch.object(acl, "_set", return_value=False):
-                self.assertFalse(acl.restrict(tls))
+                (Path(d) / "other").mkdir()
+                self.assertFalse(acl.restrict(Path(d) / "other"))
+            prima = os.stat(tls / "server.key").st_ino
+            acl.write_new(tls / "server.key", "new")  # another file, not the old one with another content
+            self.assertEqual(((tls / "server.key").read_text(encoding="ascii"), [p.name for p in tls.iterdir()]), ("new", ["server.key"]))
+            self.assertNotEqual(os.stat(tls / "server.key").st_ino, prima)
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_links_are_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            vero, tls = Path(d) / "elsewhere.txt", Path(d) / "tls"
+            vero.write_text("x", encoding="ascii")
+            tls.mkdir()
+            os.link(vero, tls / "server.key")
+            prima = acl.read(vero)
+            self.assertFalse(acl.restrict(tls))
+            self.assertEqual(acl.read(vero), prima)  # the file outside keeps its permissions
+            giunzione = Path(d) / "junction"
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(giunzione), str(Path(d))], capture_output=True, check=True)
+            self.assertFalse(acl.restrict(giunzione))
+            giunzione.rmdir()
 
     def test_certificate_and_pinning(self):
         import http.server
