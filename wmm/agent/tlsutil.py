@@ -10,12 +10,11 @@ import ipaddress
 import secrets
 import socket
 import ssl
-import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from .autostart import current_user_sid
+from . import acl
 
 # ---------- RSA ----------
 
@@ -174,6 +173,21 @@ def local_names() -> Tuple[List[str], List[str]]:
 _PROTECTED: set = set()
 
 
+class ProtectError(OSError):
+    """The folder of the private key stays open to other users."""
+
+
+def renew(data_dir: Path) -> dict:
+    """A new certificate and key; the old ones go only when the folder can keep the new key."""
+    cartella = Path(data_dir) / "tls"
+    cartella.mkdir(parents=True, exist_ok=True)
+    if not acl.restrict(cartella):
+        raise ProtectError(f"The permissions of {cartella} could not be restricted: the certificate was not changed.")
+    for nome in ("server.crt", "server.key"):
+        (cartella / nome).unlink(missing_ok=True)
+    return ensure(data_dir)
+
+
 def ensure(data_dir: Path) -> dict:
     """The certificate of this PC (made once, a few seconds), as files for ssl and its fingerprint."""
     cartella = Path(data_dir) / "tls"
@@ -183,8 +197,10 @@ def ensure(data_dir: Path) -> dict:
         # Before the key is written; and at every start, because before 2.18 an installation over an existing copy reset
         # the permissions of the whole data folder, this one included. Tried again until it succeeds.
         cartella.mkdir(parents=True, exist_ok=True)
-        if _protect_folder(cartella):
+        if acl.restrict(cartella):
             _PROTECTED.add(str(cartella))
+        elif nuovo:  # no key at all rather than one that other users of the PC can read
+            raise ProtectError(f"The permissions of {cartella} could not be restricted: the private key was not written.")
         else:
             _PROTECTED.discard(str(cartella))
             print(f"Warning: the permissions of {cartella} could not be restricted; other users of this PC may read the private key.")
@@ -196,17 +212,6 @@ def ensure(data_dir: Path) -> dict:
         cert.write_text(pem("CERTIFICATE", der), encoding="ascii")
     der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
     return {"cert": str(cert), "key": str(chiave), "fingerprint": fingerprint(der)}
-
-
-def _protect_folder(cartella: Path) -> bool:
-    """Only administrators, SYSTEM and the account that runs the console. By SID: the background agent runs as SYSTEM,
-    whose user name icacls cannot resolve (up to 2.17 the whole command failed there). False when Windows refuses."""
-    try:
-        chi = dict.fromkeys(["S-1-5-32-544", "S-1-5-18", current_user_sid()])
-        return subprocess.run(["icacls", str(cartella), "/inheritance:r", "/grant:r", *(f"*{sid}:(OI)(CI)F" for sid in chi)],
-                              capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
-    except (OSError, RuntimeError, subprocess.SubprocessError):
-        return False
 
 
 def server_context(data_dir: Path) -> ssl.SSLContext:

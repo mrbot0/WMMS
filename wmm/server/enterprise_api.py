@@ -266,9 +266,7 @@ class HandlerEnterprise:
         self._json(200, {"https_lan": attivo, "fingerprint": info["fingerprint"] if info else None})
 
     def tls_regenerate(self, query):
-        for nome in ("server.crt", "server.key"):
-            (self.agent.data_dir / "tls" / nome).unlink(missing_ok=True)
-        info = tlsutil.ensure(self.agent.data_dir)
+        info = tlsutil.renew(self.agent.data_dir)
         self.agent.start_fleet_share()
         self.agent.start_phone_server()
         self.agent.start_central_server()

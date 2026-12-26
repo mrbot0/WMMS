@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from wmm.agent import (accounts as A, appsettings, baselines, canary, central, deploy, governance, incidents, pdfreport, securestore, sso, tickets,
+from wmm.agent import (accounts as A, acl, appsettings, baselines, canary, central, deploy, governance, incidents, pdfreport, securestore, sso, tickets,
                        tlsutil, updatepolicy)
 from tests import test_api
 
@@ -172,23 +172,41 @@ class SecurityReview210(Temp):
 
 
 class Https(unittest.TestCase):
-    def test_the_folder_is_restricted_before_the_key_is_written(self):
+    def test_no_key_without_a_restricted_folder(self):
         with tempfile.TemporaryDirectory() as d:
             tls = Path(d) / "tls"
-            visti = []
-            with mock.patch.object(tlsutil, "_protect_folder", side_effect=lambda c: visti.append((c / "server.key").exists()) or len(visti) > 1), \
-                    mock.patch("builtins.print") as avviso:
-                tlsutil.ensure(Path(d))
-                self.assertEqual(visti, [False])
-                self.assertIn("could not be restricted", avviso.call_args[0][0])  # said, not taken as done
-                tlsutil.ensure(Path(d))
-                tlsutil.ensure(Path(d))
-            self.assertEqual(len(visti), 2)  # tried again until it succeeds, then no more
-            if os.name == "nt":
-                self.assertTrue(tlsutil._protect_folder(tls))
-                voci = subprocess.run(["icacls", str(tls / "server.key")], capture_output=True, text=True).stdout
-                self.assertNotIn("Everyone", voci)
-                self.assertEqual(voci.count(":(I)"), 3 if tlsutil.current_user_sid() != "S-1-5-18" else 2)
+            with mock.patch.object(acl, "restrict", return_value=False):
+                with self.assertRaises(tlsutil.ProtectError):
+                    tlsutil.ensure(Path(d))
+                self.assertFalse((tls / "server.key").exists())
+            info = tlsutil.ensure(Path(d))
+            tlsutil._PROTECTED.clear()
+            with mock.patch.object(acl, "restrict", return_value=False), mock.patch("builtins.print") as avviso:
+                self.assertEqual(tlsutil.ensure(Path(d))["fingerprint"], info["fingerprint"])  # an old key keeps working, and it is said
+                self.assertIn("could not be restricted", avviso.call_args[0][0])
+                with self.assertRaises(tlsutil.ProtectError):
+                    tlsutil.renew(Path(d))
+            self.assertTrue((tls / "server.key").exists())
+            self.assertNotEqual(tlsutil.renew(Path(d))["fingerprint"], info["fingerprint"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_entries_left_by_others_are_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            tls = Path(d) / "tls"
+            tls.mkdir()
+            (tls / "server.key").write_text("key", encoding="ascii")
+            for p in (tls, tls / "server.key"):
+                subprocess.run(["icacls", str(p), "/grant", "*S-1-1-0:(R)"], capture_output=True, check=True)  # Everyone
+                self.assertIn("S-1-1-0", [v[0] for v in acl.read(p)[2]])
+            self.assertTrue(acl.restrict(tls))
+            attesi = {acl.ADMINISTRATORS, acl.SYSTEM, acl.current_user_sid()}
+            for p in (tls, tls / "server.key"):
+                padrone, _, voci = acl.read(p)
+                self.assertEqual(({v[0] for v in voci}, padrone in attesi), (attesi, True))
+            self.assertTrue(acl.read(tls)[1])  # no more inheritance from the folder above
+            self.assertEqual((tls / "server.key").read_text(encoding="ascii"), "key")
+            with mock.patch.object(acl, "_set", return_value=False):
+                self.assertFalse(acl.restrict(tls))
 
     def test_certificate_and_pinning(self):
         import http.server
