@@ -260,6 +260,23 @@ class QuarantineTests(unittest.TestCase):
             quarantine.restore(self.d, ident)
         self.assertEqual((self.exe.exists(), len(quarantine.entries(self.d))), (False, 1))
 
+    def test_a_folder_that_became_a_link_is_refused(self):
+        casa, altrove = self.d / "app" / "bin", self.d / "altrove"
+        (altrove / "bin").mkdir(parents=True)
+        casa.mkdir(parents=True)
+        self.exe = Path(shutil.move(str(self.exe), str(casa / "spia.exe")))
+        ident = self.isolate()["id"]
+        shutil.rmtree(casa.parent)
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(casa.parent), str(altrove)], check=True, capture_output=True)
+        try:
+            with self.assertRaisesRegex(quarantine.QuarantineError, "link"):
+                quarantine.restore(self.d, ident)
+            with self.assertRaisesRegex(quarantine.QuarantineError, "link"), quarantine._new_file(self.exe):  # swapped after the check
+                self.fail("written through the link")
+        finally:
+            os.rmdir(casa.parent)
+        self.assertEqual((list((altrove / "bin").iterdir()), len(quarantine.entries(self.d))), ([], 1))
+
     def test_a_file_in_use_stays(self):
         with open(self.exe, "r+b"), self.assertRaises((quarantine.QuarantineError, OSError)):  # someone is writing in it
             self.isolate()

@@ -3880,5 +3880,6 @@ window.I18N_PAGES = {
 "Update of Windows": "Aggiornamento di Windows",
 "Security update of Windows": "Aggiornamento di sicurezza di Windows",
 "Correction of Windows": "Correzione di Windows",
-"Scanning all areas…": "Analisi di tutte le aree…"
+"Scanning all areas…": "Analisi di tutte le aree…",
+"The folder of this program is now a link to another place: it was not put back.": "La cartella di questo programma ora è un collegamento verso un altro posto: il file non è stato rimesso."
 };

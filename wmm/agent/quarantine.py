@@ -25,6 +25,7 @@ from . import acl, treecopy, undo
 MAX_BYTES = 500 << 20
 _LOCK = threading.RLock()
 _IDENT = re.compile(r"[0-9a-f]{12}")
+MOVED = "The folder of this program is now a link to another place: it was not put back."
 
 
 class QuarantineError(ValueError):
@@ -131,6 +132,9 @@ def _new_file(percorso: Path) -> Iterator[Tuple[BinaryIO, int]]:
         raise ctypes.WinError(ctypes.get_last_error())
     with open(msvcrt.open_osfhandle(m, os.O_BINARY), "wb") as f:
         try:
+            vero = ctypes.create_unicode_buffer(32768)
+            if not treecopy.K.GetFinalPathNameByHandleW(m, vero, len(vero), 0) or os.path.normcase(vero.value) != os.path.normcase(acl.long(percorso)):
+                raise QuarantineError(MOVED)  # a folder on the way is now a link: it would end up somewhere else, with the rights of the console
             yield f, m
         except BaseException:
             via = wintypes.BOOL(1)
@@ -200,6 +204,8 @@ def _restore(cartella: Path, ident: str) -> dict:
         meta = Path(voce["path"])
         if not meta.parent.is_dir():
             raise QuarantineError(f"The folder {meta.parent} is no longer there.")
+        if os.path.normcase(os.path.realpath(meta.parent)) != os.path.normcase(str(meta.parent)):  # it was written without links when it was put here
+            raise QuarantineError(MOVED)
         with acl.held(meta.parent):
             if os.path.lexists(meta):
                 raise QuarantineError(f"Another file is now in its place: {meta}")
