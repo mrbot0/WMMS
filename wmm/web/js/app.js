@@ -83,31 +83,55 @@
       pinned.map(function (p) { return item(p, true); }).join("") + recent.map(function (p) { return item(p, false); }).join("");
   }
 
+  function navItem(page) {
+    return function (item) {
+      var score = state.scores[item[0]];
+      var chip = item[0] in state.scores
+        ? '<span class="nav-score ' + (score == null ? "none" : UI.tone(score)) + '" title="Score">' + (score == null ? "–" : score) + "</span>" : "";
+      if (item[0] === "activity" && state.activeCount) chip = '<span class="nav-live" title="Operations in progress">' + state.activeCount + "</span>";
+      if (item[0] === "toolbox" && Object.keys(state.actions).length) chip = '<span class="nav-score none" title="Tools">' + Object.keys(state.actions).length + "</span>";
+      if (item[0] === "apps" && state.appsRisk) chip = '<span class="nav-score error" title="Unsafe programs">' + state.appsRisk + "</span>";
+      return '<a href="#/' + item[0] + '" class="nav-item' + (item[0] === page ? " active" : "") + '"' + (item[0] === page ? ' aria-current="page"' : "") +
+        ' title="' + esc(item[1]) + '">' + UI.icon(item[0]) + '<span class="nav-label">' + esc(item[1]) + "</span>" + chip + "</a>";
+    };
+  }
+  /* 2.24: the pages opened rarely, closed until they are needed; the page on screen is always visible. */
+  function navMore(items, item, page) {
+    if (!items.length) return "";
+    var inside = items.some(function (i) { return i[0] === page; }), open = inside || !!Components.store("navMoreOpen");
+    return '<button type="button" class="nav-item nav-more" data-more aria-expanded="' + open + '" title="More pages">' + UI.icon("more") + '<span class="nav-label">More</span>' +
+      (open ? "" : '<span class="nav-score none">' + items.length + "</span>") + "</button>" +
+      (open ? '<div class="nav-later">' + items.map(item).join("") + '<button type="button" class="nav-item nav-choose" data-choose-pages title="Choose the pages of the menu">' + UI.icon("settings") +
+        '<span class="nav-label">Choose the pages…</span></button></div>' : "");
+  }
+
   function renderNav() {
     var page = current(), folded = Components.store("navFolded") || [];
     document.body.classList.toggle("simple-mode", simpleMode());
+    var item = navItem(page), rare = Nav224.rare(), later = [];
     document.getElementById("nav").innerHTML = quickNav(page) + NAV.map(function (group) {
       // The category title opens its hub page; the chevron folds its pages away (remembered).
-      var hub = "cat-" + group[2], isFolded = folded.indexOf(group[2]) >= 0 && group[1].every(function (i) { return i[0] !== page; });
+      var hub = "cat-" + group[2];
       var items = group[1].filter(function (i) { return Auth.canSee(i[0]) && (!simpleMode() || EXPERT.indexOf(i[0]) < 0 || i[0] === page); });
+      later = later.concat(items.filter(function (i) { return rare.indexOf(i[0]) >= 0; }));
+      items = items.filter(function (i) { return rare.indexOf(i[0]) < 0; });
       if (!items.length) return "";
+      var isFolded = folded.indexOf(group[2]) >= 0 && items.every(function (i) { return i[0] !== page; });
       return '<div class="nav-group' + (page === hub ? " active" : "") + '"><a href="#/' + hub + '" class="nav-group-link"' + (page === hub ? ' aria-current="page"' : "") +
         ' title="Open ' + esc(group[0]) + '">' + esc(group[0]) + '</a><button type="button" class="nav-fold" data-fold="' + group[2] + '" aria-expanded="' + !isFolded +
         '" aria-label="' + (isFolded ? "Show" : "Hide") + " the pages of " + esc(group[0]) + '">' + UI.icon("chevron") + "</button></div>" +
-        (isFolded ? "" : items.map(function (item) {
-        var score = state.scores[item[0]];
-        var chip = item[0] in state.scores
-          ? '<span class="nav-score ' + (score == null ? "none" : UI.tone(score)) + '" title="Score">' + (score == null ? "–" : score) + "</span>" : "";
-        if (item[0] === "activity" && state.activeCount) chip = '<span class="nav-live" title="Operations in progress">' + state.activeCount + "</span>";
-        if (item[0] === "toolbox" && Object.keys(state.actions).length) chip = '<span class="nav-score none" title="Tools">' + Object.keys(state.actions).length + "</span>";
-        if (item[0] === "apps" && state.appsRisk) chip = '<span class="nav-score error" title="Unsafe programs">' + state.appsRisk + "</span>";
-        return '<a href="#/' + item[0] + '" class="nav-item' + (item[0] === page ? " active" : "") + '"' + (item[0] === page ? ' aria-current="page"' : "") +
-          ' title="' + esc(item[1]) + '">' + UI.icon(item[0]) + '<span class="nav-label">' + esc(item[1]) + "</span>" + chip + "</a>";
-      }).join(""));
-    }).join("");
+        (isFolded ? "" : items.map(item).join(""));
+    }).join("") + navMore(later, item, page);
     FX.navPill();
   }
   document.getElementById("nav").addEventListener("click", function (e) {
+    if (e.target.closest("[data-choose-pages]")) { Nav224.choose(); return; }
+    if (e.target.closest("[data-more]")) {
+      Components.store("navMoreOpen", !Components.store("navMoreOpen"));
+      renderNav();
+      document.querySelector("[data-more]").focus();
+      return;
+    }
     var fold = e.target.closest("[data-fold]");
     if (!fold) return;
     var id = fold.getAttribute("data-fold"), list = Components.store("navFolded") || [], i = list.indexOf(id);
@@ -151,7 +175,7 @@
       '<span class="st"><span class="led' + (state.connected ? "" : " off") + '"></span>' + (state.connected ? "Agent connected" : "Agent not reachable") + "</span>" +
       '<span class="st">' + (info.preview ? "Preview mode" : info.admin ? "Administrator" : "Read-only") + "</span>" +
       (state.latency != null && state.connected ? '<span class="st" title="How long the agent takes to answer">' + (state.latency < 1 ? "<1" : Math.round(state.latency)) + " ms</span>" : "") +
-      (state.autoRefresh ? '<span class="st" title="This page refreshes every minute (command palette to stop)"><span class="led busy"></span>Auto-refresh</span>' : "") +
+      (state.autoRefresh ? '<span class="st" title="This page refreshes every minute (Ctrl K to stop)"><span class="led busy"></span>Auto-refresh</span>' : "") +
       (state.health ? '<a class="st" href="#/settings" title="Health check">' + '<span class="led' + (state.health.summary.error ? " off" : "") + '"' +
         (state.health.summary.warning && !state.health.summary.error ? ' style="background:var(--warning);box-shadow:0 0 0 3px var(--warning-soft)"' : "") + "></span>Health: " +
         (state.health.summary.error ? state.health.summary.error + " failed" : state.health.summary.warning ? state.health.summary.warning + " warnings" : "all checks passed") + "</a>" : "") +
@@ -202,37 +226,43 @@
     if (state.lastPage && state.lastPage !== name) state.scrollPos[state.lastPage] = scroller.scrollTop;
     var restore = state.lastPage !== name ? state.scrollPos[name] || 0 : scroller.scrollTop;
     var arriving = state.lastPage !== name;  // refreshes of the same page do not replay the entrance
-    state.lastPage = name;
-    Components.store("lastPage", name);
     if (arriving) {  // a new element: what the page before is still loading cannot be written over this one
-      var fresh = content.cloneNode(false);
+      var fresh = document.createElement("main");
+      fresh.id = "content";
+      fresh.className = "content";
+      fresh.tabIndex = -1;
       content.replaceWith(fresh);
+      Loading224.keep(state.lastPage, content);
       content = fresh;
     }
-    content.innerHTML = Components.skeleton();
+    state.lastPage = name;
+    if (!Nav224.PANE) Components.store("lastPage", name);
     var loadingBar = document.getElementById("top-progress");
     loadingBar.classList.add("page-loading");
+    var wait = Loading224.begin(name, content, arriving, restore, function (top) { restore = top; });
     Promise.resolve().then(function () { return page.render(content, App); }).then(function () {
       if (token !== state.rendering) return;
       loadingBar.classList.remove("page-loading");
+      wait.end();
       // First visit: a short "how this page works" tip; at the bottom, the neighbours in the same category.
       var tip = Guides.tip(name);
       if (tip) content.insertAdjacentHTML("afterbegin", tip);
       if (window.Plus212) Plus212.decorate(name, content, App);
       content.insertAdjacentHTML("beforeend", Hubs.pager(name));
-      Components.countUp(content);
+      if (!wait.stale) Components.countUp(content);  // the numbers were there already: they do not run again from zero
       if (arriving) {
-        FX.pageEnter(content);
+        if (!wait.stale) FX.pageEnter(content);
         content.focus({ preventScroll: true });  // screen readers and keyboard users start from the new page
         announce(page.title + " page");
       }
-      scroller.scrollTop = restore;
+      Loading224.jump(restore);
       FX.reveal(content);
       if (area >= 0) fixButton(content, name, token);
     }).catch(function (error) {
       if (token !== state.rendering) return;
       loadingBar.classList.remove("page-loading");
       content.innerHTML = UI.errorBox(error);
+      wait.fail();
     });
   }
 
@@ -309,7 +339,9 @@
       state.tasksActive = tasks;
       state.activeCount = tasks + jobs;
       if (changed) renderNav();
+      state.progress = a.progress || [];
       updateProgress();
+      Nav224.dock(state.progress);
     }, function () { /* the status bar shows connectivity */ });
   }
   function isCurrent(name) { return state.page === name; }
@@ -334,6 +366,7 @@
       body.querySelector(".progress > div").style.width = Math.max(2, pct) + "%";
       body.querySelector("[data-pct]").innerHTML = pct.toFixed(pct < 10 ? 1 : 0) + "%" + (job.estimated ? "<small>estimated</small>" : "");
       body.querySelector("[data-current]").textContent = title;
+      body.querySelector("[data-left]").textContent = Nav224.timeLeft(job.left);
       var log = body.querySelector(".log"), stickLog = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
       log.textContent = job.log.slice(-400).join("\n");
       if (stickLog) log.scrollTop = log.scrollHeight;
@@ -346,7 +379,7 @@
       '<div class="job-status">' + (job.active ? '<span class="spinner"></span><strong>Running</strong> <span data-current>' + esc(title) + "</span>" : UI.statusIcon("ok") + "<strong>Completed</strong><span data-current hidden></span>") + "</div>" +
       '<div class="progress' + (job.active ? "" : " done") + '"><div style="width:' + Math.max(2, pct) + '%"></div></div>' +
       '<div class="progress-meta"><span class="pct" data-pct>' + pct.toFixed(pct < 10 ? 1 : 0) + "%" + (job.estimated ? "<small>estimated</small>" : "") +
-      '</span><span class="muted small">' + job.done + " of " + job.total + " actions</span></div>" +
+      '</span><span class="muted small">' + job.done + " of " + job.total + ' actions</span><span class="muted small" data-left>' + Nav224.timeLeft(job.left) + "</span></div>" +
       (!job.active && job.results.length ? '<p class="job-outcome" role="status">' + esc(Clarity.outcome(job.results)) + "</p>" : "") +
       '<ul class="job-results">' + job.results.map(function (r) {
         var a = action(r.action_id);
@@ -364,8 +397,22 @@
     if (stick) logEl.scrollTop = logEl.scrollHeight;
   }
 
+  /* The run followed every second is fresher than the list read every four. */
+  function liveRun(job) {
+    var rest = (state.progress || []).filter(function (p) { return p.id !== job.id; });
+    state.progress = job.active ? [{ id: job.id, kind: "run", title: job.current || "", done: job.done, total: job.total, percent: job.percent, left: job.left, page: "#/activity" }].concat(rest) : rest;
+    Nav224.dock(state.progress);
+  }
+
   function follow(jobId, areas) {
     clearInterval(state.poll);
+    if (Nav224.PANE) {  // the big window tells how it goes; here only the page is read again at the end
+      try { window.parent.App.follow(jobId, areas); } catch (e) { /* the window beside is loading */ }
+      state.poll = setInterval(function () {
+        API.get("/runs/" + jobId).then(function (job) { if (!job.active) { clearInterval(state.poll); render(); } }, function () { clearInterval(state.poll); });
+      }, 2000);
+      return;
+    }
     document.getElementById("activity-dot").hidden = false;
     if (Components.store("autoDrawer") !== false) openDrawer();
     state.poll = setInterval(function () {
@@ -375,6 +422,7 @@
         renderStatus();
         updateProgress();
         updateTitle();
+        liveRun(job);
         if (!job.active) {
           clearInterval(state.poll);
           document.getElementById("activity-dot").hidden = true;
@@ -719,7 +767,7 @@
   function commands() {
     var list = [];
     (Components.store("recentPages") || []).forEach(function (p) {
-      if (window.Pages[p]) list.push({ group: "Recent pages", title: window.Pages[p].title, icon: p, run: function () { location.hash = "#/" + p; } });
+      if (window.Pages[p] && Auth.canSee(p)) list.push({ group: "Recent pages", title: window.Pages[p].title, icon: p, href: "#/" + p, run: function () { location.hash = "#/" + p; } });
     });
     (Components.store("favorites") || []).forEach(function (id) {
       var a = state.actions[id];
@@ -727,11 +775,11 @@
     });
     NAV.forEach(function (g) {
       list.push({ group: "Categories", title: g[0], icon: g[3], keywords: "category hub " + g[1].map(function (i) { return i[1]; }).join(" "),
-        run: function () { location.hash = "#/cat-" + g[2]; } });
+        href: "#/cat-" + g[2], run: function () { location.hash = "#/cat-" + g[2]; } });
     });
     NAV.forEach(function (g) {
       g[1].forEach(function (item) {
-        list.push({ group: "Pages", title: item[1], icon: item[0], keywords: g[0], run: function () { location.hash = "#/" + item[0]; } });
+        if (Auth.canSee(item[0])) list.push({ group: "Pages", title: item[1], sub: g[0], icon: item[0], href: "#/" + item[0], run: function () { location.hash = "#/" + item[0]; } });
       });
     });
     list.push({ group: "Help", title: "Guide for this page", icon: "support", keywords: "help how F1", run: function () { Guides.open(current()); } });
@@ -751,8 +799,10 @@
       ["Copy of the drivers", "download", "backup restore export reinstall", "updates?tab=drivers"],
       ["Printers and documents that wait", "printer", "print queue spooler stuck paper default test page", "hardware?tab=printers"], ["Try the keyboard, the webcam, the screen, the audio", "check", "test devices microphone speakers mouse touch pixel used pc", "hardware?tab=try"],
       ["How long is this PC used, and by whom?", "users", "screen time usage hours children programs on off", "performance?tab=usage"], ["Make a USB drive for the day the PC does not start", "usb", "rescue recovery boot emergency repair winre", "integrity?tab=rescue"]].forEach(function (c) {
-      if (!window.Auth || Auth.canSee(c[3].split("?")[0])) list.push({ group: "Commands", title: c[0], icon: c[1], keywords: c[2], run: function () { location.hash = "#/" + c[3]; } });
+      if (!window.Auth || Auth.canSee(c[3].split("?")[0])) list.push({ group: "Commands", title: c[0], icon: c[1], keywords: c[2], href: "#/" + c[3], run: function () { location.hash = "#/" + c[3]; } });
     });
+    if (Nav224.room()) list.push({ group: "Commands", title: "Open a second page beside this one", icon: "compare", keywords: "split two side by side window compare", run: function () { Nav224.split(); } });
+    list.push({ group: "Preferences", title: "Choose the pages of the menu", icon: "settings", keywords: "sidebar more hide show rare", run: function () { Nav224.choose(); } });
     list.push({ group: "Commands", title: "Scan all areas", icon: "refresh", run: scanAll });
     list.push({ group: "Commands", title: "Open the Toolbox", icon: "explorer", keywords: "tools diagnostics reports fixes", run: function () { location.hash = "#/toolbox"; } });
     list.push({ group: "Commands", title: "Run every diagnostic report", icon: "reports", keywords: "reports read-only check audit",
@@ -788,9 +838,9 @@
       list.push({ group: "Windows settings", title: "Windows: " + w[1], icon: "settings", keywords: "ms-settings control panel " + w[2],
         run: function () { location.href = "ms-settings:" + w[0]; } });
     });
-    ((window.Pages.settings || {}).sections || []).forEach(function (sct) {
+    (window.Pages.settings && Auth.canSee("settings") ? window.Pages.settings.all() : []).forEach(function (sct) {
       list.push({ group: "Settings", title: "Settings › " + sct[1], sub: sct[3], icon: sct[2], keywords: "preferences options " + sct[3],
-        run: function () { Components.store("settingsSection", sct[0]); location.hash = "#/settings?s=" + sct[0]; if (current() === "settings") render(); } });
+        run: function () { Components.store("settingsSection", sct[0]); if (location.hash === "#/settings?s=" + sct[0]) render(); else location.hash = "#/settings?s=" + sct[0]; } });
     });
     list.push({ group: "Commands", title: "Open the user guide", icon: "support", keywords: "help faq", run: function () { location.hash = "#/support"; } });
     if (window.Upgrade) list = list.concat(Upgrade.commands(current()));
@@ -1028,6 +1078,7 @@
 
   /* Recent pages for the command palette. */
   window.addEventListener("hashchange", function () {
+    if (Nav224.PANE) return;
     var recent = (Components.store("recentPages") || []).filter(function (p) { return p !== current(); });
     recent.unshift(current());
     Components.store("recentPages", recent.slice(0, 5));
@@ -1111,8 +1162,13 @@
 
   /* Settings › Data and security: this window forgets its connection after a while without use. */
   var lastUse = Date.now();
-  ["pointerdown", "keydown", "wheel"].forEach(function (ev) { document.addEventListener(ev, function () { lastUse = Date.now(); }, { passive: true }); });
+  ["pointerdown", "keydown", "wheel"].forEach(function (ev) { document.addEventListener(ev, function () {
+    lastUse = Date.now();
+    if (Nav224.PANE) try { window.parent.App.used(); } catch (e) { /* the window beside is loading */ }  // work in the page beside counts too
+  }, { passive: true }); });
+  App.used = function () { lastUse = Date.now(); };
   setInterval(function () {
+    if (Nav224.PANE) return;  // the big window decides for both: the key is one (api.js)
     var minutes = Components.store("idleLock");
     if (!minutes || !API.hasToken() || Date.now() - lastUse < minutes * 60000) return;
     API.setToken("");
@@ -1139,11 +1195,13 @@
     var start = Components.store("startPage") || "last", last = start === "last" ? Components.store("lastPage") : start;
     if (!/^#\/\w/.test(location.hash) && last && window.Pages[last] && last !== "dashboard") history.replaceState(null, "", "#/" + last);
     render();
+    if (Nav224.PANE) return null;  // the window that holds this one does the rest
+    Nav224.restore();
     // After the release notes (if any), new users are offered the guided tour once.
     Components.whatsNew(false).then(function () {
       if (!Guides.shouldTour() || document.querySelector(".modal-backdrop")) return;
       UI.modal("Welcome to Windows Maintenance Manager", '<p class="modal-text">A one-minute tour shows how to scan this PC, fix what matters, explore the categories and automate the maintenance.</p>' +
-        '<p class="muted small">You can take it later from the ? button or the command palette (Ctrl K).</p>',
+        '<p class="muted small">You can take it later from the ? button or the search (Ctrl K).</p>',
         [{ label: "Not now", cls: "btn-ghost", value: function () { return "no"; } }, { label: "Start the tour", cls: "btn-primary", value: function () { return "yes"; } }]
       ).then(function (v) { if (v === "yes") Guides.tour(0); else Components.store("tourDone", true); });
     });

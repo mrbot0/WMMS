@@ -3,6 +3,27 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.24.0 — 2026-12-26
+
+**Finding the way: a shorter menu, one search for everything, two pages side by side, an icon next to the clock.**
+
+- **Search** (Ctrl K or /, `search224.js`): pages and their tabs, tools, each single setting, programs of this PC, answers of
+  the guide and technical words. It looks in the language of the console, knows everyday words ("my PC is slow", "noise"),
+  singular and plural, and forgives one wrong letter; what is closest comes first. A setting chosen here is pointed at on
+  its page. The lists of tabs and settings (`search_index.js`) are compared with the real pages by a browser test.
+- **Icon next to the clock** (`wmm/agent/tray.py`, standard library only): its color is the health of the PC, blue while
+  something is running, with the time left. Its menu starts the quick tune-up (safe tools only), checks the whole PC, turns
+  on a profile, opens the page that says why the PC is slow, stops the console after a question. With the accounts turned
+  on it only opens the console. Hide it in Settings › Start-up.
+- **What is running** is in a line at the bottom of every page: maintenance, checks, programs being removed or installed, a
+  folder being moved, the stress test. The time left comes from how long the same tools took on this PC (`/activity`,
+  `progress`).
+- **Menu**: the pages opened rarely wait under More, at the end; you choose which ones.
+- **Two pages side by side**: the button with two columns, or Ctrl+Enter on a result of the search. The width is remembered.
+- **Pages that come at once** (`loading224.js`): a page seen before is on screen immediately, still, while Windows gives the
+  new data, and the reader keeps the place. The first time there are grey blocks in the shape the page had, and after some
+  seconds the reason of the wait.
+
 ## 2.23.0 — 2026-12-26
 
 **Support: printers, tests of the devices, time of use, a USB drive for emergencies.**

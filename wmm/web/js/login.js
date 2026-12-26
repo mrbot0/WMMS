@@ -166,13 +166,13 @@
     });
   }
   function signOut() {
-    API.post("/auth/logout").catch(function () {}).then(function () { API.setSession(""); location.reload(); });
+    API.post("/auth/logout").catch(function () {}).then(function () { API.setSession(""); API.reload(); });
   }
   document.addEventListener("click", function (e) { if (e.target.closest("[data-user-menu]")) menu(window.App); });
   // A session that expires while the console is open: sign in again, then reload the page.
   window.addEventListener("wmm-signin", function () {
     if (document.getElementById("auth-overlay")) return;
-    API.get("/auth/state").then(function (s) { return signIn(s); }).then(function () { location.reload(); });
+    API.get("/auth/state").then(function (s) { return signIn(s); }).then(function () { API.reload(); });
   });
 
   // ---------- run rules (Settings › Runs) ----------

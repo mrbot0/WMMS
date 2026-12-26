@@ -66,7 +66,7 @@
     }, function (e) { box.innerHTML = UI.errorBox(e); });
   }
 
-  window.AlertsPanel = { mount: mount };
+  window.AlertsPanel = { mount: mount, waitForVersion: waitForVersion };
 
   /* Settings › This agent › Program updates: the latest GitHub release, installed by the agent, which restarts by itself. */
   function notesHtml(text) {
@@ -109,7 +109,7 @@
       ready.then(function (last) {
         clearInterval(timer);
         try { sessionStorage.setItem("wmm.updated", JSON.stringify(last)); } catch (e) { /* shown in Settings anyway */ }
-        location.reload();
+        API.reload();
       }).catch(function () {
         if (Date.now() - started < 300000) return;
         clearInterval(timer);
@@ -152,7 +152,7 @@
         b.classList.add("busy");
         API.post(path).then(function (r) {
           if (r.preview) { UI.toast("Preview mode: the update was simulated, nothing changed.", "info"); check(); return; }
-          waitForVersion(r.installed, r.next_key || "");
+          (Nav224.PANE ? window.parent : window).AlertsPanel.waitForVersion(r.installed, r.next_key || "");  // it covers both pages
         }, function (err) { UI.toast(err.message, "error"); b.disabled = false; b.classList.remove("busy"); });
       });
     }

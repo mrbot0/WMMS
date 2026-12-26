@@ -11,6 +11,7 @@
     // Animation level (fx.js keeps it up to date): fun, subtle or off.
     try { var f = JSON.parse(localStorage.getItem("wmm.animations") || "null");
       document.documentElement.setAttribute("data-fx", f || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "subtle" : "fun")); } catch (e) {}
+    if (/[?&]pane=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add("pane");  // the page beside another one
   </script>
   <link rel="stylesheet" href="/static/css/app.css">
   <link rel="stylesheet" href="/static/css/pages.css">
@@ -20,6 +21,7 @@
   <link rel="stylesheet" href="/static/css/v221.css">
   <link rel="stylesheet" href="/static/css/v222.css">
   <link rel="stylesheet" href="/static/css/v223.css">
+  <link rel="stylesheet" href="/static/css/v224.css">
 </head>
 <body>
   <a class="sr-only" href="#content">Skip to content</a>
@@ -44,13 +46,16 @@
           <h1 id="page-title">Dashboard</h1>
           <span id="page-sub" class="muted"></span>
         </div>
-        <button class="search-btn" id="btn-search" type="button" aria-label="Open command palette">
+        <button class="search-btn" id="btn-search" type="button" aria-label="Search">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <span class="label">Search or run a command</span><span class="kbd">Ctrl K</span>
+          <span class="label">What are you looking for?</span><span class="kbd">Ctrl K</span>
         </button>
         <div class="topbar-meta" id="topbar-meta"></div>
         <div class="topbar-actions">
           <a class="live-mini" id="live-mini" href="#/performance" title="Live CPU and memory">CPU <b>–</b> RAM <b>–</b></a>
+          <button class="icon-btn" id="btn-split" type="button" title="Open a second page beside this one" aria-label="Open a second page beside this one" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+          </button>
           <button class="icon-btn" id="btn-print" type="button" title="Print this page" aria-label="Print this page">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>
           </button>
@@ -81,8 +86,10 @@
         <div id="banner"></div>
         <main id="content" class="content" tabindex="-1"></main>
       </div>
+      <div class="dock" id="dock" role="region" aria-label="In progress" hidden></div>
       <footer class="statusbar" id="statusbar" aria-label="Status"></footer>
     </div>
+    <section class="split" id="split" aria-label="Second page" hidden></section>
   </div>
   <div class="popover" id="notif-panel" hidden></div>
   <aside class="drawer" id="drawer" aria-label="Activity" hidden>
@@ -118,6 +125,10 @@
   <script src="/static/js/devtest223.js"></script>
   <script src="/static/js/hubs.js"></script>
   <script src="/static/js/login.js"></script>
+  <script src="/static/js/nav224.js"></script>
+  <script src="/static/js/loading224.js"></script>
+  <script src="/static/js/search_index.js"></script>
+  <script src="/static/js/search224.js"></script>
   <script src="/static/js/insights.js"></script>
   <script src="/static/js/insights28.js"></script>
   <script src="/static/js/guides.js"></script>

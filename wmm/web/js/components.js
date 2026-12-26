@@ -364,7 +364,15 @@
 
   /* ---------- skeleton ---------- */
 
-  function skeleton() {
+  /* 2.24: the grey blocks have the shape the page had the last time, so nothing jumps when the real one arrives. */
+  function skeleton(shape) {
+    if (Array.isArray(shape) && shape.length) {
+      return '<div class="skeleton-grid">' + shape.map(function (row) {
+        return '<div class="skeleton-row" style="grid-template-columns:' + row.map(function (c) { return Math.max(1, c[0] | 0) + "fr"; }).join(" ") + '">' + row.map(function (c) {
+          return '<div class="skeleton" style="height:' + Math.max(16, Math.min(420, c[1] | 0)) + 'px"></div>';
+        }).join("") + "</div>";
+      }).join("") + "</div>";
+    }
     return '<div class="skeleton-grid"><div class="skeleton" style="height:44px;width:40%"></div>' +
       '<div class="grid grid-4" style="margin:0">' + [1, 2, 3, 4].map(function () { return '<div class="skeleton" style="height:104px"></div>'; }).join("") + "</div>" +
       '<div class="grid grid-2-1" style="margin:0"><div class="skeleton" style="height:280px"></div><div class="skeleton" style="height:280px"></div></div>' +
@@ -428,73 +436,9 @@
     if (panel && !panel.hidden && !panel.contains(e.target) && !e.target.closest("#btn-notif")) panel.hidden = true;
   });
 
-  /* ---------- command palette ---------- */
+  /* ---------- the search of everything (Ctrl K): search224.js ---------- */
 
-  var palette = {
-    items: function () { return window.App ? App.commands() : []; },
-    open: function () {
-      if (document.querySelector(".palette")) return;
-      var back = document.createElement("div");
-      back.className = "modal-backdrop";
-      back.style.alignItems = "flex-start";
-      var box = document.createElement("div");
-      box.className = "palette";
-      box.setAttribute("role", "dialog");
-      box.setAttribute("aria-label", "Command palette");
-      box.innerHTML = '<input type="text" placeholder="Search pages, actions and commands…" aria-label="Search commands"><ul role="listbox"></ul>' +
-        '<div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> navigate</span><span><span class="kbd">Enter</span> open</span><span><span class="kbd">Esc</span> close</span></div>';
-      document.body.appendChild(back);
-      document.body.appendChild(box);
-      var input = box.querySelector("input"), ul = box.querySelector("ul"), active = 0, shown = [];
-      function close() { back.remove(); box.remove(); }
-      function render() {
-        // Every word must match, in any order ("dns flush" finds "Flush DNS and ARP caches").
-        var words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-        var recent = store("recentCommands") || [];
-        var items = palette.items();
-        if (!words.length) {
-          items = recent.map(function (title) {
-            var found = items.filter(function (it) { return it.title === title; })[0];
-            return found ? Object.assign({}, found, { group: "Recent commands" }) : null;
-          }).filter(Boolean).concat(items);
-        }
-        shown = items.filter(function (it) {
-          var text = (it.title + " " + (it.keywords || "") + " " + it.group + " " + (it.sub || "")).toLowerCase();
-          return words.every(function (w) { return text.indexOf(w) >= 0; });
-        }).slice(0, 40);
-        active = Math.min(active, Math.max(0, shown.length - 1));
-        var group = "", html = "";
-        shown.forEach(function (it, i) {
-          if (it.group !== group) { group = it.group; html += '<div class="palette-group">' + esc(group) + "</div>"; }
-          html += '<li role="option" data-i="' + i + '"' + (i === active ? ' class="active" aria-selected="true"' : "") + ">" + UI.icon(it.icon || "play") +
-            '<span class="grow">' + esc(it.title) + (it.sub ? ' <span class="kind">· ' + esc(it.sub) + "</span>" : "") + "</span>" + (it.badge || "") + "</li>";
-        });
-        ul.innerHTML = html || '<p class="empty" style="padding:12px">No match.</p>';
-        var el = ul.querySelector(".active");
-        if (el) el.scrollIntoView({ block: "nearest" });
-      }
-      function run(i) {
-        var it = shown[i];
-        if (!it) return;
-        if (it.group !== "Pages" && it.group !== "Recent pages") {
-          store("recentCommands", [it.title].concat((store("recentCommands") || []).filter(function (t) { return t !== it.title; })).slice(0, 5));
-        }
-        close();
-        it.run();
-      }
-      input.addEventListener("input", function () { active = 0; render(); });
-      input.addEventListener("keydown", function (e) {
-        if (e.key === "ArrowDown") { active = Math.min(shown.length - 1, active + 1); render(); e.preventDefault(); }
-        else if (e.key === "ArrowUp") { active = Math.max(0, active - 1); render(); e.preventDefault(); }
-        else if (e.key === "Enter") { run(active); e.preventDefault(); }
-        else if (e.key === "Escape") close();
-      });
-      ul.addEventListener("click", function (e) { var li = e.target.closest("li"); if (li) run(Number(li.getAttribute("data-i"))); });
-      back.addEventListener("click", close);
-      render();
-      input.focus();
-    }
-  };
+  var palette = { open: function (query) { Search224.open(query); } };
 
   /* ---------- keyboard shortcuts ---------- */
 
@@ -504,7 +448,7 @@
   var pendingG = 0;
 
   function shortcutsHelp() {
-    var rows = [["Ctrl K  or  /", "Command palette"], ["?", "This help"], ["Shift T", "Toggle light / dark theme"], ["Shift S", "Scan all areas"],
+    var rows = [["Ctrl K  or  /", "Search everything"], ["?", "This help"], ["Shift T", "Toggle light / dark theme"], ["Shift S", "Scan all areas"],
       ["Shift R", "Refresh the page"], ["Shift C", "Collapse or expand all cards"], ["Esc", "Close dialogs"],
       ["Shift F", "Search the table of this page"], ["Shift J", "Jump to a card of this page"], ["Shift N", "Notes for this PC"],
       ["Shift ←  /  Shift →", "Previous / next tab of the page"], ["Double-click a cell", "Copy its text"]];

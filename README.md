@@ -179,8 +179,11 @@ To publish a version: Actions › Release › Run workflow (or push a `v2.18.0` 
 
 Conveniences:
 
-- **Universal search** (Ctrl K) across pages, tools, settings and commands.
-- **Pinned and recent pages** at the top of the menu.
+- **One search** (Ctrl K) for pages, tools, single settings, programs and answers, in English or Italian, with everyday words.
+- **Icon next to the clock**: how the PC is, what is running, the quick tune-up, the profiles. It can be hidden.
+- **What is running** in one line on every page, with the time left.
+- **Two pages side by side**, and pages seen before that come back at once.
+- **Pinned and recent pages** at the top of the menu; the ones opened rarely wait under More.
 - **Simple mode**, which hides the pages for experts.
 - **Themes**: light and dark, high contrast, color-blind friendly colors, larger text.
 - **The whole interface in English or Italian.**

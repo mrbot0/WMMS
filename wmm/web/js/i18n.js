@@ -299,6 +299,17 @@
     return who.split(/ and (?:of )?/).map(function (x) { return x === "this PC" ? (of ? "di " : "") + "questo PC" : of ? "dell'altro PC" : "l'altro PC"; }).join(" e ");
   }
   var RULES = [
+    [/^(\d+) shown$/, "$1 mostrati"], [/^(\d+) handles$/, "$1 handle"], [/^Largest: (.+)$/, "Il più grande: $1"],
+    [/^Windows: (.+)$/, function (m, what) { return "Windows: " + (translate(what) || what); }],
+    [/^Animations: (fun|subtle|off)$/, function (m, what) { return "Animazioni: " + { fun: "vivaci", subtle: "discrete", off: "spente" }[what]; }],
+    // 2.24: the search, the line of what is running, the pages that take long.
+    [/^Settings › (.+)$/, function (m, what) { return "Impostazioni › " + (translate(what) || what); }],
+    [/^Run playbook: (.+)$/, function (m, what) { return "Esegui la sequenza: " + (translate(what) || what); }],
+    [/^Schedule: (.+)$/, function (m, what) { return "Pianifica: " + (translate(what) || what); }],
+    [/^(Pin|Unpin) (.+) (?:to|from) the dashboard$/, function (m, verb, what) { return (verb === "Pin" ? "Fissa " : "Togli ") + (translate(what) || what) + (verb === "Pin" ? " alla Dashboard" : " dalla Dashboard"); }],
+    [/^about (\d+) min left$/, "circa $1 min alla fine"], [/^about (\d+) h (\d+) min left$/, "circa $1 h $2 min alla fine"],
+    [/^It usually takes about (\d+) s\.$/, "Di solito ci vogliono circa $1 s."], [/^(\d+) results$/, "$1 risultati"],
+    [/^(\d+)% free \((.+)\)\.$/, "Libero il $1% ($2)."], [/^(\d+) actions$/, "$1 azioni"],
     // 2.23: printers, time of use, rescue drive, the tests of the devices
     [/^(\d+) printers? that makes? files$/, function (m, n) { return n === "1" ? "1 stampante che crea file" : n + " stampanti che creano file"; }], [/^(\d+) of (\d+) tried$/, "$1 di $2 provati"], [/^(\d+) of (\d+) keys$/, "$1 di $2 tasti"],
     [/^Recording: (\d)$/, "Registrazione: $1"], [/^Try: (.+)$/, function (m, a) { return "Prova: " + (translate(a) || a); }], [/^The device cannot be read: (.+)$/, "Il dispositivo non è leggibile: $1"],
@@ -783,7 +794,7 @@
     choice: function () { return pref || "auto"; },
     set: function (value) {
       try { localStorage.setItem("wmm.lang", JSON.stringify(value === "auto" ? null : value)); } catch (e) { /* storage unavailable */ }
-      location.reload();
+      API.reload();
     },
     t: function (s) { return lang === "it" ? (translate(s) || s) : s; },
     translateHtml: translateHtml,
