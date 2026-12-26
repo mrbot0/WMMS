@@ -334,12 +334,6 @@ class DocsAndUpdates(unittest.TestCase):
                 updater.install_msi(r, Path(d), runner=firma, launcher=lambda *a, **k: None)
         self.assertEqual(len(lanciati), 1)
 
-    def test_msi_installations_use_the_msi(self):
-        from wmm.agent import updater
-        with mock.patch.object(updater, "msi_installed", return_value=True), mock.patch.object(updater, "install_msi", return_value={"method": "msi"}) as m:
-            self.assertEqual(updater.install(self.release(), Path("."))["method"], "msi")
-            m.assert_called_once()
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -870,6 +870,7 @@
   /* Connection lost: overlay with automatic reconnection. */
   var offline = null;
   function checkConnection() {
+    if (API.held()) return;  // an update is in progress: its own screen waits for the new console
     API.get("/agent/info").then(function (info) {
       state.info = info; state.connected = true;
       if (offline) { offline.remove(); offline = null; UI.toast("Agent reachable again.", "ok"); renderChrome(); }

@@ -32,6 +32,11 @@ def wmm_processes(own_pid: int) -> List[dict]:
     return [p for p in dati if isinstance(p, dict) and p.get("pid") != own_pid and is_wmm(p.get("command") or "")]
 
 
+def scheduled_run_active(own_pid: int) -> bool:
+    """Is Task Scheduler running a schedule of this program right now, in its own process?"""
+    return any("--run-schedule" in (p.get("command") or "") for p in wmm_processes(own_pid))
+
+
 def kill_tree(pid: int) -> bool:
     """Ends a process and every process it started."""
     risultato = subprocess.run(["taskkill", "/F", "/T", "/PID", str(int(pid))], stdout=subprocess.DEVNULL,

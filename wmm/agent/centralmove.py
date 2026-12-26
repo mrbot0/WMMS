@@ -25,7 +25,7 @@ import zlib
 from datetime import datetime
 from pathlib import Path
 
-from . import migrations, notify, tlsutil
+from . import acl, migrations, notify, tlsutil
 
 MAGIC = b"WMMCB1"
 ROUNDS = 300_000
@@ -160,6 +160,9 @@ def restore(data_dir: Path, blob: bytes, password: str) -> dict:
     data_dir = Path(data_dir)
     dati = _payload(blob, password)
     db_path, tls = data_dir / "central.db", data_dir / "tls"
+    tls.mkdir(parents=True, exist_ok=True)
+    if not acl.restrict(tls):  # before anything is replaced
+        raise MoveError("The permissions of the certificate folder could not be restricted: nothing was restored.", 500)
     with tempfile.TemporaryDirectory() as tmp:
         nuovo = Path(tmp) / "central.db"
         nuovo.write_bytes(base64.b64decode(dati["db"]))
@@ -172,12 +175,10 @@ def restore(data_dir: Path, blob: bytes, password: str) -> dict:
             finally:
                 vecchio.close()
         _copy_db(nuovo, db_path)  # the backup API writes over the live file consistently, WAL included
-    tls.mkdir(parents=True, exist_ok=True)
     marca = datetime.now().strftime("%Y%m%d-%H%M%S")
     for nome in ("server.crt", "server.key"):
         if (tls / nome).exists():
             shutil.copy2(tls / nome, tls / f"previous-{marca}-{nome}")
-    (tls / "server.key").write_text(dati["key"], encoding="ascii")
-    (tls / "server.crt").write_text(dati["cert"], encoding="ascii")
-    tlsutil._protect_folder(tls)
+    acl.write_new(tls / "server.key", dati["key"])
+    acl.write_new(tls / "server.crt", dati["cert"])
     return dict(info, restored=True)

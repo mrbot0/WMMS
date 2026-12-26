@@ -3,6 +3,8 @@ automatic undo, central server (a real HTTPS round trip), deployment, update rin
 the executive PDF. Nothing changes the PC."""
 import base64
 import json
+import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -11,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from wmm.agent import (accounts as A, appsettings, baselines, canary, central, deploy, governance, incidents, pdfreport, securestore, sso, tickets,
+from wmm.agent import (accounts as A, acl, appsettings, baselines, canary, central, deploy, governance, incidents, pdfreport, securestore, sso, tickets,
                        tlsutil, updatepolicy)
 from tests import test_api
 
@@ -170,6 +172,91 @@ class SecurityReview210(Temp):
 
 
 class Https(unittest.TestCase):
+    def test_no_key_without_a_restricted_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            tls = Path(d) / "tls"
+            with mock.patch.object(acl, "restrict", return_value=False):
+                with self.assertRaises(tlsutil.ProtectError):
+                    tlsutil.ensure(Path(d))
+                self.assertFalse((tls / "server.key").exists())
+            info = tlsutil.ensure(Path(d))
+            tlsutil._PROTECTED.clear()
+            with mock.patch.object(acl, "restrict", return_value=False), mock.patch("builtins.print") as avviso:
+                self.assertEqual(tlsutil.ensure(Path(d))["fingerprint"], info["fingerprint"])  # an old key keeps working, and it is said
+                self.assertIn("could not be restricted", avviso.call_args[0][0])
+                with self.assertRaises(tlsutil.ProtectError):
+                    tlsutil.renew(Path(d))
+            self.assertTrue((tls / "server.key").exists())
+            self.assertNotEqual(tlsutil.renew(Path(d))["fingerprint"], info["fingerprint"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_entries_left_by_others_are_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            tls = Path(d) / "tls"
+            tls.mkdir()
+            (tls / "server.key").write_text("key", encoding="ascii")
+            for p in (tls, tls / "server.key"):
+                subprocess.run(["icacls", str(p), "/grant", "*S-1-1-0:(R)"], capture_output=True, check=True)  # Everyone
+                self.assertIn("S-1-1-0", [v[0] for v in acl.read(p)[2]])
+            self.assertTrue(acl.restrict(tls))
+            attesi = {acl.ADMINISTRATORS, acl.SYSTEM, acl.current_user_sid()}
+            for p in (tls, tls / "server.key"):
+                padrone, _, voci = acl.read(p)
+                self.assertEqual(({v[0] for v in voci}, padrone in attesi), (attesi, True))
+            self.assertTrue(acl.read(tls)[1])  # no more inheritance from the folder above
+            self.assertEqual((tls / "server.key").read_text(encoding="ascii"), "key")
+            with mock.patch.object(acl, "_set", return_value=False):
+                (Path(d) / "other").mkdir()
+                self.assertFalse(acl.restrict(Path(d) / "other"))
+            prima = os.stat(tls / "server.key").st_ino
+            acl.write_new(tls / "server.key", "new")  # another file, not the old one with another content
+            self.assertEqual(((tls / "server.key").read_text(encoding="ascii"), [p.name for p in tls.iterdir()]), ("new", ["server.key"]))
+            self.assertNotEqual(os.stat(tls / "server.key").st_ino, prima)
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_links_are_removed_and_never_followed(self):
+        with tempfile.TemporaryDirectory() as d:
+            vero, tls = Path(d) / "elsewhere.txt", Path(d) / "tls"
+            vero.write_text("x", encoding="ascii")
+            tls.mkdir()
+            os.link(vero, tls / "server.key")
+            prima = acl.read(vero)
+            fuori = Path(d) / "folder"
+            fuori.mkdir()
+            (fuori / "keep.txt").write_text("x", encoding="ascii")
+            for nome in (tls / "inside", Path(d) / "junction"):
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(nome), str(fuori)], capture_output=True, check=True)
+            cartella = acl.read(fuori)
+            self.assertTrue(acl.restrict(tls))
+            self.assertEqual(list(tls.iterdir()), [])
+            self.assertEqual((acl.read(vero), acl.read(fuori), vero.exists(), (fuori / "keep.txt").exists()), (prima, cartella, True, True))
+            self.assertFalse(acl.restrict(Path(d) / "junction"))  # the folder itself is a link: nothing is touched
+            self.assertEqual(acl.read(fuori), cartella)
+            (Path(d) / "junction").rmdir()
+            (tls / "sub").mkdir()
+            sotto = acl.read(tls / "sub")
+            for nome in ("a.key", "b.key"):
+                (tls / nome).write_text("k", encoding="ascii")
+            vera = acl._set
+            with mock.patch.object(acl, "_set", side_effect=lambda p, s, c: p.name != "a.key" and vera(p, s, c)):
+                self.assertFalse(acl.restrict(tls))  # one file that stays open is reported...
+            self.assertTrue(acl.read(tls / "b.key")[1])  # ...and the others are closed all the same
+            self.assertTrue(acl.restrict(tls))
+            self.assertEqual(acl.read(tls / "sub")[0], sotto[0])  # a folder does not stop it, and is not changed
+            self.assertFalse(acl.exposed(tls / "a.key"))
+            subprocess.run(["icacls", str(tls / "a.key"), "/grant", "*S-1-1-0:R"], capture_output=True, check=True)
+            self.assertTrue(acl.exposed(tls / "a.key"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_a_linked_key_is_replaced(self):
+        with tempfile.TemporaryDirectory() as d:
+            prima = tlsutil.ensure(Path(d))
+            os.link(prima["key"], Path(d) / "copy.key")
+            tlsutil._PROTECTED.clear()
+            dopo = tlsutil.ensure(Path(d))
+            self.assertNotEqual(dopo["fingerprint"], prima["fingerprint"])
+            self.assertEqual(os.stat(dopo["key"]).st_nlink, 1)
+
     def test_certificate_and_pinning(self):
         import http.server
         import socketserver

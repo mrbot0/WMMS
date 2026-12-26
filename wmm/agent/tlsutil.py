@@ -8,11 +8,14 @@ import base64
 import hashlib
 import ipaddress
 import secrets
+import os
 import socket
 import ssl
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
+
+from . import acl
 
 # ---------- RSA ----------
 
@@ -168,31 +171,55 @@ def local_names() -> Tuple[List[str], List[str]]:
     return nomi, sorted(ips)
 
 
+_PROTECTED: set = set()
+
+
+class ProtectError(OSError):
+    """The folder of the private key stays open to other users."""
+
+
+def renew(data_dir: Path) -> dict:
+    """A new certificate and key; the old ones go only when the folder can keep the new key."""
+    cartella = Path(data_dir) / "tls"
+    cartella.mkdir(parents=True, exist_ok=True)
+    if not acl.restrict(cartella):
+        raise ProtectError(f"The permissions of {cartella} could not be restricted: the certificate was not changed.")
+    for nome in ("server.crt", "server.key"):
+        (cartella / nome).unlink(missing_ok=True)
+    return ensure(data_dir)
+
+
 def ensure(data_dir: Path) -> dict:
     """The certificate of this PC (made once, a few seconds), as files for ssl and its fingerprint."""
     cartella = Path(data_dir) / "tls"
     cert, chiave = cartella / "server.crt", cartella / "server.key"
-    if not (cert.exists() and chiave.exists()):
+    nuovo = not (cert.exists() and chiave.exists())
+    if nuovo or str(cartella) not in _PROTECTED:
+        # Before the key is written; and at every start, because before 2.18 an installation over an existing copy reset
+        # the permissions of the whole data folder, this one included. Tried again until it succeeds.
         cartella.mkdir(parents=True, exist_ok=True)
+        aperta = not nuovo and os.name == "nt" and acl.exposed(chiave)
+        chiusa = acl.restrict(cartella)
+        if aperta and chiusa:  # not renewed by itself: the PCs that trust this certificate would stop connecting
+            print("Warning: until now other users of this PC could read the private key. Renew the certificate in Settings if you share this PC with people you do not trust.")
+        if not nuovo and not (cert.exists() and chiave.exists()):  # it was a link to a file elsewhere, now removed
+            nuovo = True
+            print("Warning: the certificate files were links to other files: a new certificate is created, with a new fingerprint.")
+        if chiusa:
+            _PROTECTED.add(str(cartella))
+        elif nuovo:  # no key at all rather than one that other users of the PC can read
+            raise ProtectError(f"The permissions of {cartella} could not be restricted: the private key was not written.")
+        else:
+            _PROTECTED.discard(str(cartella))
+            print(f"Warning: the permissions of {cartella} could not be restricted; other users of this PC may read the private key.")
+    if nuovo:
         key = rsa_key()
         nomi, ips = local_names()
         der = certificate(key, nomi, ips, socket.gethostname())
-        chiave.write_text(pem("RSA PRIVATE KEY", private_key_der(key)), encoding="ascii")
-        cert.write_text(pem("CERTIFICATE", der), encoding="ascii")
-        _protect_folder(cartella)
+        acl.write_new(chiave, pem("RSA PRIVATE KEY", private_key_der(key)))
+        acl.write_new(cert, pem("CERTIFICATE", der))
     der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
     return {"cert": str(cert), "key": str(chiave), "fingerprint": fingerprint(der)}
-
-
-def _protect_folder(cartella: Path) -> None:
-    import os
-    import subprocess
-    utente = "\\".join(x for x in (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", "")) if x)
-    try:  # administrators, SYSTEM and the account that runs the console
-        subprocess.run(["icacls", str(cartella), "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"] + ([f"{utente}:(OI)(CI)F"] if utente else []),
-                       capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 def server_context(data_dir: Path) -> ssl.SSLContext:

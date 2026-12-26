@@ -2,6 +2,23 @@
 
 CHANGELOG = [
     {
+        "version": "2.18.0",
+        "date": "2026-12-26",
+        "title": "An update of the console that cannot leave it broken",
+        "highlights": [
+            "Update now, in Settings › This agent: the console downloads the new version, checks it, tries it, replaces itself and opens again on the same page, in about a minute.",
+            "If the new version does not start, the previous one comes back by itself, with the databases as they were, and the console says why.",
+            "Go back to the previous version with one click, also days later.",
+        ],
+        "changes": [
+            "The program is replaced with two renames: there is no moment in which it is half copied. start_wmm.bat uses the same way.",
+            "What changes in the new version is shown before you install it.",
+            "An update waits for the end of runs and schedules, and is refused in the project folder, which is updated with git.",
+            "Releases can be published by hand from GitHub (Actions › Release) or by themselves when AUTO_RELEASE is on. No release had ever been published, so the update had nothing to find.",
+            "New routes: GET /update/status and POST /update/back.",
+        ],
+    },
+    {
         "version": "2.17.0",
         "date": "2026-12-26",
         "title": "Boost, programs that can be closed, and services that ask first",

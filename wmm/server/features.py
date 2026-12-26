@@ -16,7 +16,7 @@ import sys
 import wmm
 
 from ..agent import (accounts, actions, advisor, apps, appsettings, assistant, boost, boot, crashes, custom_tools, diagnose, digest, drift, early_warning, fleet, goodconfig,
-                     kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, suspicious, symptoms, trends, updater, upnp, watch)
+                     kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, shutdown, suspicious, symptoms, trends, updater, upnp, watch)
 import ottimizza_pc as op  # noqa: E402  (after wmm, which puts the suite folder on the path)
 from typing import Any  # noqa: E402
 from ..agent.jobs import RunInProgress
@@ -704,18 +704,64 @@ class AgentFeatures:
             raise ApiError(502, str(errore)) from None
 
     def update_install(self) -> dict:
-        self._guard_changes()
+        agente: Any = self
+        agente._guard_changes()
         rilascio = self.update_check()
         if not rilascio.get("available"):
             raise ApiError(409, rilascio.get("reason") or f"Version {rilascio.get('current')} is already the latest.")
 
         def cambia() -> dict:
             try:
-                return updater.install(rilascio, self.data_dir)
+                if updater.msi_installed() and rilascio.get("msi_url"):
+                    return dict(updater.install_msi(rilascio, self.data_dir), restart=True)
+                radice, _ = updater.prepare(rilascio, self.data_dir)
+                return self._swap_program(radice, rilascio["version"])
             except (updater.UpdateError, ValueError) as errore:
                 raise OSError(str(errore)) from None  # recorded in History as a failed update
-        esito = self._logged_change("agent.update", f"Update Windows Maintenance Manager to {rilascio['version']}", cambia)
-        return dict(esito, restart=not esito.get("preview"))
+        return self._update_change(f"Update Windows Maintenance Manager to {rilascio['version']}", cambia)
+
+    def _update_change(self, descrizione: str, cambia) -> dict:
+        """Recorded in History without the key of the next console, which goes only in the answer to who asked."""
+        agente: Any = self
+        chiave = {}
+
+        def senza_chiave() -> dict:
+            esito = dict(cambia())
+            chiave["next_key"] = esito.pop("next_key", "")
+            return esito
+        return dict(agente._logged_change("agent.update", descrizione, senza_chiave), **chiave)
+
+    def _swap_program(self, radice, versione: str) -> dict:
+        """The new version is tried first; then this console closes and wmm/swap.py does the rest."""
+        agente: Any = self
+        rifiuto = updater.refusal()
+        if rifiuto:
+            raise updater.UpdateError(rifiuto)
+        if agente.jobs.busy or shutdown.scheduled_run_active(os.getpid()):
+            raise updater.UpdateError("a run is in progress: wait for its end")
+        updater.trial(radice, versione)
+        esito = updater.launch(radice, versione, agente.data_dir, agente.port, sys.argv[1:])
+        agente._schedule_shutdown()
+        return esito
+
+    def update_status(self) -> dict:
+        """What the last update did, and the version it is possible to go back to."""
+        agente: Any = self
+        return {"current": wmm.VERSION, "last": updater.last_result(agente.data_dir), "previous": updater.previous(agente.data_dir), "refusal": updater.refusal()}
+
+    def update_back(self) -> dict:
+        agente: Any = self
+        prima = updater.previous(agente.data_dir)
+        if prima is None:
+            raise ApiError(409, "There is no previous version to go back to.")
+
+        def cambia() -> dict:
+            try:
+                radice, versione = updater.go_back(agente.data_dir)
+                return self._swap_program(radice, versione)
+            except (updater.UpdateError, ValueError) as errore:
+                raise OSError(str(errore)) from None
+        return self._update_change(f"Go back to Windows Maintenance Manager {prima['version']}", cambia)
 
     # ---------- alerts by email and Telegram ----------
 

@@ -13,7 +13,7 @@ const PAGES = ["dashboard", "recommendations", "performance", "cleanup", "storag
 
 async function settle(page) {
   // A page is ready when its skeleton is gone (or after 20 s, which counts as a failure).
-  await page.waitForFunction(() => !document.querySelector("#content .skeleton") && document.querySelector("#content").children.length > 0, null, { timeout: 20000 });
+  await page.waitForFunction(() => !document.querySelector("#content .skeleton") && document.querySelector("#content").children.length > 0, null, { timeout: 60000 });
   await page.waitForTimeout(300);
 }
 

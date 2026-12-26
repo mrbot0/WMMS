@@ -3,6 +3,31 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.18.0 — 2026-12-26
+
+**An update of the console that cannot leave it broken** (`wmm/swap.py`).
+
+- **Update now** (Settings › This agent): downloads the version, checks its SHA-256, loads it with the Python of this PC,
+  then the console closes, the databases are copied, the program is replaced and the new version starts on the same port.
+  The page stays connected: the new console has a new key, and the page uses it only after the console has proved to
+  know it (`GET /agent/proof`), so a program that takes the port in the meantime gets nothing.
+- **It must answer.** If the new version closes, stays silent or is not the announced one, the previous program and its
+  databases come back, the old version starts again and the console says why.
+- **Go back to version …** returns to the version before, also days later.
+- The program is replaced with two renames, so it is never half copied, even if the power goes off: `start_wmm.bat` and
+  `--install` use the same way (before, the old files were deleted first).
+- The background agent is started again from its task, as SYSTEM; an update waits for runs and schedules to end.
+- **Releases**: `release.yml` can be started by hand (Actions › Release) or by itself when a new version reaches `main` with
+  the repository variable `AUTO_RELEASE` set to `true`. No release had ever been published.
+- Installing over an existing copy no longer resets the permissions of `dati\tls`, the folder with the private key of the
+  HTTPS certificate (every start puts them back where an earlier version had removed them). If other people use this PC
+  and phone or central server access was on, make a new certificate from Settings: phones and PCs then connect again.
+- The folder of the private key is restricted before the key is written, also when the console runs in the background (as
+  SYSTEM the command failed without a word), the permissions are read back, and without them no key is written.
+- A console started hidden no longer writes the link with its key in `wmm-console.log`.
+- The console listens on its port exclusively: before, Windows let another program share it.
+- API: `GET /update/status`, `POST /update/back`, `GET /agent/proof`.
+
 ## 2.17.0 — 2026-12-26
 
 **Boost, programs that can be closed, and services that ask first.**

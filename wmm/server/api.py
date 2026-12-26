@@ -92,7 +92,9 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
         custom_tools.register(self.data_dir)  # your own tools join the catalog (2.7)
         self.accounts = accounts.for_data_dir(self.data_dir)  # users, roles and the audit log (2.9)
         appsettings.apply_proxy(self.data_dir)
-        self.token = secrets.token_hex(16)
+        # After an update: a new key, made by the console that closed and known only to its page (wmm/agent/updater.py).
+        ereditata = os.environ.pop("WMM_NEXT_KEY", "")
+        self.token = ereditata if re.fullmatch(r"[0-9a-f]{32}", ereditata) else secrets.token_hex(16)
         self.port = 0
         self.python = sys.executable
         self.script = str(SCRIPT)
@@ -574,6 +576,13 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
                  "Allow it only if you opened the console yourself.")
         flags = 0x4 | 0x20 | 0x1000 | 0x10000 | 0x40000  # YESNO | QUESTION | SYSTEMMODAL | SETFOREGROUND | TOPMOST
         return ctypes.windll.user32.MessageBoxW(None, testo, "Windows Maintenance Manager", flags) == 6  # IDYES
+
+    def proof(self, nonce: str) -> dict:
+        """Shows that this console knows the key without saying it. After an update the page asks for it before it trusts
+        whoever answers on the port: while the console restarts, any program of the PC could take its place."""
+        if not re.fullmatch(r"[0-9a-f]{32,64}", nonce or ""):
+            raise ApiError(400, "nonce: 32 to 64 hexadecimal digits.")
+        return {"proof": hmac.new(self.token.encode(), b"wmm-proof:" + nonce.encode(), "sha256").hexdigest()}
 
     def pair(self) -> dict:
         if not self._pair_lock.acquire(blocking=False):
@@ -1180,6 +1189,9 @@ class Handler(HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, H
     def pair(self, query):
         self._json(200, self.agent.pair())
 
+    def proof(self, query):
+        self._json(200, self.agent.proof(query.get("nonce", "")))
+
     def token_check(self, query):
         self._json(200, {"ok": True})
 
@@ -1389,6 +1401,7 @@ ROUTES: List[Route] = [
     _route("GET", "/openapi.json", Handler.openapi_get),
     _route("POST", "/pair", Handler.pair),
     _route("POST", "/agent/token-check", Handler.token_check),
+    _route("GET", "/agent/proof", Handler.proof),
     _route("POST", "/agent/elevate", Handler.elevate),
     _route("POST", "/agent/shutdown", Handler.stop_all),
     _route("POST", "/agent/protect", Handler.protect),
@@ -1462,6 +1475,12 @@ class ApprovalPending(Exception):
 class AgentServer(ThreadingHTTPServer):
     # The console opens many requests at once (pages, live charts, activity): a longer queue never refuses one.
     request_queue_size = 64
+    allow_reuse_address = False  # on Windows it lets another program listen on the same port and receive our requests
+
+    def server_bind(self) -> None:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def handle_error(self, request, client_address) -> None:
         # A tab closed or reloaded mid-answer is normal: no traceback in the console or the log.
