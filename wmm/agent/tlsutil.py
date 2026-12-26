@@ -168,6 +168,9 @@ def local_names() -> Tuple[List[str], List[str]]:
     return nomi, sorted(ips)
 
 
+_PROTECTED: set = set()
+
+
 def ensure(data_dir: Path) -> dict:
     """The certificate of this PC (made once, a few seconds), as files for ssl and its fingerprint."""
     cartella = Path(data_dir) / "tls"
@@ -179,6 +182,10 @@ def ensure(data_dir: Path) -> dict:
         der = certificate(key, nomi, ips, socket.gethostname())
         chiave.write_text(pem("RSA PRIVATE KEY", private_key_der(key)), encoding="ascii")
         cert.write_text(pem("CERTIFICATE", der), encoding="ascii")
+    if str(cartella) not in _PROTECTED:
+        # At every start, not only when the key is made: before 2.18 an installation over an existing copy reset the
+        # permissions of the whole data folder, this one included.
+        _PROTECTED.add(str(cartella))
         _protect_folder(cartella)
     der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
     return {"cert": str(cert), "key": str(chiave), "fingerprint": fingerprint(der)}

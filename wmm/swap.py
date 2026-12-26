@@ -29,6 +29,7 @@ PACKAGE = "wmm"
 FILES = ("wmm.py", "ottimizza_pc.py", "start_wmm.bat")
 NEW, OLD = "wmm.new", "wmm.old"
 OLD_FILES = "_files"
+RESTRICTED = ("tls",)  # folders of dati with permissions of their own (wmm/agent/tlsutil.py)
 DATABASES = ("wmm.db", "accounts.db", "central.db")
 START_SECONDS = 120
 CLOSE_SECONDS = 60
@@ -111,10 +112,20 @@ def forget(target: Path) -> None:
 
 def protect(target: Path) -> bool:
     """Ownership to Administrators and the inherited permissions of Program Files (only administrators can write): what
-    lives there runs as SYSTEM."""
-    esiti = [subprocess.run(["icacls", str(target), *opzioni, "/T", "/C", "/Q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW).returncode for opzioni in (("/setowner", "*S-1-5-32-544"), ("/reset",))]
-    return not any(esiti)
+    lives there runs as SYSTEM. dati\\tls is left alone: its permissions are tighter than the inherited ones, because
+    standard users can read Program Files and there is a private key in it."""
+    target = Path(target)
+    dati = target / "dati"
+    interi = [target / PACKAGE] + ([p for p in dati.iterdir() if p.name.lower() not in RESTRICTED] if dati.is_dir() else [])
+    singoli = [target, dati] + [p for p in target.iterdir() if p.is_file()]
+    fatto = True
+    for percorso, sotto in [(p, True) for p in interi] + [(p, False) for p in singoli]:
+        if not percorso.exists():
+            continue
+        for opzioni in (["/setowner", "*S-1-5-32-544"], ["/reset"]):
+            fatto = subprocess.run(["icacls", str(percorso), *opzioni, *(["/T"] if sotto else []), "/C", "/Q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW).returncode == 0 and fatto
+    return fatto
 
 
 def keep_previous(target: Path, folder: Path, version: str) -> None:
