@@ -208,8 +208,8 @@ def ensure(data_dir: Path) -> dict:
         key = rsa_key()
         nomi, ips = local_names()
         der = certificate(key, nomi, ips, socket.gethostname())
-        chiave.write_text(pem("RSA PRIVATE KEY", private_key_der(key)), encoding="ascii")
-        cert.write_text(pem("CERTIFICATE", der), encoding="ascii")
+        acl.write_new(chiave, pem("RSA PRIVATE KEY", private_key_der(key)))
+        acl.write_new(cert, pem("CERTIFICATE", der))
     der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
     return {"cert": str(cert), "key": str(chiave), "fingerprint": fingerprint(der)}
 

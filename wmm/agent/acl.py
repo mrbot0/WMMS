@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import secrets
 from pathlib import Path
 from typing import List, Set, Tuple
 
@@ -84,6 +85,23 @@ def _only(percorso: Path, ammessi: Set[str], protetto: bool) -> bool:
     return padrone in ammessi and (fermo or not protetto) and bool(voci) and all(sid in ammessi and tipo == 0 for sid, _, tipo in voci)
 
 
+def _plain(p: Path) -> bool:
+    """Not a link: changing the permissions of a link changes those of the file it points to, anywhere on the PC."""
+    s = os.lstat(p)
+    return not getattr(s, "st_file_attributes", 0) & 0x400 and (os.path.isdir(p) or s.st_nlink <= 1)
+
+
+def write_new(percorso: Path, testo: str) -> None:
+    """Always a new file: one that was already there may still be open in a program that was allowed to read it."""
+    prova = percorso.with_name(f"{percorso.name}.{secrets.token_hex(8)}")
+    try:
+        with open(prova, "x", encoding="ascii") as f:
+            f.write(testo)
+        os.replace(prova, percorso)
+    finally:
+        prova.unlink(missing_ok=True)
+
+
 def restrict(cartella: Path) -> bool:
     """Only administrators, SYSTEM and this account, on the folder and on every file in it."""
     if os.name != "nt":
@@ -98,14 +116,20 @@ def restrict(cartella: Path) -> bool:
         if io:
             ammessi.add(io)
         tutto = "".join(f"(A;OICI;FA;;;{sid})" for sid in sorted(ammessi))
-        file = [p for p in cartella.iterdir()]
-        for p in [cartella] + file:
+
+        def padrone(p: Path) -> None:  # an owner can always change the permissions back
             if read(p)[0] not in ammessi and not _set(p, f"O:{ADMINISTRATORS}", OWNER) and io:
-                _set(p, f"O:{io}", OWNER)  # an owner can always change the permissions back
-        if not _set(cartella, "D:P" + tutto, DACL | PROTECTED):
+                _set(p, f"O:{io}", OWNER)
+        if not _plain(cartella) or not all(_plain(p) for p in cartella.iterdir()):  # Windows hands the change down to what is inside
             return False
-        for p in file:
+        padrone(cartella)
+        if not _set(cartella, "D:P" + tutto, DACL | PROTECTED) or not _only(cartella, ammessi, True):
+            return False
+        for p in cartella.iterdir():  # from here on nobody else can add files
+            if not _plain(p):
+                return False
+            padrone(p)
             _set(p, "D:", DACL | UNPROTECTED)  # nothing of its own: only what the folder gives
-        return _only(cartella, ammessi, True) and all(_only(p, ammessi, False) for p in file)
+        return _only(cartella, ammessi, True) and all(_only(p, ammessi, False) for p in cartella.iterdir())
     except OSError:
         return False

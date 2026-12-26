@@ -179,6 +179,6 @@ def restore(data_dir: Path, blob: bytes, password: str) -> dict:
     for nome in ("server.crt", "server.key"):
         if (tls / nome).exists():
             shutil.copy2(tls / nome, tls / f"previous-{marca}-{nome}")
-    (tls / "server.key").write_text(dati["key"], encoding="ascii")
-    (tls / "server.crt").write_text(dati["cert"], encoding="ascii")
+    acl.write_new(tls / "server.key", dati["key"])
+    acl.write_new(tls / "server.crt", dati["cert"])
     return dict(info, restored=True)

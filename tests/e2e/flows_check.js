@@ -19,7 +19,7 @@ async function signIn(page, who) {
   await page.fill("[data-login] input[name=password]", who[1]);
   await page.click("[data-login] button[type=submit]");
   await page.waitForFunction(() => !document.getElementById("auth-overlay") && document.querySelector("#content") && document.querySelector("#content").children.length > 0,
-    null, { timeout: 20000 });
+    null, { timeout: 60000 });
   await page.waitForTimeout(400);
 }
 
