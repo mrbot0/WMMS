@@ -15,8 +15,9 @@ import struct
 import subprocess
 import threading
 import time
+import winreg
 from ctypes import wintypes
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .tools import powershell_command
 
@@ -103,7 +104,53 @@ def store_name(ident: str) -> str:
     return nome.split(".")[-1] if nome.count(".") else nome
 
 
-def group(voci: List[list], unita: Dict[str, str], describe: Callable[[str], str] = description) -> List[dict]:
+PACKAGES = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+
+
+def _resource(testo: str) -> str:
+    fuori = ctypes.create_unicode_buffer(256)
+    if ctypes.WinDLL("shlwapi").SHLoadIndirectString(ctypes.c_wchar_p(testo), fuori, 256, None):
+        return ""
+    return "" if fuori.value.startswith("ms-resource:") else fuori.value.strip()
+
+
+def _package_name(completo: str, scritto: str) -> str:
+    """The name that a package declares, almost always the address of a text inside it in the language of the person."""
+    nome = _resource(scritto) if scritto.startswith("@") else ""
+    if nome or not scritto.startswith(("@", "ms-resource:")):
+        return nome or scritto.strip()
+    resto = scritto[scritto.find("ms-resource:") + 12:].rstrip("}")
+    corto = completo.split("_")[0]
+    prove = [resto] if resto.startswith("//") else [f"//{corto}/{resto.lstrip('/')}", f"//{corto}/Resources/{resto.lstrip('/')}"]
+    return next((n for n in (_resource(f"@{{{completo}?ms-resource:{p}}}") for p in prove) if n), "")
+
+
+def store_names(famiglie: Iterable[str]) -> Dict[str, str]:
+    """{family of a Store app: the name that Start shows}; those that Windows does not know keep a readable identifier."""
+    nomi = {f: store_name(f) for f in famiglie}
+    da_cercare = {f.split("!")[0].lower(): f for f in nomi}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PACKAGES) as k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                completo = winreg.EnumKey(k, i)
+                pezzi = completo.split("_")
+                f = da_cercare.get(f"{pezzi[0]}_{pezzi[-1]}".lower())
+                if f is None:
+                    continue
+                with winreg.OpenKey(k, completo) as p:
+                    try:
+                        nome = _package_name(completo, str(winreg.QueryValueEx(p, "DisplayName")[0]))
+                    except FileNotFoundError:
+                        continue
+                if nome:
+                    nomi[f] = nome[:80]
+                    del da_cercare[f.split("!")[0].lower()]
+    except OSError:
+        pass
+    return nomi
+
+
+def group(voci: List[list], unita: Dict[str, str], describe: Callable[[str], str] = description, names: Callable[[Iterable[str]], Dict[str, str]] = store_names) -> List[dict]:
     """One row per program: the versions of the same program (app-1.2.3, app-1.2.4) are added together."""
     righe: Dict[str, dict] = {}
     for ident, nome, giu, su in voci:
@@ -117,13 +164,15 @@ def group(voci: List[list], unita: Dict[str, str], describe: Callable[[str], str
                 r["path"] = percorso
         elif re.fullmatch(r"[\w.\-]+_[a-z0-9]{13}(?:!.*)?", ident):
             chiave = ident.split("!")[0].lower()
-            r = righe.setdefault(chiave, {"id": chiave, "name": str(nome or "") or store_name(ident), "exe": "", "path": "", "kind": "store", "down": 0, "up": 0})
+            r = righe.setdefault(chiave, {"id": chiave, "name": str(nome or ""), "exe": "", "path": "", "kind": "store", "down": 0, "up": 0})
         else:
             r = righe.setdefault("system", {"id": "system", "name": "Windows", "exe": "", "path": "", "kind": "system", "down": 0, "up": 0})
         r["down"] += int(giu or 0)
         r["up"] += int(su or 0)
     fuori = sorted((r for r in righe.values() if r["down"] + r["up"] > 0), key=lambda r: -(r["down"] + r["up"]))[:SHOW]
+    nomi = names([r["id"] for r in fuori if r["kind"] == "store" and not r["name"]])
     for r in fuori:
+        r["name"] = r["name"] or nomi.get(r["id"], "")
         if r["kind"] == "program":
             r["exists"] = os.path.exists(r["path"])
             if r["path"].lower().startswith(os.environ.get("SystemRoot", r"C:\Windows").lower() + "\\"):

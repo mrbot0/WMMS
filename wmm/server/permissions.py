@@ -17,7 +17,8 @@ ADMIN = ("users.manage", "roles.manage")
 UNDO_ALSO = {"integrity.registry": "registry.edit", "services.audit": "services.control", "services.control": "services.control",
              "performance.process_priority": "processes.control", "performance.end_process": "processes.control", "performance.start_process": "processes.control",
              "agent.update": "agent.control", "performance.profile": "run.performance.safe",
-             "network.block": "run.network.moderate", "network.doh": "run.network.moderate", "network.wake": "run.network.moderate"}
+             "network.block": "run.network.moderate", "network.doh": "run.network.moderate", "network.wake": "run.network.moderate",
+             "security.app_permission": "run.security.moderate", "security.quarantine": "run.security.moderate", "updates.pause": "run.updates.moderate", "apps.pc_move": "apps.manage"}
 
 Rule = Union[str, Sequence[str], Callable[[tuple], Union[str, Sequence[str]]]]
 
@@ -135,4 +136,9 @@ RULES.update(_SPEED_RULES)
 from .routes221 import RULES as _NET_RULES  # noqa: E402
 
 RULES.update(_NET_RULES)
+
+# 2.22: the routes of wmm/server/routes222.py (privacy, programs, updates)
+from .routes222 import RULES as _CARE_RULES  # noqa: E402
+
+RULES.update(_CARE_RULES)
 PUBLIC |= _ENTERPRISE_PUBLIC

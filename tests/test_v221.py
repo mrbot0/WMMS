@@ -35,8 +35,8 @@ class TrafficTests(unittest.TestCase):
         unita = {"\\device\\harddiskvolume3": "Q:"}
         voci = [["\\Device\\HarddiskVolume3\\Discord\\app-1.0.9001\\Discord.exe", "", 100, 10], ["\\Device\\HarddiskVolume3\\Discord\\app-1.0.9002\\Discord.exe", "", 200, 20],
                 ["Microsoft.GamingApp_8wekyb3d8bbwe!App", "", 50, 0], ["Claude_pzs8sxrjxfjjc", "Claude", 70, 1], ["System", "", 5, 5], ["{unknown}", "", 1, 0], ["\\Device\\HarddiskVolume3\\zero.exe", "", 0, 0]]
-        righe = traffic.group(voci, unita, lambda p: "")
-        self.assertEqual([(r["name"], r["down"], r["up"], r["kind"]) for r in righe], [("Discord", 300, 30, "program"), ("Claude", 70, 1, "store"), ("GamingApp", 50, 0, "store"), ("Windows", 6, 5, "system")])
+        righe = traffic.group(voci, unita, lambda p: "", lambda f: {x: "Xbox" for x in f})
+        self.assertEqual([(r["name"], r["down"], r["up"], r["kind"]) for r in righe], [("Discord", 300, 30, "program"), ("Claude", 70, 1, "store"), ("Xbox", 50, 0, "store"), ("Windows", 6, 5, "system")])
         self.assertFalse(righe[0]["exists"])
 
     def test_programs_of_windows_and_their_names(self):

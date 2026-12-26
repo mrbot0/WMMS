@@ -1,0 +1,36 @@
+/* 2.22: privacy, programs removed or installed together, the new PC, updates and drivers. */
+.care-queue { list-style: none; margin: 10px 0 14px; padding: 0; }
+.care-queue li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.care-queue li:last-child { border-bottom: 0; }
+.care-queue li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.care-queue li > .cell-sub { flex: none; }
+.care-queue .spinner { width: 20px; height: 20px; margin: 3px; }
+.care-queue .waiting strong, .care-queue .skipped strong { font-weight: 400; color: var(--text-3); }
+
+.care-names { margin: 0 0 14px; padding-left: 20px; max-height: 190px; overflow: auto; overflow-wrap: anywhere; }
+.care-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; margin-top: 14px; }
+.care-packs fieldset { display: flex; flex-direction: column; align-items: flex-start; margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.care-packs legend { float: left; width: 100%; padding: 0; font: 600 15px var(--font-display); }  /* inside the box, not on its line */
+.care-packs fieldset > p { margin: 2px 0 6px; }
+.care-packs .btn { margin-top: auto; }
+.care-packs .check { min-height: 28px; margin-top: 4px; }
+.care-packs input:disabled ~ span { color: var(--text-3); }
+[data-newpc] .check, .care-drivers .check { display: flex; min-height: 28px; }
+[data-move-out] .sp-ask { margin-top: 12px; }
+[data-newpc] .check input, .care-drivers .check input { flex: none; }
+.care-group { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; max-height: 260px; overflow: auto; }
+.care-group legend { padding: 0; font-weight: 600; font-size: 12.5px; color: var(--text-2); }
+.care-group .check { align-items: flex-start; overflow-wrap: anywhere; }
+.care-drivers { max-height: 50vh; overflow: auto; }
+.care-drivers .care-group { max-height: none; }
+
+.care-use { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.care-use .icon { width: 16px; height: 16px; color: var(--text-3); }
+.care-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+[data-privacy] .segmented { margin-bottom: 14px; flex-wrap: wrap; max-width: 100%; }
+[data-privacy] .callout + .table-wrap, [data-privacy] .callout + .callout { margin-top: 12px; }
+
+@media (max-width: 640px) {
+  .care-queue li { flex-wrap: wrap; }
+  .care-queue li > div { flex: 1 1 60%; }
+}

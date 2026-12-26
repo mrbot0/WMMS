@@ -3,6 +3,26 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.22.0 — 2026-12-26
+
+**Privacy, programs and updates: who uses the webcam, several programs at once, a new PC.**
+
+- **Privacy** (Security, `wmm/agent/consent.py`): who used the webcam, the microphone and the location in the last 30 days,
+  how long and whether it is going on now; the permissions of the Store apps on one page, with a block for everyone on the
+  PC that can be undone. **Was my password stolen?** (`pwned.py`): the page sends five characters of the fingerprint to Have
+  I Been Pwned, never the password; it follows the switch of the connections in Settings.
+- **Quarantine** (`quarantine.py`) for the programs of Suspicious programs: closed, scrambled in a folder only
+  administrators open, and put back with Undo or from the list. Refused for the files of Windows and for a file that is not
+  the one that was checked.
+- **Several programs at once** (Applications, `bulk.py`): tick them, they are removed one after the other after one restore
+  point, and what they leave behind is listed at the end. **New PC**: six groups of programs installed with winget, and a
+  file with a password (`pcmove.py`) that brings programs, Wi-Fi, network printers and folders, preferences of Windows and
+  the settings of this console. Whoever opens the file chooses what to bring; what is not in the known list is ignored.
+- **Installed updates** (Updates, `winupdates.py`): removes the one that broke something, after a restore point, and pauses
+  the next ones for 7, 14 or 35 days. **Copy of the drivers** (`driverstore.py`): keeps the ones that did not come with
+  Windows, on this PC or on a USB drive, and puts back only those you choose.
+- The apps of the Store have the name of the Start menu, also in the traffic of each program.
+
 ## 2.21.0 — 2026-12-26
 
 **The network of the house: who uses the internet, where the delay starts, the other PCs.**

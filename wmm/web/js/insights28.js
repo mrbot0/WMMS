@@ -182,14 +182,16 @@
               (it() ? r.reasons_it : r.reasons).map(function (x) { return "<div>" + esc(x) + "</div>"; }).join("") +
                 (vt.known ? '<div class="cell-sub">' + esc("VirusTotal: " + vt.malicious + " of " + vt.engines + " engines") + "</div>" : vt.known === false ? '<div class="cell-sub">VirusTotal: never seen</div>' : ""),
               esc(r.sources.map(function (x) { return SOURCE[x.source] || x.source; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(", ")),
-              '<span class="badge ' + LEVEL[r.level][0] + '">' + esc(LEVEL[r.level][1]) + "</span>"];
+              '<span class="badge ' + LEVEL[r.level][0] + '">' + esc(LEVEL[r.level][1]) + "</span>" +
+                (Privacy222.canIsolate(r.path) ? UI.button("Quarantine", 'data-susp-q="' + esc(r.path) + '" data-name="' + esc(r.name) + '"', "btn-sm btn-ghost", "lock") : "")];
           }), "Nothing suspicious among the programs running or starting with Windows.") +
           (d.counts.low ? '<p class="muted small">' + esc(d.counts.low + " unsigned programs installed in Program Files are not listed: common for small or older programs.") + "</p>" : "")
         : '<p class="modal-text">Checks the signature and the location of every program running or starting with Windows. About half a minute, read-only.</p>';
       box.innerHTML = UI.card("Suspicious programs", corpo +
         '<p class="muted small">' + esc(s.virustotal ? "VirusTotal is on: only the fingerprints of the programs listed are looked up, never the files." :
-          "Optional: with a free VirusTotal key, the fingerprints of the programs listed are looked up (never the files).") + "</p>",
+          "Optional: with a free VirusTotal key, the fingerprints of the programs listed are looked up (never the files).") + '</p><div data-quarantine></div>',
         UI.button("Check now", "data-susp-check", "btn-sm", "refresh") + UI.button("VirusTotal key", "data-susp-key", "btn-sm btn-ghost", "security"));
+      Privacy222.quarantine(box.querySelector("[data-quarantine]"));
     }
     API.get("/security/suspicious").then(draw, function () { draw({ last: null, settings: {} }); });
     box.addEventListener("click", function (e) {
@@ -198,6 +200,9 @@
       if (b.hasAttribute("data-susp-check")) {
         busy(b, true);
         API.post("/security/suspicious").then(function (d) { return API.get("/security/suspicious"); }).then(draw, function (err) { UI.toast(err.message, "error"); busy(b, false); });
+      }
+      if (b.hasAttribute("data-susp-q")) {
+        Privacy222.isolate(b.getAttribute("data-susp-q"), b.getAttribute("data-name"), function () { b.remove(); Privacy222.quarantine(box.querySelector("[data-quarantine]")); });
       }
       if (b.hasAttribute("data-susp-key")) {
         UI.modal("VirusTotal key", '<p class="modal-text">Create a free account on virustotal.com and copy the API key from your profile. It is kept encrypted for this ' +
