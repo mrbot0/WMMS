@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import acl
+from . import acl, treecopy
 
 GB = 1024 ** 3
 SPARE = 5 * GB          # left free on the destination
@@ -86,7 +86,7 @@ def _inside(p: str, radice: str) -> bool:
 
 def is_link(p) -> bool:
     try:
-        return bool(getattr(os.lstat(p), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        return bool(getattr(os.lstat(acl.long(p)), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
     except OSError:
         return False
 
@@ -106,6 +106,10 @@ def check_source(percorso: str, data_dir: Path) -> Path:
     return p
 
 
+def _short(p: str) -> str:
+    return p.removeprefix("\\\\?\\")
+
+
 def scan(cartella: Path, ferma: Optional[threading.Event] = None) -> dict:
     """Files, bytes, and what stops the move: links inside, files kept in the cloud."""
     file = byte = 0
@@ -115,16 +119,16 @@ def scan(cartella: Path, ferma: Optional[threading.Event] = None) -> dict:
         if ferma is not None and ferma.is_set():
             raise MoveError("Stopped: the folder is where it was.")
         try:
-            voci = list(os.scandir(pila.pop()))
+            voci = list(os.scandir(acl.long(pila.pop())))
         except OSError as e:
-            raise MoveError(f"A folder cannot be read: {e.filename}") from None
+            raise MoveError(f"A folder cannot be read: {_short(str(e.filename))}") from None
         for v in voci:
             s = v.stat(follow_symlinks=False)
             attributi = getattr(s, "st_file_attributes", 0)
             if attributi & CLOUD:
-                problema = problema or f"Some files are only in the cloud (OneDrive or similar): {v.path}"
+                problema = problema or f"Some files are only in the cloud (OneDrive or similar): {_short(v.path)}"
             elif attributi & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                problema = problema or f"There is a link inside: {v.path}"
+                problema = problema or f"There is a link inside: {_short(v.path)}"
             elif v.is_dir(follow_symlinks=False):
                 pila.append(v.path)
             else:
@@ -260,18 +264,12 @@ def check_disk(sorgente: Path, radice: Path) -> None:
         raise MoveError(f"Every user of this PC can change the folders of {radice}: a program moved there would no longer be safe. Move a folder of yours instead.")
 
 
-def same_access(da: Path, a: Path, radice: str) -> None:
-    """Everything in the copy opens to whoever could open the original, no more. The copy is closed until here: what is
-    inside comes first and the folder itself last, so nobody enters while there is still something to do."""
-    elenco, pila = [""], [""]
-    while pila:
-        rel = pila.pop()
-        for v in os.scandir(da / rel):
-            elenco.append(os.path.join(rel, v.name))
-            if v.is_dir(follow_symlinks=False):
-                pila.append(elenco[-1])
-    for rel in reversed(elenco):
-        acl.set_list(a / rel, acl.sddl(da / rel) if rel else radice)
+def same_access(a: Path, permessi: Dict[str, str], radice: str) -> None:
+    """Everything in the copy opens to whoever could open the file its data came from, no more. The copy is closed until here:
+    what is inside comes first and the folder itself last, so nobody enters while there is still something to do."""
+    for rel in sorted((r for r in permessi if r), key=lambda r: r.count("\\"), reverse=True):
+        acl.set_list(a / rel, permessi[rel])
+    acl.set_list(a, radice)
 
 
 def junction(link: str, bersaglio: str) -> None:
@@ -284,8 +282,8 @@ def compare(a: Path, b: Path) -> str:
     pila = [""]
     while pila:
         rel = pila.pop()
-        uno = {v.name.lower(): v for v in os.scandir(a / rel)}
-        due = {v.name.lower(): v for v in os.scandir(b / rel)}
+        uno = {v.name.lower(): v for v in os.scandir(acl.long(a / rel))}
+        due = {v.name.lower(): v for v in os.scandir(acl.long(b / rel))}
         if set(uno) != set(due):
             return os.path.join(rel, sorted(set(uno) ^ set(due))[0])
         for k, v in uno.items():
@@ -300,47 +298,10 @@ def compare(a: Path, b: Path) -> str:
     return ""
 
 
-def _robocopy(da: Path, a: Path, ferma: threading.Event) -> None:
-    p = subprocess.Popen(["robocopy", str(da), str(a), "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:1", "/W:1", "/MT:16", "/NFL", "/NDL", "/NP", "/NJH", "/NJS"],
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    uscita: List[bytes] = []
-
-    def leggi() -> None:
-        if p.stdout:
-            with p.stdout:
-                uscita.append(p.stdout.read())
-    lettore = threading.Thread(target=leggi, daemon=True)
-    lettore.start()
-    while p.poll() is None:
-        if ferma.wait(0.5):
-            p.terminate()
-            p.wait(20)
-            lettore.join(5)
-            raise MoveError("Stopped: the folder is where it was.")
-    lettore.join(10)
-    if p.returncode >= 8:
-        righe = b"".join(uscita).decode("oem", "replace").strip().splitlines()
-        raise MoveError("The copy failed: " + (righe[-1].strip()[:200] if righe else f"robocopy {p.returncode}"))
-
-
-def _delete(cartella: Path) -> List[str]:
-    """Deletes a folder already copied and compared; files in use stay and are listed."""
-    rimasti: List[str] = []
-
-    def riprova(funzione, percorso, _):
-        try:
-            os.chmod(percorso, stat.S_IWRITE)
-            funzione(percorso)
-        except OSError:
-            rimasti.append(str(percorso))
-    shutil.rmtree(cartella, onerror=riprova)
-    return rimasti
-
-
 class Mover:
     """One move at a time, in the background; the page follows `status`."""
 
-    def __init__(self, data_dir: Path, copy: Callable[[Path, Path, threading.Event], None] = _robocopy, volume: Callable[[str], Tuple[int, str]] = _volume,
+    def __init__(self, data_dir: Path, copy: Callable[[Path, Path, threading.Event], Dict[str, str]] = treecopy.copy, volume: Callable[[str], Tuple[int, str]] = _volume,
                  inside: Callable[[Path], List[str]] = running_inside, park: Callable[[Path], Path] = lambda p: Path(p.anchor) / COPY_FOLDER):
         self.data_dir, self._copy, self._volume, self._inside, self._park = Path(data_dir), copy, volume, inside, park
         self._lock = threading.Lock()
@@ -432,19 +393,21 @@ class Mover:
         # Going back, the copy is made next to the link and takes its place at the end.
         copia = a.with_name(a.name + ".wmm-" + secrets.token_hex(3)) if back else a
         fatta = creata = False
+        riparo: Optional[Path] = None
         try:
-            prima = acl.sddl(da)
             if not back and copia.parent == Path(copia.anchor) / COPY_FOLDER:
                 container(copia.parent)
             else:
                 copia.parent.mkdir(parents=True, exist_ok=True)
             deposito = self._park(da)
             container(deposito)
+            riparo = deposito / secrets.token_hex(12)  # the others see its name, not what is in it
             with acl.held(da.parent, copia.parent, deposito):
+                acl.new_folder(riparo)
                 acl.new_folder(copia)  # new for sure (what is already there is somebody else's) and closed until the end
                 creata = True
                 with acl.held(copia):
-                    self._copy(da, copia, self._stop)
+                    permessi = self._copy(da, copia, self._stop)
                     s["step"] = "check"
                     self._same(da, copia)
                     if self._stop.is_set():
@@ -452,14 +415,16 @@ class Mover:
                     s["step"] = "link"
                     # Under a name that nobody else knows, in a folder that only administrators open: from here on it cannot change.
                     # It fails when a file inside is open: nothing has changed yet.
-                    originale = deposito / ("~" + secrets.token_hex(12))
+                    originale = riparo / secrets.token_hex(12)
                     os.rename(da, originale)
                     try:
                         problema = scan(originale)["problem"]
                         if problema:
                             raise MoveError(problema)
                         self._same(originale, copia)
-                        same_access(originale, copia, acl.renewed(back["access"], a) if back and back.get("access") else acl.explicit(prima))
+                        # Going back it has the permissions of before, unless somebody changed them while it was away.
+                        prima = str(back.get("access") or "") if back else ""
+                        same_access(copia, permessi, acl.renewed(prima, a) if prima and acl.explicit(prima) == permessi[""] else acl.explicit(permessi[""]))
                         if not back:
                             junction(str(da), str(a))
                             if _norm(da) != _norm(a) or not os.path.isdir(da):
@@ -481,20 +446,22 @@ class Mover:
                 fatta = True
             voci = [v for v in moved(self.data_dir) if not back or v["id"] != back["id"]]
             if not back:
-                voci.append({"id": secrets.token_hex(4), "from": str(da), "to": str(a), "bytes": d["bytes"], "files": d["files"], "access": prima, "date": datetime.now().isoformat(timespec="seconds")})
+                voci.append({"id": secrets.token_hex(4), "from": str(da), "to": str(a), "bytes": d["bytes"], "files": d["files"], "access": permessi[""], "date": datetime.now().isoformat(timespec="seconds")})
             _write_moved(self.data_dir, voci)
             s["step"] = "clean"
-            s["left_behind"] = _delete(originale)[:5]
-            for vuota in {deposito, da.parent if back else deposito}:
-                if vuota.name == COPY_FOLDER and not any(vuota.iterdir()):
-                    vuota.rmdir()
+            s["left_behind"] = treecopy.erase(originale)[:5]
             s["step"] = "done"
         except (MoveError, OSError, subprocess.SubprocessError) as errore:
             s["error"] = str(errore) if isinstance(errore, MoveError) else ("A program is using a file of this folder: close it and try again. The folder is where it was."
                                                                             if getattr(errore, "winerror", 0) in (5, 32) else str(errore)[:300])
             if creata and not fatta and copia.is_dir() and not is_link(copia):
-                _delete(copia)  # the unfinished copy, made by this move
+                treecopy.erase(copia)  # the unfinished copy, made by this move
         finally:
+            for vuota in (riparo, deposito, da.parent if back else deposito) if riparo else ():
+                try:
+                    vuota.rmdir() if vuota == riparo or vuota.name == COPY_FOLDER else None  # only when nothing is left inside
+                except OSError:
+                    pass
             s["active"] = False
             s["seconds"] = round(time.time() - s["started"])
             if on_done:

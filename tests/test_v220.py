@@ -5,6 +5,7 @@ import os
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime
@@ -12,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests import test_api
-from wmm.agent import acl, filesearch, frames, locks, mover, profiles, recorder, shadows, speed, stress, undo
+from wmm.agent import acl, filesearch, frames, locks, mover, profiles, recorder, shadows, speed, stress, treecopy, undo
 
 
 def sample(cpu=10.0, disk=5.0, mem=50.0, top=None, watts=40.0):
@@ -416,12 +417,13 @@ class MoverTests(Folder):
         visti = []
 
         def copia(da, a, ferma):  # nobody else gets in while it is copied
-            mover._robocopy(da, a, ferma)
+            permessi = treecopy.copy(da, a, ferma)
             visti.extend(acl.open_to_others(a / p, 0x1F01FF) for p in ("", "data/sub/a.pak", "game.exe"))
             with self.assertRaises(OSError):
                 os.rename(a, str(a) + "x")
             with self.assertRaises(OSError):
                 os.rename(da.parent, str(da.parent) + "x")
+            return permessi
         acl.set_list(self.dir, f"D:P(A;OICI;FA;;;{io})(A;OICI;0x1301bf;;;S-1-5-11)")  # as on a data disk: everyone writes
         m = self.mover(copy=copia)
         self.assertEqual(self.move(m)["error"], "")
@@ -438,9 +440,10 @@ class MoverTests(Folder):
 
     def test_a_link_put_inside_while_it_is_copied(self):
         def copia(da, a, ferma):
-            mover._robocopy(da, a, ferma)
+            permessi = treecopy.copy(da, a, ferma)
             mover.junction(str(da / "ponte"), str(self.data))
             (a / "ponte").mkdir()
+            return permessi
         s = self.move(self.mover(copy=copia))
         self.assertIn("different", s["error"])
         self.assertTrue((self.game / "game.exe").exists() and not mover.is_link(self.game))
@@ -472,6 +475,52 @@ class MoverTests(Folder):
             mover.container(aperta)
         with mock.patch.object(acl, "entries", return_value=("S-1-5-21-1-2-3-1009", False, [])), self.assertRaises(mover.MoveError):
             mover.container(c)
+
+    def test_permissions_changed_while_it_was_away_stay(self):
+        self.move(self.mover())
+        nuova = f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;0x1200a9;;;S-1-5-19)"
+        acl.set_list(self.target, nuova)
+        self.assertEqual(self.move(self.mover(), back=mover.moved(self.data)[0]["id"])["error"], "")
+        self.assertEqual(acl.explicit(acl.sddl(self.game)), acl.explicit(nuova).replace("S-1-5-19", "LS"))
+
+    def test_copy_follows_no_link_and_keeps_dates(self):
+        copia = self.dir / "copy"
+        copia.mkdir()
+        lungo = self.game / ("n" * 120) / ("m" * 120)
+        os.makedirs(acl.long(lungo))
+        self.addCleanup(treecopy.erase, copia)
+        self.addCleanup(treecopy.erase, self.game)
+        permessi = treecopy.copy(self.game, copia, threading.Event())
+        self.assertEqual(mover.compare(self.game, copia), "")
+        self.assertEqual(os.stat(copia / "game.exe").st_ctime, os.stat(self.game / "game.exe").st_ctime)
+        self.assertEqual(permessi["game.exe"], acl.sddl(self.game / "game.exe"))
+        mover.junction(str(self.game / "ponte"), str(self.data))
+        altra = self.dir / "copy2"
+        altra.mkdir()
+        with self.assertRaises(OSError):
+            treecopy.copy(self.game, altra, threading.Event())
+        with self.assertRaises(OSError):  # under a name that goes through a link
+            treecopy.Opened(str(self.game / "ponte" / "x"), 0x80, 7)
+
+    def test_erase_never_leaves_the_folder(self):
+        (self.data / "mine.txt").write_text("x", encoding="utf-8")
+        os.chmod(self.game / "game.exe", 0o444)
+        mover.junction(str(self.game / "ponte"), str(self.data))
+        with open(self.game / "data" / "sub" / "a.pak", "rb"):
+            rimasti = treecopy.erase(self.game)
+        self.assertTrue((self.data / "mine.txt").exists())
+        self.assertIn("a.pak", " ".join(rimasti))
+        self.assertEqual(treecopy.erase(self.game), [])
+        self.assertFalse(self.game.exists())
+        # A folder replaced by a link after it was listed: what is on the other side is not touched.
+        self.game.mkdir()
+        mover.junction(str(self.game / "ponte"), str(self.data))
+        with mock.patch.object(treecopy, "is_link", return_value=False):
+            self.assertTrue(treecopy.erase(self.game))
+        mover.junction(str(self.dir / "swapped"), str(self.data))
+        treecopy.erase(self.dir / "swapped")
+        self.assertTrue((self.data / "mine.txt").exists())
+        self.assertFalse(os.path.lexists(self.dir / "swapped"))
 
     def test_programs_need_a_safe_disk(self):
         with mock.patch.dict(os.environ, {"ProgramFiles": str(self.dir / "Games")}):

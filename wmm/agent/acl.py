@@ -25,6 +25,12 @@ WRITE = REPLACE | 0x2 | 0x4 | 0x40000000  # and add files or folders
 _INHERIT_ONLY = 0x8
 
 
+def long(percorso) -> str:
+    """Names longer than 260 characters are normal inside a game: Windows takes them written like this."""
+    p = str(percorso)
+    return "\\\\?\\" + p if re.match(r"[A-Za-z]:\\", p) else p
+
+
 def _api():
     advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
     p, d, w = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p
@@ -46,7 +52,7 @@ def _set(percorso: Path, sddl: str, cosa: int) -> bool:
     if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION, ctypes.byref(descrittore), None):
         return False
     try:
-        return bool(advapi.SetFileSecurityW(str(percorso), cosa, descrittore))
+        return bool(advapi.SetFileSecurityW(long(percorso), cosa, descrittore))
     finally:
         kernel.LocalFree(descrittore)
 
@@ -61,7 +67,7 @@ def entries(percorso: Path) -> Tuple[str, bool, List[Tuple[str, int, int, int]]]
     """Like `read`, with the inheritance flags of every entry."""
     advapi, kernel = _api()
     padrone, dacl, descrittore = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
-    codice = advapi.GetNamedSecurityInfoW(str(percorso), FILE_OBJECT, OWNER | DACL, ctypes.byref(padrone), None, ctypes.byref(dacl), None, ctypes.byref(descrittore))
+    codice = advapi.GetNamedSecurityInfoW(long(percorso), FILE_OBJECT, OWNER | DACL, ctypes.byref(padrone), None, ctypes.byref(dacl), None, ctypes.byref(descrittore))
     if codice:
         raise OSError(codice, "the permissions could not be read", str(percorso))
 
@@ -115,14 +121,29 @@ def replaceable(percorso: Path) -> bool:
 
 def sddl(percorso: Path) -> str:
     """The permission list as text, inherited entries included."""
+    advapi, _ = _api()
+    descrittore = ctypes.c_void_p()
+    codice = advapi.GetNamedSecurityInfoW(long(percorso), FILE_OBJECT, DACL, None, None, None, None, ctypes.byref(descrittore))
+    return _text(codice, descrittore, str(percorso))
+
+
+def sddl_of(maniglia: int) -> str:
+    """The same, of a file already open."""
+    advapi, _ = _api()
+    descrittore = ctypes.c_void_p()
+    advapi.GetSecurityInfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32] + [ctypes.c_void_p] * 5
+    codice = advapi.GetSecurityInfo(maniglia, FILE_OBJECT, DACL, None, None, None, None, ctypes.byref(descrittore))
+    return _text(codice, descrittore, "")
+
+
+def _text(codice: int, descrittore: ctypes.c_void_p, percorso: str) -> str:
     advapi, kernel = _api()
-    descrittore, testo = ctypes.c_void_p(), ctypes.c_wchar_p()
-    codice = advapi.GetNamedSecurityInfoW(str(percorso), FILE_OBJECT, DACL, None, None, None, None, ctypes.byref(descrittore))
+    testo = ctypes.c_wchar_p()
     if codice:
-        raise OSError(codice, "the permissions could not be read", str(percorso))
+        raise OSError(codice, "the permissions could not be read", percorso)
     try:
         if not advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW(descrittore, SDDL_REVISION, DACL, ctypes.byref(testo), None):
-            raise OSError(ctypes.get_last_error(), "the permissions could not be read", str(percorso))
+            raise OSError(ctypes.get_last_error(), "the permissions could not be read", percorso)
         valore = testo.value or ""
         kernel.LocalFree(testo)
         return valore
