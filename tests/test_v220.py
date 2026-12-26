@@ -323,6 +323,9 @@ class MoverTests(Folder):
         os.utime(self.game / "game.exe", (1.6e9, 1.6e9))
         self.target = self.dir / "Other disk" / "Big one"
 
+    def mover(self, **k):
+        return mover.Mover(self.data, inside=lambda p: [], park=lambda p: self.dir / "WMM-moved", **k)
+
     def move(self, m, back=None, da=None, a=None):
         with mock.patch.object(mover.shutil, "disk_usage", return_value=mock.Mock(free=1 << 40)):
             fatto = []
@@ -337,7 +340,7 @@ class MoverTests(Folder):
         self.fail("the move did not end")
 
     def test_there_and_back(self):
-        m = mover.Mover(self.data, inside=lambda p: [])
+        m = self.mover()
         s = self.move(m)
         self.assertEqual((s["error"], s["step"]), ("", "done"))
         self.assertTrue(mover.is_link(self.game))
@@ -357,7 +360,7 @@ class MoverTests(Folder):
         def copia(da, a, ferma):
             a.mkdir(parents=True, exist_ok=True)
             (a / "game.exe").write_bytes(b"short")
-        s = self.move(mover.Mover(self.data, copy=copia, inside=lambda p: []))
+        s = self.move(self.mover(copy=copia))
         self.assertIn("different", s["error"])
         self.assertFalse(mover.is_link(self.game))
         self.assertFalse(self.target.exists())
@@ -366,14 +369,14 @@ class MoverTests(Folder):
     def test_a_file_in_use_stops_it(self):
         # Opened without sharing the right to rename: like a running game.
         with open(self.game / "game.exe", "rb"):
-            s = self.move(mover.Mover(self.data, inside=lambda p: []))
+            s = self.move(self.mover())
         self.assertIn("close it and try again", s["error"])
         self.assertTrue((self.game / "game.exe").exists() and not mover.is_link(self.game))
         self.assertFalse(self.target.exists())
 
     def test_a_link_that_does_not_work_puts_it_back(self):
         with mock.patch.object(mover, "junction", side_effect=OSError("no link")):
-            s = self.move(mover.Mover(self.data, inside=lambda p: []))
+            s = self.move(self.mover())
         self.assertIn("no link", s["error"])
         self.assertTrue((self.game / "game.exe").exists())
         self.assertEqual([p.name for p in self.game.parent.iterdir()], ["Big one"])
@@ -409,37 +412,65 @@ class MoverTests(Folder):
         chiusa = self.game / "data" / "sub"
         acl.set_list(chiusa, f"D:P(A;OICI;FA;;;{io})")
         acl.set_list(chiusa / "a.pak", f"D:P(A;;FA;;;{io})")
-        prima = {p: acl.explicit(acl.sddl(self.game / p)) for p in ("", "data", "data/sub", "data/sub/a.pak", "game.exe")}
-        originale = acl.sddl(self.game)
+        prima = {p: acl.sddl(self.game / p) for p in ("", "data", "data/sub", "data/sub/a.pak", "game.exe")}
+        visti = []
+
+        def copia(da, a, ferma):  # nobody else gets in while it is copied
+            mover._robocopy(da, a, ferma)
+            visti.extend(acl.open_to_others(a / p, 0x1F01FF) for p in ("", "data/sub/a.pak", "game.exe"))
+            with self.assertRaises(OSError):
+                os.rename(a, str(a) + "x")
+            with self.assertRaises(OSError):
+                os.rename(da.parent, str(da.parent) + "x")
         acl.set_list(self.dir, f"D:P(A;OICI;FA;;;{io})(A;OICI;0x1301bf;;;S-1-5-11)")  # as on a data disk: everyone writes
-        m = mover.Mover(self.data, inside=lambda p: [])
+        m = self.mover(copy=copia)
         self.assertEqual(self.move(m)["error"], "")
-        self.assertEqual({p: acl.explicit(acl.sddl(self.target / p)) for p in prima}, prima)
+        self.assertEqual(visti, [False] * 3)
+        self.assertEqual({p: acl.sddl(self.target / p) for p in prima if p}, {p: v for p, v in prima.items() if p})
+        self.assertEqual(acl.sddl(self.target), acl.explicit(prima[""]))
         self.assertFalse(acl.open_to_others(self.target))
-        self.assertEqual(self.move(m, back=mover.moved(self.data)[0]["id"])["error"], "")
-        self.assertEqual({p: acl.explicit(acl.sddl(self.game / p)) for p in prima}, prima)
-        self.assertEqual(acl.explicit(acl.sddl(self.game)), acl.explicit(originale))
+        self.assertFalse((self.dir / "WMM-moved").exists())
+        acl.set_list(self.dir, f"D:P(A;OICI;FA;;;{io})")
+        acl.set_list(self.game.parent, acl.renewed("D:AI", self.game.parent))  # meanwhile the folder above changed
+        self.assertEqual(self.move(self.mover(), back=mover.moved(self.data)[0]["id"])["error"], "")
+        self.assertEqual({p: acl.sddl(self.game / p) for p in prima if p}, {p: v for p, v in prima.items() if p})
+        self.assertEqual(acl.sddl(self.game), f"D:AI(A;OICIID;FA;;;{io})")
+
+    def test_a_link_put_inside_while_it_is_copied(self):
+        def copia(da, a, ferma):
+            mover._robocopy(da, a, ferma)
+            mover.junction(str(da / "ponte"), str(self.data))
+            (a / "ponte").mkdir()
+        s = self.move(self.mover(copy=copia))
+        self.assertIn("different", s["error"])
+        self.assertTrue((self.game / "game.exe").exists() and not mover.is_link(self.game))
+        self.assertFalse(self.target.exists())
 
     def test_a_folder_already_there_is_not_touched(self):
         self.target.mkdir(parents=True)
         (self.target / "mine.txt").write_text("x", encoding="utf-8")
-        self.assertTrue(self.move(mover.Mover(self.data, inside=lambda p: []))["error"])
+        self.assertTrue(self.move(self.mover())["error"])
         self.assertTrue((self.target / "mine.txt").exists())
         self.assertFalse(mover.is_link(self.game))
 
     def test_the_folder_on_the_other_disk(self):
         c = self.dir / "WMM-moved"
         mover.container(c)
-        self.addCleanup(acl.set_list, c, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})")
         padrone, protetta, voci = acl.read(c)
         self.assertTrue(protetta)
-        self.assertEqual([v[0] for v in voci if v[1] & acl.WRITE], [acl.ADMINISTRATORS, acl.SYSTEM])
+        self.assertLessEqual({v[0] for v in voci if v[1] & acl.WRITE}, {acl.ADMINISTRATORS, acl.SYSTEM, acl.current_user_sid()})
+        self.assertFalse(acl.open_to_others(c))
         mover.container(c)  # already there and ours
         link = self.dir / "planted"
         mover.junction(str(link), str(self.data))
         with self.assertRaises(mover.MoveError):
             mover.container(link)
-        with mock.patch.object(acl, "read", return_value=("S-1-5-21-1-2-3-1009", False, [])), self.assertRaises(mover.MoveError):
+        aperta = self.dir / "open"
+        aperta.mkdir()
+        acl.set_list(aperta, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;0x1301bf;;;S-1-5-11)")
+        with self.assertRaises(mover.MoveError):
+            mover.container(aperta)
+        with mock.patch.object(acl, "entries", return_value=("S-1-5-21-1-2-3-1009", False, [])), self.assertRaises(mover.MoveError):
             mover.container(c)
 
     def test_programs_need_a_safe_disk(self):
@@ -546,6 +577,10 @@ class ShadowTests(Folder):
         with mock.patch.object(shadows.shutil, "copyfileobj", copia):
             shadows.restore(str(self.file), "2026-12-20T10:00:00", self.dir / "dati", self.copies)
         self.assertEqual(visti, [acl.explicit(acl.sddl(origine))])
+        acl.set_list(self.home, f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;FA;;;WD)")
+        with shadows._new_file(str(self.home / "nuovo.txt"), shadows._access(str(origine))):
+            pass
+        self.assertEqual(acl.sddl(self.home / "nuovo.txt"), acl.explicit(acl.sddl(origine)))  # nothing from the folder
 
     def test_files_gone_from_a_folder(self):
         d = shadows.versions(str(self.home), self.copies)

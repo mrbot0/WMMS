@@ -3422,5 +3422,6 @@ window.I18N_PAGES = {
 "Filter…": "Filtra…",
 "One of the last two measures was taken while the PC was busy: the difference says little.": "Una delle ultime due misure è stata fatta mentre il PC era occupato: la differenza dice poco.",
 "Other users of this PC can change the folder of this file, or there is a link on the way: delete it by hand after a restart.": "Altri utenti di questo PC possono modificare la cartella di questo file, oppure lungo il percorso c'è un collegamento: eliminalo a mano dopo un riavvio.",
-"This change needs the approval of a second person, and only tools can wait for one: ask an administrator to do it.": "Questa modifica richiede l'approvazione di una seconda persona, e solo gli strumenti possono attenderla: chiedi a un amministratore di farla."
+"This change needs the approval of a second person, and only tools can wait for one: ask an administrator to do it.": "Questa modifica richiede l'approvazione di una seconda persona, e solo gli strumenti possono attenderla: chiedi a un amministratore di farla.",
+"This version has no list of who can open it: it is not restored from here.": "Questa versione non ha un elenco di chi può aprirla: da qui non viene ripristinata."
 };

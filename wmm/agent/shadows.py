@@ -14,6 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Callable, List, Optional
 
+from . import acl
+
 SHADOW = re.compile(r"\\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy\d{1,6}")
 LIST = r"""@(Get-CimInstance Win32_ShadowCopy -ErrorAction Stop | ForEach-Object {
  [pscustomobject]@{ device = $_.DeviceObject; volume = $_.VolumeName; date = $_.InstallDate.ToString('yyyy-MM-ddTHH:mm:ss') } }) | ConvertTo-Json -Compress"""
@@ -98,24 +100,29 @@ def _missing(p: Path, relativo: str, tutte: List[dict], massimo: int = 200) -> d
     return {"exists": True, "missing": sorted(persi.values(), key=lambda v: v["modified"], reverse=True)}
 
 
-def _same_access(da: str, a: str) -> None:
-    """The copy can be opened by whoever could open that version, no more."""
+def _access(percorso: str) -> bytes:
+    """Who can open that version, ready for a new file: nothing is added from the folder where it goes."""
     adv = ctypes.WinDLL("advapi32", use_last_error=True)
     adv.GetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-    adv.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID]
     serve = wintypes.DWORD()
-    adv.GetFileSecurityW(da, 4, None, 0, ctypes.byref(serve))  # DACL_SECURITY_INFORMATION
+    adv.GetFileSecurityW(percorso, 4, None, 0, ctypes.byref(serve))  # DACL_SECURITY_INFORMATION
     dati = ctypes.create_string_buffer(serve.value or 1)
-    if not adv.GetFileSecurityW(da, 4, dati, serve.value, ctypes.byref(serve)) or not adv.SetFileSecurityW(a, 4, dati):
-        raise OSError(ctypes.get_last_error(), "The access rights of the file could not be copied.")
+    if not adv.GetFileSecurityW(percorso, 4, dati, serve.value, ctypes.byref(serve)):
+        raise OSError(ctypes.get_last_error(), "The access rights of the file could not be read.")
+    controllo = int.from_bytes(dati.raw[2:4], "little")
+    if not controllo & 0x4 or not int.from_bytes(dati.raw[16:20], "little"):
+        raise OSError("This version has no list of who can open it: it is not restored from here.")
+    return dati.raw[:2] + (controllo | 0x1000).to_bytes(2, "little") + dati.raw[4:]  # SE_DACL_PROTECTED
 
 
-def _new_file(percorso: str) -> BinaryIO:
-    """A new file that nobody else can open while it is written."""
+def _new_file(percorso: str, accesso: bytes) -> BinaryIO:
+    """A new file with these rights from its first moment, that nobody else can open while it is written."""
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
     k32.CreateFileW.restype = wintypes.HANDLE
-    maniglia = k32.CreateFileW(percorso, 0x40000000, 0, None, 1, 0x80, None)  # GENERIC_WRITE, no sharing, CREATE_NEW
+    descrittore = ctypes.create_string_buffer(accesso, len(accesso))
+    attributi = acl._Attributes(ctypes.sizeof(acl._Attributes), ctypes.cast(descrittore, ctypes.c_void_p), 0)
+    maniglia = k32.CreateFileW(percorso, 0x40000000, 0, ctypes.byref(attributi), 1, 0x80, None)  # GENERIC_WRITE, no sharing, CREATE_NEW
     if maniglia == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     return os.fdopen(msvcrt.open_osfhandle(maniglia, os.O_BINARY | os.O_WRONLY), "wb")
@@ -139,11 +146,12 @@ def restore(percorso: str, copia: str, data_dir: Path, disponibili: Optional[Lis
     s = os.stat(origine)
     if shutil.disk_usage(p.parent).free < s.st_size + (1 << 30):
         raise ShadowError("There is not enough free space for the copy.")
+    accesso = _access(origine)
     quando = datetime.fromtimestamp(s.st_mtime).strftime("%Y-%m-%d %H.%M")
     for n in range(100):
         destinazione = p.with_name(f"{p.stem} ({quando}{f', {n + 1}' if n else ''}){p.suffix}")
         try:
-            uscita = _new_file(str(destinazione))
+            uscita = _new_file(str(destinazione), accesso)
         except FileExistsError:
             continue
         break
@@ -151,7 +159,6 @@ def restore(percorso: str, copia: str, data_dir: Path, disponibili: Optional[Lis
         raise ShadowError("There are already too many copies of this version in the folder.")
     try:
         with uscita, open(origine, "rb") as f:
-            _same_access(origine, str(destinazione))  # first who can open it, then what is in it
             shutil.copyfileobj(f, uscita, 4 << 20)
         os.utime(destinazione, (s.st_atime, s.st_mtime))
     except OSError:
