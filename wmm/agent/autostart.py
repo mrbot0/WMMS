@@ -19,8 +19,9 @@ DELAY = "PT30S"  # let the desktop and the network come up first
 
 
 def current_user_sid() -> str:
-    risultato = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               stdin=subprocess.DEVNULL, timeout=30)
+    whoami = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "whoami.exe")  # Git and MSYS have another one
+    risultato = subprocess.run([whoami, "/user", "/fo", "csv", "/nh"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               stdin=subprocess.DEVNULL, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     righe = list(csv.reader(io.StringIO(scheduler._text(risultato.stdout).strip())))
     sid = righe[0][-1] if righe and righe[0] else ""
     if not sid.startswith("S-1-"):
