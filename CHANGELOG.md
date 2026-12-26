@@ -3,6 +3,31 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.25.0 — 2026-12-26
+
+**For everyone: simple words, cards you arrange, the whole console with the keyboard and on a phone.**
+
+- **Simple words** (`words225.js`): about 180 tools with a technical name have a plain one, in English and in Italian, on
+  every page, in the history and in the report on screen. The technical name shows with the pointer or the keyboard on the
+  tool and in its details; the search finds both. Settings › Appearance › Show technical names brings them back.
+- **Cards you arrange** (`cards225.js`): drag the handle of a card to move it, its corner to resize it; with the keyboard,
+  arrows move it and Shift with the arrows changes its size. Each page keeps its own arrangement in this browser, and
+  "Put them back" undoes it. On a phone the cards stay one under the other.
+- **Keyboard and screen reader** (`access225.js`): dialogs keep the focus inside and give it back, arrows move among tabs
+  and choices, the focus survives a page that is read again, what changes is announced. Every control has a name, and texts
+  have enough contrast in both themes.
+- **Phone and tablet**: every page fits 375 and 820 pixels. The menu opens over the page, wide tables become lists, the
+  buttons used less fold under one.
+- **The console from the phone** (`phone.html`): a page for each area with its improvements, all the safe tools with a
+  search, the scan of an area, what is running with the time left, what ran. It asks for the reason of a change when the
+  rules of this PC want one (it is written in the audit log), and the names of the accounts never leave the PC.
+- A PC that wants a reason for every change refuses the changes asked by another console, which cannot give one. The phone
+  does not receive the address of the proxy nor the lines of the hosts file.
+- The working copy of the Windows database that says who used the camera and the microphone (2.22) is now made in a folder
+  that is closed from the first moment; when it cannot be closed, nothing is copied.
+- `tests/e2e/everyone_check.js` opens every page and tab in a real browser and fails on a control without a name, a weak
+  color in either theme, something out of the screen on a phone or a tablet.
+
 ## 2.24.0 — 2026-12-26
 
 **Finding the way: a shorter menu, one search for everything, two pages side by side, an icon next to the clock.**

@@ -134,9 +134,9 @@
         cols.map(function (c) {
         var sortable = c.sortable !== false && c.title;
         var mark = state.sort === c.key ? (state.desc ? "▼" : "▲") : "▲▼";
-        return '<th class="' + (c.cls || "") + (sortable ? " sortable" : "") + (state.sort === c.key ? " sorted" : "") + '"' +
+        return '<th scope="col" class="' + (c.cls || "") + (sortable ? " sortable" : "") + (state.sort === c.key ? " sorted" : "") + '"' +
           (sortable ? ' data-sort="' + esc(c.key) + '" tabindex="0" aria-sort="' + (state.sort === c.key ? (state.desc ? "descending" : "ascending") : "none") + '"' : "") + ">" +
-          esc(c.title || "") + (sortable ? '<span class="sort">' + mark + "</span>" : "") + "</th>";
+          esc(c.title || "") + (sortable ? '<span class="sort" aria-hidden="true">' + mark + "</span>" : "") + "</th>";
       }).join("") + "</tr></thead>";
       var body = shown.length ? shown.map(function (row) {
         var k = options.select ? rowKey(row) : "";

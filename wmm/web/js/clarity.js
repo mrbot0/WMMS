@@ -78,10 +78,10 @@
   function nextCard(steps) {
     var off = snoozed(), left = (steps || []).filter(function (s) { return !off[s.id]; }), s = left[0];
     if (!s) {
-      return '<section class="card next-card next-ok" aria-label="To do now"><span class="next-icon">' + UI.icon("check") + '</span><div class="grow"><small>To do now</small>' +
+      return '<section class="card next-card next-ok" data-card="dashboard|To do now" aria-label="To do now"><span class="next-icon">' + UI.icon("check") + '</span><div class="grow"><small>To do now</small>' +
         "<h2>Nothing: this PC is in order</h2><p>The console looks again by itself and tells you here.</p></div></section>";
     }
-    return '<section class="card next-card next-' + esc(s.tone) + '" aria-label="To do now" data-next="' + esc(s.id) + '"><span class="next-icon">' + UI.icon(s.kind === "restart" ? "power" : s.kind === "scan" ? "refresh" : s.tone === "info" ? "sparkle" : "alert") +
+    return '<section class="card next-card next-' + esc(s.tone) + '" data-card="dashboard|To do now" aria-label="To do now" data-next="' + esc(s.id) + '"><span class="next-icon">' + UI.icon(s.kind === "restart" ? "power" : s.kind === "scan" ? "refresh" : s.tone === "info" ? "sparkle" : "alert") +
       '</span><div class="grow"><small>To do now</small><h2>' + esc(s.title) + "</h2><p>" + esc(s.text) + '</p><div class="next-actions">' +
       '<button type="button" class="btn btn-primary" data-next-go>' + esc(s.button) + '</button><button type="button" class="btn btn-ghost" data-next-later title="Hide it until tomorrow">Later</button>' +
       (left.length > 1 ? '<a class="muted small" href="#/recommendations">' + esc("then " + (left.length - 1) + " more") + "</a>" : "") + "</div></div></section>";
@@ -245,9 +245,8 @@
   }
   var tip = null, timer = null;
   function hide() { clearTimeout(timer); if (tip) tip.hidden = true; }
-  function show(hit) {
-    var x = explain(hit.word);
-    if (!x) return;
+  function show(hit) { var x = explain(hit.word); if (x) note(hit.box, x.title, x.text); }
+  function note(box, title, text) {
     if (!tip) {
       tip = document.createElement("div");
       tip.className = "gloss-tip";
@@ -255,11 +254,11 @@
       tip.setAttribute("data-no-i18n", "");
       document.body.appendChild(tip);
     }
-    tip.innerHTML = "<strong>" + esc(x.title) + "</strong>" + esc(x.text);
+    tip.innerHTML = "<strong>" + esc(title) + "</strong>" + esc(text);
     tip.hidden = false;
-    var w = tip.offsetWidth, h = tip.offsetHeight, above = hit.box.top - h - 8;
-    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, hit.box.left + hit.box.width / 2 - w / 2)) + "px";
-    tip.style.top = (above > 8 ? above : hit.box.bottom + 8) + "px";
+    var w = tip.offsetWidth, h = tip.offsetHeight, above = box.top - h - 8;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, box.left + box.width / 2 - w / 2)) + "px";
+    tip.style.top = (above > 8 ? above : box.bottom + 8) + "px";
   }
   document.addEventListener("mousemove", function (e) {
     hide();
@@ -324,5 +323,5 @@
   document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("[data-glossary]")) { e.preventDefault(); glossary(); } });
 
   window.Clarity = { sentence: sentence, outcome: outcome, changed: changed, runToast: runToast, undoRuns: undoRuns, nextCard: nextCard, bindNext: bindNext, news: news,
-    glossary: glossary, words: words, explain: explain, underline: underline, terms: TERMS.length };
+    glossary: glossary, words: words, explain: explain, underline: underline, terms: TERMS.length, tip: note, hideTip: hide };
 })();

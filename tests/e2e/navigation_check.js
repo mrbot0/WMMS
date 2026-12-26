@@ -231,11 +231,11 @@ async function running(browser) {
   await ready(page);
   check(Math.abs(await page.evaluate(() => document.getElementById("scroller").scrollTop) - 300) < 3, "the refresh moves the reader back");
   // The first time in a window: blocks in the shape of the page, then why it takes long.
-  slow = 4500;
+  slow = 7000;
   await page.reload();
   await page.waitForSelector("#content .skeleton-row");
-  await page.waitForSelector(".load-note");
-  check((await page.locator(".load-note").innerText()).startsWith("Windows sta ancora"), "the reason of the wait is not said in Italian");
+  const why = await page.waitForFunction(() => { const n = document.querySelector(".load-note"); return n && n.innerText; });  // it goes away with the wait
+  check((await why.jsonValue()).startsWith("Windows sta ancora"), "the reason of the wait is not said in Italian");
   await ready(page);
   check(await page.locator(".load-note").count() === 0, "the reason of the wait stays");
   await context.unrouteAll({ behavior: "ignoreErrors" });

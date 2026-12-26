@@ -226,6 +226,7 @@
     if (state.lastPage && state.lastPage !== name) state.scrollPos[state.lastPage] = scroller.scrollTop;
     var restore = state.lastPage !== name ? state.scrollPos[name] || 0 : scroller.scrollTop;
     var arriving = state.lastPage !== name;  // refreshes of the same page do not replay the entrance
+    var place = arriving ? null : Access.where(content);  // the keyboard stays on the same control
     if (arriving) {  // a new element: what the page before is still loading cannot be written over this one
       var fresh = document.createElement("main");
       fresh.id = "content";
@@ -256,6 +257,7 @@
         announce(page.title + " page");
       }
       Loading224.jump(restore);
+      Access.back(place, content);
       FX.reveal(content);
       if (area >= 0) fixButton(content, name, token);
     }).catch(function (error) {
@@ -490,7 +492,8 @@
         (a.kind === "report" ? '<div class="callout callout-info">' + UI.icon("reports") + "<div>Read-only report: it changes nothing on this PC. Its output opens when it finishes.</div></div>" : "") +
         UI.definition([["Area", esc(UI.AREA_LABEL[a.area])], ["Kind", UI.kindBadge(a.kind)], ["Risk", UI.riskBadge(a.risk)], ["Estimated time", esc(UI.duration(a.minutes))],
           ["Last run", r ? UI.statusBadge(r.status) + " " + esc(UI.relative(r.finished || r.started)) + (r.note ? " · " + esc(r.note) : "") : "Never"],
-          ["Identifier", '<span class="cell-mono">' + esc(a.id) + "</span>"]]),
+          ["Identifier", '<span class="cell-mono">' + esc(a.id) + "</span>"]]
+          .concat(Words.behind(a.title) ? [["Technical name", '<span data-no-i18n>' + esc(Words.behind(a.title)) + "</span>"]] : [])),
         [{ label: fav ? "Remove favorite" : "Add to favorites", cls: "btn-ghost", value: function () { return "fav"; } }]
           .concat(r ? [{ label: "Last output", cls: "", value: function () { return "output"; } }] : [])
           .concat([{ label: "Schedule", cls: "", value: function () { return "schedule"; } }, { label: "Run now", cls: "btn-primary", value: function () { return "run"; } }])
@@ -844,6 +847,9 @@
     });
     list.push({ group: "Commands", title: "Open the user guide", icon: "support", keywords: "help faq", run: function () { location.hash = "#/support"; } });
     if (window.Upgrade) list = list.concat(Upgrade.commands(current()));
+    if (window.Cards225 && Cards225.arranged()) {
+      list.push({ group: "Commands", title: "Put the cards of this page back", icon: "grip", keywords: "layout order size reset move resize arrange", run: Cards225.back });
+    }
     if (state.info && state.info.admin && !state.info.preview && API.hasToken()) {
       list.push({ group: "Commands", title: "Stop Windows Maintenance Manager", icon: "power", keywords: "shutdown quit exit kill power off", run: powerOff });
     }
@@ -859,6 +865,7 @@
         UI.toast(title + ": " + (on ? "on" : "off") + ".", "info");
       } });
     };
+    toggle("Show technical names", "techWords", function () { API.reload(); });
     toggle("Compact sidebar", "sidebar", function (on) { document.body.classList.toggle("sidebar-collapsed", on); });
     toggle("Desktop notifications", "desktopNotify", function (on) {
       if (on && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
@@ -882,7 +889,7 @@
     Object.keys(state.actions).forEach(function (id) {
       var a = state.actions[id];
       list.push({ group: "Run an action", title: a.title, sub: UI.AREA_LABEL[a.area] + (a.kind === "report" ? " · report" : ""), icon: a.kind === "report" ? "reports" : "play",
-        keywords: a.description + " " + id,
+        keywords: a.description + " " + id + " " + Words.all(a.title),
         badge: UI.riskBadge(a.risk), run: function () { runActions([id]); } });
     });
     Object.keys(state.actions).forEach(function (id) {
@@ -924,7 +931,7 @@
   Components.notifications.badge();
 
   var App = window.App = {
-    openDrawer: openDrawer, follow: follow, pollActivity: pollActivity, requestAccess: requestAccess, restartAsAdmin: restartAsAdmin,
+    announce: announce, openDrawer: openDrawer, follow: follow, pollActivity: pollActivity, requestAccess: requestAccess, restartAsAdmin: restartAsAdmin,
     state: state, render: render, isCurrent: isCurrent, onLeave: onLeave, runActions: runActions, runSafe: runSafe, schedule: schedule,
     renderNav: function () { renderNav(); }, renderStatus: function () { renderStatus(); }, current: function () { return current(); },
     scanAll: scanAll, setSubtitle: setSubtitle, action: action, commands: commands, pageTitle: pageTitle, refreshScores: refreshScores,

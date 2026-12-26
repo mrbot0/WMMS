@@ -299,6 +299,11 @@
     return who.split(/ and (?:of )?/).map(function (x) { return x === "this PC" ? (of ? "di " : "") + "questo PC" : of ? "dell'altro PC" : "l'altro PC"; }).join(" e ");
   }
   var RULES = [
+    [/^User profile: very large, measured for (\d+) s \(sizes are a minimum\)$/, "Profilo utente: molto grande, misurato per $1 s (le dimensioni sono un minimo)"],
+    [/^(.+): very large folder, measured for (\d+) s \(the value is a minimum\)$/, "$1: cartella molto grande, misurata per $2 s (il valore è un minimo)"],
+    [/^Windows\.old: measured for (\d+) s \(size is a minimum\)$/, "Windows.old: misurata per $1 s (la dimensione è un minimo)"], [/^of (\d+) installed$/, "di $1 installati"],
+    [/^Card (\d+) of (\d+)$/, "Scheda $1 di $2"], [/^Width (\d+)%$/, "Larghezza $1%"], [/^Height (\d+) pixels$/, "Altezza $1 pixel"],
+    [/^(\d+) addresses checked$/, "$1 indirizzi controllati"], [/^(.+) reported size$/, "$1 di dimensione dichiarata"],
     [/^(\d+) shown$/, "$1 mostrati"], [/^(\d+) handles$/, "$1 handle"], [/^Largest: (.+)$/, "Il più grande: $1"],
     [/^Windows: (.+)$/, function (m, what) { return "Windows: " + (translate(what) || what); }],
     [/^Animations: (fun|subtle|off)$/, function (m, what) { return "Animazioni: " + { fun: "vivaci", subtle: "discrete", off: "spente" }[what]; }],
@@ -743,8 +748,8 @@
     });
   }
   // Decimal comma, only for a number followed by its unit: versions, addresses and codes keep their dots.
-  var DECIMAL = /(^|[^\d.,\w])([+-]?\d+)\.(\d{1,2})(?=\s?(?:%|°C|GB|MB|KB|TB|kB|ms|GHz|MHz|kWh|Mbps|Mb\/s|MB\/s|KB\/s|W|V|s|h)(?![\w]))/g;
-  function comma(s) { return s.indexOf(".") < 0 ? s : s.replace(DECIMAL, "$1$2,$3"); }
+  var DECIMAL = /(^|[^\d.,\w])([+-]?\d+)\.(\d{1,2})(?=\s?(?:%|°C|GB|MB|KB|TB|kB|ms|GHz|MHz|kWh|Mbps|Mb\/s|MB\/s|KB\/s|W|V|s|h)(?![\w])|\s(?:di|\/)\s\d)/g;
+  function comma(s) { return lang !== "it" || s.indexOf(".") < 0 ? s : s.replace(DECIMAL, "$1$2,$3"); }
   function text(node) {
     var before = node.nodeValue, t = translate(before);
     if (t == null) t = before;
@@ -763,18 +768,28 @@
 
   /* A whole HTML document (the customer report): same dictionary, same rules. */
   function translateHtml(html) {
-    if (lang !== "it" || !window.DOMParser) return html;
+    if (!active || !window.DOMParser) return html;
     var doc = new DOMParser().parseFromString(html, "text/html");
     translateNode(doc.body);
     var title = translate(doc.title || "");
     if (title) doc.title = title;
-    doc.documentElement.setAttribute("lang", "it");
+    doc.documentElement.setAttribute("lang", lang);
     return "<!doctype html>" + doc.documentElement.outerHTML;
+  }
+
+  /* 2.25: the simple names of the tools take the place of the technical ones (words225.js). In English there is nothing
+     else to change: the table is only that, with the few phrases built around a name. */
+  var simple = window.Words ? Words.table(lang) : {}, active = lang === "it" || Object.keys(simple).length > 0;
+  if (lang === "it") Object.keys(simple).forEach(function (k) { Words.keep(k, IT[k]); IT[k] = simple[k]; });
+  else {
+    IT = simple;
+    RULES = [[/^(Schedule|Select|Run playbook|Output|Last output): (.+)$/, function (m, what, name) { return what + ": " + (simple[name] || name); }],
+      [/^(Select|Run|Schedule) (.+)$/, function (m, what, name) { return simple[name] ? what + " " + simple[name] : m; }]];
   }
 
   function start() {
     document.documentElement.setAttribute("lang", lang);
-    if (lang !== "it") return;
+    if (!active) return;
     translateNode(document.body);
     new MutationObserver(function (list) {
       list.forEach(function (m) {
@@ -796,7 +811,7 @@
       try { localStorage.setItem("wmm.lang", JSON.stringify(value === "auto" ? null : value)); } catch (e) { /* storage unavailable */ }
       API.reload();
     },
-    t: function (s) { return lang === "it" ? (translate(s) || s) : s; },
+    t: function (s) { return active ? (translate(s) || s) : s; },
     translateHtml: translateHtml,
     size: function () { return Object.keys(IT).length; },
     misses: function () { return Object.keys(MISSES); }

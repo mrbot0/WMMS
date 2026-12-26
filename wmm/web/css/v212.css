@@ -28,7 +28,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .btn { transition: background-color .15s, border-color .15s, box-shadow .15s, transform .08s; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn-primary { background-image: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, 0)); box-shadow: 0 1px 2px rgba(15, 27, 42, .15); }
-.btn-danger { color: #fff; }
+.btn-danger { color: var(--on-tone); }
 :root[data-theme="dark"] .btn-danger { color: #2B0A0D; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn-danger { color: #2B0A0D; } }
 .btn.busy { position: relative; color: transparent !important; pointer-events: none; }

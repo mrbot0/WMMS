@@ -9,7 +9,7 @@
   function jump(top) { scroller().scrollTo({ top: top, behavior: "instant" }); }  // the scroller glides by itself: not here
   function box(from) {
     var old = document.createElement("div");
-    old.className = "content page-stale";
+    old.className = "content page-stale" + (from.classList.contains("cards-zone") ? " cards-zone" + ["cards-one", "cards-columns"].filter(function (c) { return from.classList.contains(c); }).map(function (c) { return " " + c; }).join("") : "");
     old.inert = true;
     old.setAttribute("aria-hidden", "true");
     while (from.firstChild) old.appendChild(from.firstChild);

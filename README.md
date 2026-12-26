@@ -184,7 +184,12 @@ Conveniences:
 - **What is running** in one line on every page, with the time left.
 - **Two pages side by side**, and pages seen before that come back at once.
 - **Pinned and recent pages** at the top of the menu; the ones opened rarely wait under More.
+- **Simple words first**: every technical tool has a plain name, with the technical one a touch away and found by the search.
+- **Cards you arrange**: move and resize the cards of each page, with the mouse or the keyboard.
 - **Simple mode**, which hides the pages for experts.
+- **Keyboard and screen reader**: everything can be done without a mouse; each control has a name and the colors have enough contrast.
+- **Phone and tablet**: every page fits a small screen, and a paired phone has its own console (paired from the page PCs) with the areas, the
+  safe tools, what is running and what ran.
 - **Themes**: light and dark, high contrast, color-blind friendly colors, larger text.
 - **The whole interface in English or Italian.**
 - **Tables** with search, filters, saved views, column choice, row selection with bulk actions, and export to CSV, JSON and Markdown.

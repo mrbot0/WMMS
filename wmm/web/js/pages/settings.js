@@ -61,7 +61,7 @@
   };
   function group(name, options, current) {
     return '<span class="btn-group" role="group">' + options.map(function (o) {
-      return '<button type="button" class="btn btn-sm' + (String(current) === String(o[0]) ? " active" : "") + '" data-pref="' + name + '" data-value="' + esc(o[0]) + '">' + esc(o[1]) + "</button>";
+      return '<button type="button" class="btn btn-sm' + (String(current) === String(o[0]) ? " active" : "") + '" aria-pressed="' + (String(current) === String(o[0])) + '" data-pref="' + name + '" data-value="' + esc(o[0]) + '">' + esc(o[1]) + "</button>";
     }).join("") + "</span>";
   }
   function check(id, on, label, hint) {
@@ -104,12 +104,13 @@
           appearance: UI.card("Language and theme", '<div class="form">' +
             "<label>Language" + group("lang", [["auto", "Automatic"], ["en", "English"], ["it", "Italiano"]], window.I18N ? I18N.choice() : "auto") +
             '<span class="hint">Automatic follows the browser language. Data, paths and program names stay as Windows writes them.</span></label>' +
+            check("tech-words", !Words.on(), "Show technical names", "The tools go by simple names: the technical one shows when you point at the name, in the details and in the search. Turn this on to see it everywhere.") +
             "<label>Theme" + group("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], theme) + "</label>" +
             "<label>Animations" + group("fx", [["fun", "Fun"], ["subtle", "Subtle"], ["off", "Off"]], FX.level()) +
             '<button type="button" class="btn btn-sm btn-ghost" id="fx-try" style="align-self:flex-start">' + UI.icon("sparkle") + "Try them</button>" +
             '<span class="hint">Fun: entrances, scroll reveal, pointer glow, tilting tiles, charts that draw themselves and confetti. Subtle: short fades only. ' +
             "Off: nothing moves except spinners and progress bars.</span></label>" +
-            '<label>Accent color<span style="display:flex;gap:8px">' + [["blue", "#0F6CBD"], ["teal", "#0E8A7B"], ["violet", "#6D4AD6"], ["orange", "#C2570C"], ["graphite", "#3E4C5E"]].map(function (c) {
+            '<label>Accent color<span style="display:flex;gap:8px">' + [["blue", "#0F6CBD"], ["teal", "#0B7A6D"], ["violet", "#6D4AD6"], ["orange", "#C2570C"], ["graphite", "#3E4C5E"]].map(function (c) {
               return '<button type="button" class="swatch-pick' + ((store("accent") || "blue") === c[0] ? " active" : "") + '" data-accent="' + c[0] + '" title="' + c[0] + '" style="background:' + c[1] + '"></button>';
             }).join("") + "</span></label>" + "</div>") +
             UI.card("Text and layout", '<div class="form">' +
@@ -131,7 +132,7 @@
             check("no-tips", store("noTips"), "Turn off hover tooltips", "Titles of buttons and values stay available to screen readers.") + "</div>") +
             UI.card("Top bar and menu", '<div class="form">' +
             check("hide-statusbar", store("hideStatusbar"), "Hide the status bar at the bottom") +
-            check("live-mini", !store("hideLiveMini"), "Show live CPU and memory in the top bar") +
+            check("show-live", !store("hideLiveMini"), "Show live CPU and memory in the top bar") +
             check("compact", document.body.classList.contains("sidebar-collapsed"), "Compact sidebar (icons only)") +
             '<button class="btn btn-sm" type="button" id="expand-cards" style="align-self:flex-start">' + UI.icon("refresh") + "Expand all collapsed cards</button>" + "</div>"),
 
@@ -436,7 +437,8 @@
           el.querySelector(".settings-noresult").hidden = !!first;
           if (q && first && first.getAttribute("aria-current") !== "true") first.click();
         });
-        on("live-mini", function (v) { store("hideLiveMini", !v); document.getElementById("live-mini").hidden = !v; });
+        on("tech-words", function (v) { Words.set(!v); });
+        on("show-live", function (v) { store("hideLiveMini", !v); document.getElementById("live-mini").hidden = !v; });
         on("compact", function (v) { document.body.classList.toggle("sidebar-collapsed", v); store("sidebar", v); });
         on("confirm-safe", function (v) { store("confirmSafe", v); UI.toast(v ? "Every run asks for confirmation." : "Safe actions run at once again.", "ok"); });
         on("sound", function (v) { store("sound", v); UI.toast(v ? "A sound plays when a run finishes." : "No sound.", "ok"); });

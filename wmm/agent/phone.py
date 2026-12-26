@@ -1,6 +1,6 @@
 """The console from a phone (2.8). A small page on its own port, reachable only from the local network, that shows the
-summary of this PC, its open problems, and runs reports and safe fixes (never moderate or high-risk ones, never your
-own tools). Pairing: the console shows a one-time code of 16 characters for 10 minutes; the phone types it once and
+summary of this PC, a page for each area with its improvements, what is running and what ran, and runs reports and safe
+fixes (never moderate or high-risk ones, never your own tools). Pairing: the console shows a one-time code of 16 characters for 10 minutes; the phone types it once and
 keeps it. The code is the secret: it never travels on the network, every request is signed with it (HMAC-SHA256 with a
 timestamp and a nonce, refused when older than two minutes or replayed), exactly like the requests between PCs.
 A paired phone can be removed from the console at any time."""
@@ -34,6 +34,10 @@ SIG_HEADER, TIME_HEADER, NONCE_HEADER, DEVICE_HEADER = "X-WMM-Phone-Sig", "X-WMM
 
 class PhoneError(ValueError):
     """Invalid settings."""
+
+
+class ReasonNeeded(RuntimeError):
+    """The rule of Settings › Runs: the phone asks why and sends the request again."""
 
 
 def normalize(codice: str) -> str:
@@ -155,6 +159,8 @@ def for_data_dir(data_dir: Path) -> Phones:
 
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+# What the page loads: its own script, and the ones of the console with the Italian and the simple names (2.25).
+SCRIPTS = {"/" + nome: WEB / "js" / nome for nome in ("phone.js", "words225.js", "i18n.js", "i18n_tools.js", "i18n_pages.js")}
 PAGE_HEADERS = {"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                                            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
                 "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
@@ -162,12 +168,39 @@ PAGE_HEADERS = {"Content-Security-Policy": "default-src 'self'; script-src 'self
 
 def tools_list() -> List[dict]:
     from . import actions
-    return [{"id": a.id, "title": a.title, "area": a.area, "kind": a.kind, "minutes": a.minutes}
+    return [{"id": a.id, "title": a.title, "area": a.area, "kind": a.kind, "minutes": a.minutes, "description": a.description}
             for a in actions.CATALOG.values() if allowed("safe", a)]
 
 
-def phone_server(telefoni: Phones, porta: int, riassunto: Callable[[], dict], problemi: Callable[[], list], avvia: Callable[[list], str],
-                 stato: Callable[[str], dict]) -> ThreadingHTTPServer:
+def clean_page(vista: dict) -> dict:
+    """One area for the phone: the score, the improvements with their reason, what ran. The names of the accounts of this
+    PC stay here (the page may travel without encryption on the local network)."""
+    from . import actions
+    migliorie = []
+    for r in (vista.get("recommendations") or [])[:20]:
+        motivo = str(r.get("reason") or "")
+        if r.get("id") == "security.admins":
+            motivo = motivo.split(":")[0] + "."
+        elif r.get("id") == "network.proxy":  # its address may hold a user name and a password
+            motivo = "Traffic goes through a proxy. Check it is expected (malware often sets one)."
+        elif r.get("id") == "network.hosts":
+            motivo = motivo.split(",")[0] + "."
+        strumento = r.get("action_id")
+        migliorie.append({"title": str(r.get("title") or "")[:160], "reason": motivo[:300], "impact": r.get("impact"), "risk": r.get("risk"),
+                          "action": strumento if allowed("safe", actions.CATALOG.get(strumento or "")) else None})
+    return {"area": vista.get("area"), "score": vista.get("score"), "created": vista.get("created"), "improvements": migliorie,
+            "runs": clean_history(vista.get("runs"), 8)}
+
+
+def clean_history(corse, quante: int) -> List[dict]:
+    from . import actions
+    return [{"title": actions.CATALOG[c["action_id"]].title if c.get("action_id") in actions.CATALOG else str(c.get("action_id"))[:80],
+             "status": c.get("status"), "started": c.get("started"), "freed": c.get("bytes_freed") or 0} for c in (corse or [])[:quante]]
+
+
+def phone_server(telefoni: Phones, porta: int, riassunto: Callable[[], dict], problemi: Callable[[], list], avvia: Callable[..., str],
+                 stato: Callable[[str], dict], pagina: Optional[Callable[[str], Optional[dict]]] = None,
+                 attivita: Optional[Callable[[], dict]] = None, scansiona: Optional[Callable[[str], None]] = None) -> ThreadingHTTPServer:
     """Serves the phone page and the signed API, only to clients of the local network."""
 
     class Telefono(BaseHTTPRequestHandler):
@@ -208,8 +241,8 @@ def phone_server(telefoni: Phones, porta: int, riassunto: Callable[[], dict], pr
             if self.path in ("/", "/index.html"):
                 self._send(200, (WEB / "phone.html").read_bytes(), "text/html; charset=utf-8")
                 return
-            if self.path == "/phone.js":
-                self._send(200, (WEB / "js" / "phone.js").read_bytes(), "application/javascript; charset=utf-8")
+            if self.path in SCRIPTS:
+                self._send(200, SCRIPTS[self.path].read_bytes(), "application/javascript; charset=utf-8")
                 return
             if not self.path.startswith(API + "/"):
                 self._json(404, {"error": "Not found."})
@@ -225,6 +258,11 @@ def phone_server(telefoni: Phones, porta: int, riassunto: Callable[[], dict], pr
                 self._json(200, {"summary": clean_summary(riassunto()), "problems": elenco})
             elif self.path == API + "/tools":
                 self._json(200, {"tools": tools_list()})
+            elif self.path == API + "/activity" and attivita:
+                self._json(200, attivita())
+            elif self.path.startswith(API + "/area/") and pagina:
+                vista = pagina(self.path[len(API) + 6:])
+                self._json(200 if vista else 404, vista or {"error": "Not found."})
             elif self.path.startswith(API + "/runs/") and re.fullmatch(r"[0-9a-f]{32}", self.path[len(API) + 6:]):
                 try:
                     self._json(200, clean_run(stato(self.path[len(API) + 6:])))
@@ -248,21 +286,36 @@ def phone_server(telefoni: Phones, porta: int, riassunto: Callable[[], dict], pr
             if self.path == API + "/hello":
                 self._json(200, {"ok": True})
                 return
-            if self.path != API + "/runs":
+            if self.path not in (API + "/runs", API + "/scan"):
                 self._json(404, {"error": "Not found."})
                 return
             try:
-                ids = [a for a in json.loads(corpo.decode("utf-8")).get("actions", []) if isinstance(a, str)][:20]
-            except (ValueError, AttributeError):
+                dati = json.loads(corpo.decode("utf-8"))
+                ids = [a for a in dati.get("actions", []) if isinstance(a, str)][:20]
+                motivo = str(dati.get("reason") or "").strip()[:300]
+                area = str(dati.get("area") or "")
+            except (ValueError, AttributeError, TypeError):
                 self._json(400, {"error": "Bad request."})
                 return
             from . import actions
+            if self.path == API + "/scan":  # looking changes nothing
+                if not scansiona or area not in actions.AREAS:
+                    self._json(404, {"error": "Not found."})
+                    return
+                try:
+                    scansiona(area)
+                    self._json(202, {"ok": True})
+                except Exception as errore:  # noqa: BLE001 - a busy PC answers with its reason
+                    self._json(409, {"error": str(errore)[:200]})
+                return
             vietati = [a for a in ids if not allowed("safe", actions.CATALOG.get(a))]
             if not ids or vietati:
                 self._json(403, {"error": "Not allowed from a phone: " + ", ".join(vietati or ["nothing to run"])})
                 return
             try:
-                self._json(202, {"id": avvia(ids)})
+                self._json(202, {"id": avvia(ids, motivo) if motivo else avvia(ids)})
+            except ReasonNeeded as errore:
+                self._json(409, {"error": str(errore), "code": "reason"})
             except Exception as errore:  # noqa: BLE001 - a busy PC answers with its reason
                 self._json(409, {"error": str(errore)[:200]})
 

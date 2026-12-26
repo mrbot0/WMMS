@@ -56,7 +56,7 @@
 .dt-keys > div { display: flex; gap: 5px; }
 .dt-keys kbd, .dt-keys i { flex: 1 1 0; min-width: 0; }
 .dt-keys kbd { display: grid; place-items: center; height: 38px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); font: 600 12px var(--font); overflow: hidden; }
-.dt-keys kbd.hit { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dt-keys kbd.hit { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .dt-keys kbd.now { transform: translateY(1px); }
 .dt-count { margin: 10px 0 0; font-weight: 600; }
 .dt-pick { display: flex; flex-direction: column; gap: 5px; max-width: 420px; margin-bottom: 12px; font-weight: 600; font-size: 12.5px; color: var(--text-2); }

@@ -93,6 +93,23 @@ class UsesTests(unittest.TestCase):
                          {("C:\\Zoom\\Zoom.exe", True, False), ("Microsoft.WindowsCamera_8wekyb3d8bbwe", False, True)})
         self.assertFalse([r for r in letto["rows"] if r["capability"] not in ("webcam", "microphone", "location")])
 
+    def test_the_copy_is_closed_before_anything_is_in_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            f, visti = Path(d) / "x.db", []
+            f.write_bytes(b"not a database at all" * 50)
+            vera = shutil.copyfile
+
+            def copia(da, a):
+                visti.append((acl.read(Path(a).parent)[1], acl.open_to_others(Path(a).parent, 0x1), os.listdir(Path(a).parent)))
+                return vera(da, a)
+            with mock.patch.object(consent.shutil, "copyfile", copia):
+                consent.read_database(Path(d), f)
+            self.assertEqual(visti, [(True, False, [])])  # no permission from the folder above, nobody else reads, still empty
+            self.assertEqual(os.listdir(d), ["x.db"])
+            with mock.patch.object(acl, "new_folder", side_effect=OSError("no")), mock.patch.object(consent.shutil, "copyfile") as copiato:
+                self.assertEqual(consent.read_database(Path(d), f)["state"], "error")
+            copiato.assert_not_called()
+
     def test_a_missing_or_broken_database(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(consent.read_database(Path(d), Path(d) / "no.db")["state"], "none")

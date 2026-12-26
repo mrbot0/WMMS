@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shutil
 import sqlite3
-import tempfile
 import winreg
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -143,8 +143,8 @@ def read_database(dati: Path, percorso: Optional[Path] = None) -> dict:
         peso = sum(pesi)
         if peso > MAX_COPY:
             return {"rows": [], "state": "huge", "bytes": peso}
-        prova = Path(tempfile.mkdtemp(prefix="consent-", dir=dati))
-        acl.restrict(prova)
+        prova = Path(dati) / ("consent-" + secrets.token_hex(8))
+        acl.new_folder(prova)  # closed from the first moment, or nothing is copied: only administrators may read the original
         try:
             for coda in ("", "-wal"):
                 if os.path.exists(f"{origine}{coda}"):
