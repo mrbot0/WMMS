@@ -3,6 +3,23 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.23.0 — 2026-12-26
+
+**Support: printers, tests of the devices, time of use, a USB drive for emergencies.**
+
+- **Printers** (Hardware, `wmm/agent/printers.py`): what each printer needs in plain words (paper, ink, a door open, not
+  reachable), the documents in its queue, pause, resume, cancel, print again, empty, a test page, the default one, removal.
+  The default printer and a network printer that was removed can be put back with Undo. The names of the documents are
+  shown only to who may manage the queue, and are never written in History.
+- **Try the devices** (Hardware, `devtest223.js`): screen, keyboard, speakers, microphone, webcam, mouse and touch. Sound and
+  pictures stay in the page; what you answer is kept in the browser, to copy it when you sell the PC or ask for a repair.
+- **Time of use** (Performance, `usage.py`): how long each person uses this PC and with which programs. Off until somebody
+  turns it on; it keeps the names of the programs for 90 days, never the title of a window or a web address. Next to it,
+  what Windows already knows: the time in front of each program and when the PC was on.
+- **Rescue drive** (Disks & integrity, `rescue.py`): the program of Windows makes the USB drive; the console says whether it
+  is ready and adds a menu for the command prompt of the recovery (check the disk, repair the start, take away an update,
+  save the files), with the drivers of the network and of the disks. New tool: turn the recovery environment back on.
+
 ## 2.22.0 — 2026-12-26
 
 **Privacy, programs and updates: who uses the webcam, several programs at once, a new PC.**

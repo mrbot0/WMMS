@@ -299,6 +299,17 @@
     return who.split(/ and (?:of )?/).map(function (x) { return x === "this PC" ? (of ? "di " : "") + "questo PC" : of ? "dell'altro PC" : "l'altro PC"; }).join(" e ");
   }
   var RULES = [
+    // 2.23: printers, time of use, rescue drive, the tests of the devices
+    [/^(\d+) printers? that makes? files$/, function (m, n) { return n === "1" ? "1 stampante che crea file" : n + " stampanti che creano file"; }], [/^(\d+) of (\d+) tried$/, "$1 di $2 provati"], [/^(\d+) of (\d+) keys$/, "$1 di $2 tasti"],
+    [/^Recording: (\d)$/, "Registrazione: $1"], [/^Try: (.+)$/, function (m, a) { return "Prova: " + (translate(a) || a); }], [/^The device cannot be read: (.+)$/, "Il dispositivo non è leggibile: $1"],
+    [/^Default printer: (.+)$/, "Stampante predefinita: $1"], [/^Queue emptied: (.+)$/, "Coda svuotata: $1"], [/^Test page printed: (.+)$/, "Pagina di prova stampata: $1"],
+    [/^Printer (paused|resumed|removed): (.+)$/, function (m, a, b) { return "Stampante " + { paused: "in pausa", resumed: "ripresa", removed: "rimossa" }[a] + ": " + b; }],
+    [/^Document (paused|resumed|printed again|cancelled): (.+)$/, function (m, a, b) { return "Documento " + { paused: "in pausa", resumed: "ripreso", "printed again": "stampato di nuovo", cancelled: "annullato" }[a] + ": " + b; }],
+    [/^Rescue menu on the USB drive ([A-Z]):$/, "Menu di emergenza sulla chiavetta USB $1:"], [/^The folder (\S+) of this USB drive is a link: delete it, then try again\.$/, "La cartella $1 di questa chiavetta è un collegamento: eliminala, poi riprova."],
+    [/^The rescue menu is on the USB drive ([A-Z]): with (\d+) drivers?\.(?: Not copied: (.+)\.)?$/, function (m, l, n, x) { return "Il menu di emergenza è sulla chiavetta USB " + l + ": con " + n + " driver." + (x ? " Non copiati: " + x + "." : ""); }],
+    [/^(The printers cannot be read|This printer cannot be opened|The printer did not take the command|The document did not take the command|The default printer was not changed|The printer was not removed|The printer was not connected): (.+)$/, function (m, a, b) {
+      return { "The printers cannot be read": "Le stampanti non sono leggibili", "This printer cannot be opened": "Questa stampante non si apre", "The printer did not take the command": "La stampante non ha accettato il comando", "The document did not take the command": "Il documento non ha accettato il comando",
+        "The default printer was not changed": "La stampante predefinita non è cambiata", "The printer was not removed": "La stampante non è stata rimossa", "The printer was not connected": "La stampante non è stata collegata" }[a] + ": " + (b === "Windows wants an administrator, or the person who printed." ? "Windows vuole un amministratore, o chi ha stampato." : b); }],
     // 2.22: privacy, programs and updates
     [/^([\d.,]+ [KMGT]?B) free$/, "$1 liberi"],
     [/^(\d+) times?$/, function (m, n) { return n === "1" ? "1 volta" : n + " volte"; }], [/^(\d+) (program|Wi-Fi network|printer|folder|preference)s?$/, function (m, n, w) { return n + " " + ({ program: ["programma", "programmi"], "Wi-Fi network": ["rete Wi-Fi", "reti Wi-Fi"], printer: ["stampante", "stampanti"], folder: ["cartella", "cartelle"], preference: ["preferenza", "preferenze"] })[w][n === "1" ? 0 : 1]; }],

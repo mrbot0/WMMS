@@ -197,6 +197,7 @@ def serve(port: int, preview: bool, open_browser: bool) -> int:
     print("Close this window or press Ctrl+C to stop.")
     agent.start_speed()  # the slowdown recorder and the programs linked to a profile (2.20)
     agent.start_net()  # shuts a port left open by the speed test between two PCs (2.21)
+    agent.start_help()  # goes on counting the time of use, only if somebody turned it on (2.23)
     if open_browser:
         webbrowser.open(indirizzo)
     try:

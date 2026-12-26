@@ -270,6 +270,7 @@ def describe(voce: dict) -> str:
         nome = {"power": lambda v: f"Power setting {v['sub']}/{v['setting']} (AC, DC)", "plan": lambda v: "Active power plan",
                 "service": lambda v: f"Service {v['name']} start type",
                 "firewall": lambda v: f"Internet blocked for {v.get('path')}", "dns": lambda v: f"DNS servers (IPv{6 if v.get('v6') else 4})",
+                "default_printer": lambda v: "Default printer", "printer_connection": lambda v: f"Printer {v.get('name')}",
                 "quarantine": lambda v: f"Quarantine of {v.get('path')}",
                 "wake": lambda v: f"Turning on from the network ({v.get('name')})",
                 "script": lambda v: f"Undo script of custom tool {v.get('tool')}"}.get(voce["kind"], lambda v: voce["kind"])(voce)

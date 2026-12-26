@@ -150,6 +150,8 @@ CHECKS: Dict[str, Check] = {
     # updates
     "services.restart_wu": Check("Background transfers", _BITS_STUCK, _equals("0 stuck transfers")),
     "updates.bits_reset": Check("Background transfers", _BITS_STUCK, _equals("0 stuck transfers")),
+    "integrity.recovery_enable": Check("Recovery environment", "([xml](Get-Content \"$env:SystemRoot\\System32\\Recovery\\ReAgent.xml\" -Raw)).WindowsRE.InstallState.state",
+                                       lambda value: value == "1"),
     "integrity.reset_wu": Check("Windows Update service", _service("wuauserv"), lambda value: value != "Missing"),
     "updates.resume_updates": _registry(_UX, "PauseUpdatesExpiryTime", "Update pause", _equals("absent")),
     "updates.remove_wu_policies": Check("Windows Update policies", _WU_POLICIES, _equals("0 update policies")),
