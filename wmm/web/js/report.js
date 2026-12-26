@@ -247,7 +247,7 @@
     var programs = runs.filter(function (r) { return /^apps\.(uninstall|store_remove|update|leftovers|remove_entry)$/.test(r.action_id) && r.status === "ok"; });
     var avgBefore = average(rows.map(function (r) { return r.before; })), avgAfter = average(rows.map(function (r) { return r.after; }));
     // The sentence mixes numbers and bold text, so the dictionary cannot translate it: it is written in both languages here.
-    var it = window.I18N && I18N.lang() === "it", quando = esc(since.toLocaleString(it ? "it-IT" : undefined));
+    var it = window.I18N && I18N.lang() === "it", quando = esc(since.toLocaleString(I18N.locale()));
     var lead = avgBefore == null
       ? (it ? "Non è ancora stata fatta una scansione: scansiona il PC per misurare il risultato della manutenzione."
         : "No scan was made yet: scan the PC to measure the result of the maintenance.")
@@ -324,16 +324,16 @@
           (settings.company ? '<div class="company">' + esc(settings.company) + "</div>" : "") + "<h1>" + esc(SCOPE_LABEL[scope]) + " report</h1>" +
           '<div class="lead">Windows maintenance assessment of <b>' + esc(info.hostname) + "</b>." + (settings.report_header ? "<br>" + esc(settings.report_header) : "") + "</div>" +
           (score != null ? '<div class="score">' + Charts.gauge(score, { label: "Health" }) + '<div><b style="font-size:18px">Health score ' + score + '/100</b><br><span class="muted">80 or more is healthy.</span></div></div>' : "") +
-          '<div class="facts"><div><small>Device</small>' + esc(info.hostname) + "</div><div><small>Generated</small>" + esc(now.toLocaleString()) + "</div>" +
+          '<div class="facts"><div><small>Device</small>' + esc(info.hostname) + "</div><div><small>Generated</small>" + esc(now.toLocaleString(I18N.locale())) + "</div>" +
           "<div><small>Technician</small>" + esc(technician || "—") + "</div><div><small>Machine ID</small>" + esc(info.machine_id) + "</div></div></div>" +
           '<div class="muted small">' + esc(settings.report_footer || "") + "</div></div>";
         var head = '<div class="head"><div class="brand">' + LOGO + "<div><b>" + esc(settings.company || "Windows Maintenance Manager") + "</b><span>" + esc(SCOPE_LABEL[scope]) +
-          ' report</span></div></div><div class="meta">Device <b>' + esc(info.hostname) + "</b><br>Generated " + esc(now.toLocaleString()) +
+          ' report</span></div></div><div class="meta">Device <b>' + esc(info.hostname) + "</b><br>Generated " + esc(now.toLocaleString(I18N.locale())) +
           (technician ? "<br>Technician <b>" + esc(technician) + "</b>" : "") + "</div></div>";
         var title = SCOPE_LABEL[scope] + " report · " + info.hostname;
         return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + esc(title) +
           "</title><style>" + CSS + '</style></head><body><div class="page">' + cover + head + body +
-          '<div class="foot"><span>' + esc(settings.report_footer || "Windows Maintenance Manager " + info.version) + "</span><span>" + esc(now.toLocaleDateString()) + "</span></div></div></body></html>";
+          '<div class="foot"><span>' + esc(settings.report_footer || "Windows Maintenance Manager " + info.version) + "</span><span>" + esc(now.toLocaleDateString(I18N.locale())) + "</span></div></div></body></html>";
   }
 
   function fileName(scope) {

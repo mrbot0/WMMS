@@ -89,7 +89,7 @@
     rows.sort(function (a, b) { return a.t - b.t; });
     var lastDay = "";
     return (rows.length ? '<ul class="agenda">' + rows.slice(0, 40).map(function (r) {
-      var day = r.t.toLocaleDateString(undefined, { weekday: "short", day: "2-digit", month: "short" });
+      var day = r.t.toLocaleDateString(I18N.locale(), { weekday: "short", day: "2-digit", month: "short" });
       var show = day !== lastDay;
       lastDay = day;
       return '<li><span class="agenda-day">' + (show ? esc(day) : "") + '</span><span class="agenda-time">' + ("0" + r.t.getHours()).slice(-2) + ":" + ("0" + r.t.getMinutes()).slice(-2) +

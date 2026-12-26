@@ -23,7 +23,7 @@
 
         var kpis = '<div class="grid grid-4">' +
           UI.kpi("Cleanup score", String(v.score), v.recommendations.length + " improvement(s)", UI.tone(v.score)) +
-          UI.kpi("Recoverable", esc(UI.formatBytes(d.recoverable_bytes)), files.toLocaleString() + " files in " + cats.filter(function (x) { return x.bytes; }).length + " categories", d.recoverable_bytes > 2 * 1073741824 ? "warning" : "info") +
+          UI.kpi("Recoverable", esc(UI.formatBytes(d.recoverable_bytes)), files.toLocaleString(I18N.locale()) + " files in " + cats.filter(function (x) { return x.bytes; }).length + " categories", d.recoverable_bytes > 2 * 1073741824 ? "warning" : "info") +
           UI.kpi("Free on C:", c.free_gb != null ? esc(c.free_gb) + " <small>GB</small>" : "—", cFree != null ? cFree + "% free" + (after != null && after > cFree ? " · " + after + "% after cleanup" : "") : "",
             cFree == null ? "" : cFree < 15 ? "error" : cFree < 25 ? "warning" : "ok") +
           UI.kpi("Freed in 30 days", esc(UI.formatBytes(freed)), recent.length + " cleanup run(s)", "info") + "</div>";
@@ -46,7 +46,7 @@
 
         var freedRuns = v.runs.filter(function (r) { return r.status === "ok"; }).slice(0, 12).reverse();
         var freedChart = Charts.bars(freedRuns.map(function (r) {
-          return { label: new Date(r.started).toLocaleDateString(undefined, { day: "2-digit", month: "short" }), value: r.bytes_freed || 0, color: "#2E9D8F" };
+          return { label: new Date(r.started).toLocaleDateString(I18N.locale(), { day: "2-digit", month: "short" }), value: r.bytes_freed || 0, color: "#2E9D8F" };
         }), { format: UI.formatBytes, empty: "No cleanup run yet", title: "Space freed per run" });
 
         el.innerHTML = parts.header + parts.errors + kpis +

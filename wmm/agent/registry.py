@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from . import undo
+
 ROOTS: Dict[str, Tuple[str, int]] = {
     "HKEY_LOCAL_MACHINE": ("HKLM", winreg.HKEY_LOCAL_MACHINE), "HKLM": ("HKLM", winreg.HKEY_LOCAL_MACHINE),
     "HKEY_CURRENT_USER": ("HKCU", winreg.HKEY_CURRENT_USER), "HKCU": ("HKCU", winreg.HKEY_CURRENT_USER),
@@ -161,6 +163,12 @@ def convert(tipo: str, dati) -> Tuple[int, object]:
         raise RegistryError("REG_BINARY needs hexadecimal bytes, e.g. 01 a0 ff.") from None
 
 
+def _remember(percorso: str, nome: str) -> None:
+    """The value before it changes, for the Undo of the message and of History (only HKLM and HKCU, like the tools)."""
+    breve, _, sotto = parse_path(percorso)
+    undo.before_write(ROOT_NAMES[breve], sotto, nome)
+
+
 def check_name(nome, what: str) -> str:
     if not isinstance(nome, str) or len(nome) > 255 or any(ord(c) < 32 for c in nome) or (what == "key" and "\\" in nome):
         raise RegistryError(f"Invalid {what} name.")
@@ -228,6 +236,7 @@ class RegistryEditor:
         codice, valore = convert(tipo, dati)
         copia = self.backup(percorso, f"value-{nome or 'default'}")
         with winreg.OpenKey(handle, sotto, 0, winreg.KEY_SET_VALUE | VIEW) as chiave:
+            _remember(percorso, nome)
             winreg.SetValueEx(chiave, nome, 0, codice, valore)
         return {"backup": copia}
 
@@ -236,6 +245,7 @@ class RegistryEditor:
         check_name(nome, "value")
         copia = self.backup(percorso, f"delete-value-{nome or 'default'}")
         with winreg.OpenKey(handle, sotto, 0, winreg.KEY_SET_VALUE | VIEW) as chiave:
+            _remember(percorso, nome)
             winreg.DeleteValue(chiave, nome)
         return {"backup": copia}
 
@@ -252,6 +262,8 @@ class RegistryEditor:
                 raise RegistryError("A value with that name already exists.")
             dati, tipo = winreg.QueryValueEx(chiave, vecchio)
             copia = self.backup(percorso, f"rename-value-{vecchio or 'default'}")
+            _remember(percorso, nuovo)
+            _remember(percorso, vecchio)
             winreg.SetValueEx(chiave, nuovo, 0, tipo, dati)
             winreg.DeleteValue(chiave, vecchio)
         return {"backup": copia}

@@ -24,7 +24,7 @@
     });
     return Charts.bars(buckets.map(function (b) {
       var d = new Date(b.end);
-      return { label: day ? d.toLocaleDateString(undefined, { day: "2-digit", month: "short" }) : d.getHours() + ":00", value: b.value,
+      return { label: day ? d.toLocaleDateString(I18N.locale(), { day: "2-digit", month: "short" }) : d.getHours() + ":00", value: b.value,
         color: b.worst <= 2 ? "#C42B1C" : b.worst === 3 ? "#C27C0E" : "#0F6CBD" };
     }), { height: 170, empty: "No events in this range" });
   }
@@ -143,7 +143,7 @@
             // Live refresh redraws only when something new arrived, so filters and paging stay put.
             var changed = !data || r.events.length !== data.events.length || (r.events[0] && data.events[0] && r.events[0].record !== data.events[0].record);
             data = r;
-            stamp.textContent = "Updated " + new Date().toLocaleTimeString();
+            stamp.textContent = "Updated " + new Date().toLocaleTimeString(I18N.locale());
             if (changed || !table) draw();
           }, function (e) {
             el.querySelector("#ev-body").innerHTML = UI.errorBox(e);

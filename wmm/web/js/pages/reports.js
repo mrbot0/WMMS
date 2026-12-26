@@ -90,7 +90,7 @@
       var noteTimer = null;
       form.notes.addEventListener("input", function () {
         clearTimeout(noteTimer);
-        noteTimer = setTimeout(function () { remember("reportNotes", form.notes.value); el.querySelector("#notes-saved").textContent = "Draft saved " + new Date().toLocaleTimeString() + "."; }, 600);
+        noteTimer = setTimeout(function () { remember("reportNotes", form.notes.value); el.querySelector("#notes-saved").textContent = "Draft saved " + new Date().toLocaleTimeString(I18N.locale()) + "."; }, 600);
       });
       el.querySelector(".phrases").addEventListener("click", function (e) {
         var b = e.target.closest("[data-phrase]");

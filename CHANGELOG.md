@@ -3,6 +3,27 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.19.0 — 2026-12-26
+
+**Clearer: what to do now, in your language.**
+
+- **To do now**, at the top of the dashboard (`wmm/agent/nextstep.py`): one thing, one button. In order: Windows waits for a
+  restart, C: almost full, antivirus or firewall off, a check older than two weeks, then the most useful improvement. The
+  restart and the free space are read at that moment, not from the last scan. **Later** hides the card until tomorrow.
+- **Boost** is next to it; the ten checks open on request.
+- **Since your last visit**: tools that ran by themselves, space freed, failures, programs installed or updated, areas that
+  changed (`GET /plus/changes?since=`).
+- **Undo in the message** after a change: startup items, services, registry values, process priority, and every tool that
+  changed values it can put back. The same undo stays in History.
+- **The outcome in one sentence** in the message, in Activity and in History.
+- **Glossary**: more than 40 technical words are underlined with dots; resting on one, or tapping it, explains it. The full
+  list is in the command palette and in every page guide. Settings › Appearance turns it off.
+- **Automatic check**: areas not checked for a week are scanned one at a time, only when the console runs as administrator
+  and only after the first scan. Settings › Behaviour changes the days or turns it off.
+- Dates, times and decimals follow the language of the console, not the one of the browser. The Italian check of the tests
+  now fails on short texts too, and on a date in the wrong language.
+- The top bar gives up its extras (labels, live values) before it cuts the title.
+
 ## 2.18.0 — 2026-12-26
 
 **An update of the console that cannot leave it broken** (`wmm/swap.py`).

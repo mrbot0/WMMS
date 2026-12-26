@@ -147,7 +147,7 @@
             UI.withRestorePoint("/services/audit/apply", { services: finali, confirmed: confermati }).then(function (r) {
               if (r && r.preview) UI.toast("Preview mode: nothing was changed.", "info");
               else {
-                if (r.changed.length) UI.toast(r.changed.length + " service(s) changed.", "ok");
+                if (r.changed.length) Clarity.changed(r.changed.length + " service(s) changed.", r);
                 if (r.failed.length) UI.toast("Not changed, their program protects them: " + r.failed.join(", "), "warning");
               }
               return analyse(true);

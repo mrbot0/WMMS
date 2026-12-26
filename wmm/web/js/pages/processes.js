@@ -118,7 +118,8 @@
         },
         priority: function (p, value) {
           API.post("/processes/" + p.pid + "/priority", { name: p.name, priority: value }).then(function (r) {
-            UI.toast(r.preview ? "Preview mode: priority not changed." : "Priority of " + p.name + " changed.", r.preview ? "info" : "ok");
+            UI.toast(r.preview ? "Preview mode: priority not changed." : "Priority of " + p.name + " changed.", r.preview ? "info" : "ok",
+              r.previous && !r.preview ? { label: "Undo", run: function () { return API.post("/processes/" + p.pid + "/priority", { name: p.name, priority: r.previous }).then(function () { UI.toast("Undone: the PC is back as before.", "ok"); }); } } : null);
             refresh();
           }, function (e) { UI.toast(e.message, "error"); });
         },
@@ -383,7 +384,7 @@
             var shell = rows.filter(function (p) { return p.name.toLowerCase() === "explorer.exe" && p.user; })[0];
             me = shell ? shell.user.toLowerCase() : "";
           }
-          el.querySelector("#tm-time").textContent = "Updated " + new Date().toLocaleTimeString();
+          el.querySelector("#tm-time").textContent = "Updated " + new Date().toLocaleTimeString(I18N.locale());
           if (table && bodyEl.querySelector("#tm-table")) {
             // An open priority menu would close on redraw: wait for the next tick.
             var busy = document.activeElement && bodyEl.contains(document.activeElement) && document.activeElement.tagName === "SELECT";
@@ -416,7 +417,7 @@
         var line = function (p) { return "- " + p.name + " (PID " + p.pid + "): CPU " + p.cpu + "%, memory " + p.memory_mb + " MB" + (p.company ? " · " + p.company : ""); };
         var byCpu = rows.slice().sort(function (a, b) { return b.cpu - a.cpu; }).slice(0, 10);
         var byMem = rows.slice().sort(function (a, b) { return b.memory_mb - a.memory_mb; }).slice(0, 10);
-        App.copyText(["Top 10 by CPU (" + new Date().toLocaleTimeString() + "):"].concat(byCpu.map(line), ["", "Top 10 by memory:"], byMem.map(line)).join("\n"), "Top processes");
+        App.copyText(["Top 10 by CPU (" + new Date().toLocaleTimeString(I18N.locale()) + "):"].concat(byCpu.map(line), ["", "Top 10 by memory:"], byMem.map(line)).join("\n"), "Top processes");
       });
       App.onLeave(function () { clearInterval(timer); });
       loop();

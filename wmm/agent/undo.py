@@ -182,6 +182,19 @@ def before_power(sub: str, setting: str) -> None:
         _safe(lambda: journal.record_other("power", ident, read_power(ident)))
 
 
+def before_services(nomi: Sequence[str]) -> None:
+    """The start type of services about to change (2.19)."""
+    journal = _journal()
+    if journal is None:
+        return
+    for nome in nomi:
+        ident = {"name": nome}
+        try:
+            journal.record_other("service", ident, read_service(ident))
+        except Exception:  # like the other readers: the journal never stops the change
+            pass
+
+
 def before_plan() -> None:
     """Called before a fix switches the active power plan."""
     journal = _journal()
@@ -242,6 +255,14 @@ def changed(entries: Sequence[dict]) -> List[dict]:
     """Entries whose value is different now than before the fix."""
     return [v for v in entries if v.get("existed") != v.get("after_existed")
             or (v.get("existed") and (v.get("value") != v.get("after_value") or v.get("type") != v.get("after_type")))]
+
+
+def finished(journal: Journal) -> List[dict]:
+    """What a manual change left different (2.19). The change is already made: a failed reading only means no undo."""
+    try:
+        return changed(journal.with_current())
+    except Exception:
+        return []
 
 
 def describe(voce: dict) -> str:

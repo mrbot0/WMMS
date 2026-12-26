@@ -35,7 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ..agent import (actions, advisor, apps, autostart, restore, collectors, core, events, hardware, health, inventory, live, processes, registry,
                      routines, scheduler, scripts, shutdown)
-from ..agent import accounts, appsettings, custom_tools, verify
+from ..agent import accounts, appsettings, custom_tools, nextstep, undo, verify
 from . import permissions
 from ..agent.jobs import ConfirmationRequired, JobManager, RunInProgress, TaskRegistry
 from ..agent.store import Store
@@ -264,7 +264,10 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
         raccomandazioni = self.recommendations(ultime)
         sistema = self.store.last_scan(self.machine_id, "system")
         dati = lambda a, chiave, predefinito=None: ((ultime[a] or {}).get("data") or {}).get(chiave, predefinito)  # noqa: E731
+        adesso = nextstep.live()
         return {
+            "next": nextstep.steps(adesso, (sistema["data"] if sistema else self.system()).get("security") or {}, scansioni, raccomandazioni),
+            "live": adesso,
             "scores": punteggi, "scanned": scansioni,
             "system": sistema["data"] if sistema else self.system(),
             "recommendations": raccomandazioni[:8], "open_issues": len(raccomandazioni),
@@ -321,7 +324,7 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
         if self.preview:
             self.store.close_run(run_id, "preview", f"{descrizione} (preview: nothing changed)", 0, "")
             return {"ok": True, "preview": True}
-        protezione = None
+        protezione, giornale, modifiche = None, None, []
         if punto and not senza_punto and self.store.settings().get("restore_before_changes") != "0":
             try:
                 protezione = restore.ensure_point(descrizione)
@@ -330,7 +333,12 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
                 # 412: the page offers to go on without a restore point.
                 raise ApiError(412, f"No restore point, nothing was changed. {errore}") from None
         try:
-            esito = cambia() or {}
+            giornale = undo.begin()  # 2.19: what this change touches can be put back from the message and from History
+            try:
+                esito = cambia() or {}
+            finally:
+                undo.end()
+            modifiche = undo.finished(giornale)
             if protezione:
                 esito = dict(esito, restore_point=protezione["seq"])
         except (processes.ControlError, registry.RegistryError, scripts.ScriptError, hardware.MonitorToolError) as errore:
@@ -344,9 +352,8 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
             raise ApiError(500, f"{descrizione} failed: {errore}") from None
         dettaglio = esito.get("backup")
         nota = descrizione + (f" · backup {dettaglio}" if dettaglio else "") + (f" · restore point #{protezione['seq']}" if protezione else "")
-        self.store.close_run(run_id, "ok", nota, 0,
-                             json.dumps(esito, ensure_ascii=False))
-        return dict(esito, ok=True)
+        self.store.close_run(run_id, "ok", nota, 0, json.dumps(esito, ensure_ascii=False), undo=modifiche)
+        return dict(esito, ok=True, run_id=run_id, undo_count=len(modifiche))
 
     def monitor_tool(self, corpo: dict) -> dict:
         """Installs (with winget) and/or starts LibreHardwareMonitor, which publishes CPU, motherboard and fan sensors."""
@@ -383,7 +390,7 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
         if riga["critical"]:
             raise processes.ControlError(f"The priority of {riga['name']} is managed by Windows.")
         return self._logged_change("performance.process_priority", f"Priority of {riga['name']} (PID {pid}) set to {priorita.replace('_', ' ')}",
-                                   lambda: {"output": processes.set_priority(pid, priorita)})
+                                   lambda: {"previous": processes.priority_name(pid), "output": processes.set_priority(pid, priorita)})
 
     def start_process(self, corpo: dict) -> dict:
         programma, argomenti = str(corpo.get("program") or ""), str(corpo.get("arguments") or "")

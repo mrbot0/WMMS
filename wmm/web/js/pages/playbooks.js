@@ -44,7 +44,7 @@
             (readOnly ? UI.kindBadge("report") : UI.riskBadge(p.risk)) + "</div></header>" +
             '<div class="card-body"><p class="muted" style="margin:0 0 10px">' + esc(p.description) + '</p><div class="playbook-meta"><span class="badge">' + p.steps.length + " steps</span>" +
             '<span class="badge">' + UI.icon("clock") + " ~" + Math.max(1, Math.round(p.minutes)) + " min</span>" +
-            '<span class="badge eta" title="If started now">Ends around ' + esc(new Date(Date.now() + Math.max(1, p.minutes) * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) + "</span>" +
+            '<span class="badge eta" title="If started now">Ends around ' + esc(new Date(Date.now() + Math.max(1, p.minutes) * 60000).toLocaleTimeString(I18N.locale(), { hour: "2-digit", minute: "2-digit" })) + "</span>" +
             (last ? '<span class="badge">Last step run ' + esc(UI.relative(last.started)) + "</span>" : "") + "</div>" +
             '<ol class="playbook-steps">' + p.steps.map(function (s) {
               return '<li><span class="grow"><span class="cell-title">' + esc(s.title) + '</span> <span class="cell-sub">· ' + esc(UI.AREA_LABEL[s.area]) + "</span></span>" + UI.riskBadge(s.risk) + "</li>";

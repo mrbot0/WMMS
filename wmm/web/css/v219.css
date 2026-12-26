@@ -1,0 +1,67 @@
+/* 2.19 clarity: "To do now" with Boost at the top of the dashboard, Undo in the messages, the outcome of a run, the news
+   since the last visit, the glossary, and a top bar that gives up its extras before it cuts the title. */
+
+/* ---------- to do now and Boost ---------- */
+.now-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: var(--gap); margin-bottom: var(--gap); align-items: stretch; }
+.now-row > *, .now-row .card { margin: 0; height: 100%; }
+.next-card { display: flex; flex-direction: row; gap: 18px; align-items: flex-start; padding: 22px 24px; border-left: 4px solid var(--accent); }
+.next-card.next-error { border-left-color: var(--error); }
+.next-card.next-warning { border-left-color: var(--warning); }
+.next-card.next-ok { border-left-color: var(--ok); }
+.next-icon { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-3); color: var(--accent); }
+.next-icon .icon { width: 24px; height: 24px; }
+.next-error .next-icon { color: var(--error); }
+.next-warning .next-icon { color: var(--warning); }
+.next-ok .next-icon { color: var(--ok); }
+.next-card small { color: var(--text-3); font-weight: 600; }
+.next-card h2 { font: 600 21px/1.25 var(--font-display); margin: 2px 0 6px; overflow-wrap: anywhere; }
+.next-card p { margin: 0; color: var(--text-2); }
+.next-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 16px; }
+.boost-card .card-head h2 { display: flex; align-items: center; gap: 8px; }
+.boost-card .card-head .icon { width: 18px; height: 18px; color: var(--accent); }
+.boost-compact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.boost-compact p { margin: 0; }
+.boost-compact strong { font-size: 16px; }
+.boost-compact strong::first-letter { text-transform: uppercase; }
+.boost-compact p span { color: var(--text-3); font-size: 12.5px; display: block; }
+.boost-more { margin-top: 14px; }
+.boost-more > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 13px; padding: 4px 0; }
+.boost-more .boost-head p, .boost-more [data-boost-run] { display: none; }
+.now-row:has(.boost-more[open]) { align-items: start; }
+.now-row:has(.boost-more[open]) .next-card { height: auto; }
+
+/* ---------- messages with a button, outcome ---------- */
+.toast .toast-act { flex: none; margin-left: auto; align-self: center; }
+.job-outcome { font-size: 15px; font-weight: 600; margin: 12px 0 4px; }
+
+/* ---------- since your last visit ---------- */
+[data-plus-host] .plus-zone { margin-bottom: var(--gap); }
+.news-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px 20px; }
+.news-list li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.news-list a { color: inherit; overflow-wrap: anywhere; }
+
+/* ---------- glossary ---------- */
+::highlight(glossary) { text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+.gloss-tip { position: fixed; z-index: 90; max-width: min(320px, calc(100vw - 16px)); padding: 10px 13px; border-radius: 10px; background: var(--text); color: var(--surface);
+  font-size: 13px; line-height: 1.45; box-shadow: 0 8px 26px rgba(0, 0, 0, .25); pointer-events: none; }
+.gloss-tip strong { display: block; margin-bottom: 2px; }
+.gloss-find { display: block; margin-bottom: 12px; font-weight: 600; font-size: 13px; }
+.gloss-find input { display: block; width: 100%; margin-top: 5px; }
+.gloss-list { margin: 0; max-height: 52vh; overflow: auto; }
+.gloss-list > div { padding: 9px 2px; border-bottom: 1px solid var(--border); }
+.gloss-list > div[hidden] { display: none; }
+.gloss-list dt { font-weight: 650; }
+.gloss-list dd { margin: 2px 0 0; color: var(--text-2); }
+
+/* ---------- top bar: the title stays whole, the extras go first. Measured on the bar itself, so a wide menu counts too ---------- */
+.main { container: main / inline-size; }
+.topbar-title { flex: 1 1 auto; min-width: 230px; }
+.topbar-meta, .topbar-actions, .search-btn { flex: none; }
+.topbar .btn { white-space: nowrap; }
+@container main (max-width: 1340px) { .topbar { gap: 10px; padding-left: 24px; padding-right: 24px; } .topbar .meta-label, .topbar #btn-print { display: none; } .search-btn { min-width: 0; } .search-btn .label { display: none; } }
+@container main (max-width: 1080px) { .topbar .live-mini, .topbar .device-name { display: none; } }
+@container main (max-width: 960px) { #btn-activity .btn-label { display: none; } }
+@container main (max-width: 860px) { .topbar-meta { display: none; } #btn-scan .btn-label { display: none; } .search-btn .kbd { display: none; } }
+@container main (max-width: 640px) { .topbar { flex-wrap: nowrap; padding-left: 14px; padding-right: 14px; } .topbar-title { min-width: 0; } .topbar-actions { gap: 2px; } }
+@container main (max-width: 520px) { #btn-theme, #btn-help, .topbar-title #page-sub { display: none; } .next-card { padding: 18px 16px; gap: 12px; } }
+@media print { .toasts, .gloss-tip { display: none; } }

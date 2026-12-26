@@ -159,7 +159,7 @@
         // Deleting a key makes a restore point first (and asks when Windows cannot make one).
         var send = op === "delete-key" ? UI.withRestorePoint("/registry/" + op, body) : API.post("/registry/" + op, body);
         return send.then(function (r) {
-          UI.toast(r.preview ? "Preview mode: nothing was written (recorded in History)." : okText + (r.backup ? " Backup: " + r.backup : ""), r.preview ? "info" : "ok");
+          Clarity.changed(r.preview ? "Preview mode: nothing was written (recorded in History)." : okText + (r.backup ? " Backup: " + r.backup : ""), r, r.preview ? "info" : "ok");
           return r;
         }, function (e) { UI.toast(e.message, e.cancelled ? "info" : "error"); throw e; });
       }

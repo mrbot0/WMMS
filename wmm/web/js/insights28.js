@@ -93,7 +93,8 @@
       var acceso = b.getAttribute("data-on") === "1";
       busy(b, true);
       API.post("/startup/" + b.getAttribute("data-boot-toggle") + "/toggle", { enabled: !acceso }).then(function (r) {
-        UI.toast(r.preview ? "Preview mode: nothing changed." : acceso ? "Removed from startup." : "Put back at startup.", "ok");
+        UI.toast(r.preview ? "Preview mode: nothing changed." : acceso ? "Removed from startup." : "Put back at startup.", "ok",
+          r.preview ? null : { label: "Undo", run: function () { b.click(); } });
         b.setAttribute("data-on", acceso ? "0" : "1");
         b.textContent = acceso ? "Put back at startup" : "Remove from startup";
         busy(b, false);

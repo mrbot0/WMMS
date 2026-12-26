@@ -296,6 +296,37 @@
   // Dynamic text: [pattern, replacement or function]. Applied when the exact phrase is not in the dictionary.
   var MONTHS = { Jan: "gen", Feb: "feb", Mar: "mar", Apr: "apr", May: "mag", Jun: "giu", Jul: "lug", Aug: "ago", Sep: "set", Oct: "ott", Nov: "nov", Dec: "dic" };
   var RULES = [
+    [/^(\d+) days old$/, "$1 giorni"],
+    [/^All (\d+) improvements$/, "Tutti i $1 miglioramenti"], [/^What's new in ([\d.]+)$/, "Novità della $1"],
+    // 2.19: short texts with a number or a name
+    [/^(\d+) running$/, "$1 in esecuzione"], [/^(\d+) security finding\(s\)$/, "$1 problemi di sicurezza"], [/^(\d+(?:\.\d+)?%?) of (\d.*)$/, "$1 di $2"], [/^of (\d.*)$/, "di $1"], [/^\/ (\d+) on$/, "/ $1 attivi"],
+    [/^(Expand|Collapse) (.+)$/, function (m, a, r) { return (a === "Expand" ? "Espandi " : "Comprimi ") + r; }],
+    [/^(.+) page$/, function (m, a) { return IT[a] ? "Pagina " + IT[a] : m; }],
+    [/^(Startup & Apps|System Integrity|Updates & Drivers|Performance|Cleanup|Storage|Services|Security|Network): (\d+) \/ 100$/, function (m, a, n) { return (IT[a] || a) + ": " + n + " / 100"; }],
+    [/^the (\d+) improvement\(s\) of this area$/, function (m, n) { return n === "1" ? "il miglioramento di quest'area" : "i " + n + " miglioramenti di quest'area"; }],
+    [/^(.+) · (\d+)% load · (.+)$/, "$1 · carico $2% · $3"], [/^(\d+) GB video memory$/, "$1 GB di memoria video"], [/^User temp: (.+)$/, "Temporanei dell'utente: $1"], [/^(.+) is writable$/, "$1 è scrivibile"],
+    [/^(.+) · (Disconnected|Up)(?: · (.+))?$/, function (m, a, s, r) { return a + " · " + (s === "Up" ? "collegata" : "scollegata") + (r ? " · " + r : ""); }],
+    // 2.19: the outcome of a run in one sentence, to do now, since the last visit
+    [/^(All done|Not everything worked): (.+)\.$/, function (m, a, parts) {
+      return (a === "All done" ? "Tutto fatto: " : "Non tutto ha funzionato: ") + parts.split(", ").map(function (x) {
+        return x.replace(/^(\d+) failed$/, function (y, n) { return n + (n === "1" ? " non riuscito" : " non riusciti"); }).replace(/^(\d+) did not solve the problem$/, function (y, n) { return n + (n === "1" ? " non ha risolto il problema" : " non hanno risolto il problema"); })
+          .replace(/^(\d+) fixed$/, function (y, n) { return n + (n === "1" ? " risolto" : " risolti"); }).replace(/^(\d+) completed$/, function (y, n) { return n + (n === "1" ? " completato" : " completati"); })
+          .replace(/^(\d+) already fine$/, "$1 già a posto").replace(/^(.+) freed$/, "$1 liberati");
+      }).join(", ") + ".";
+    }],
+    [/^Done: (.+) freed\.$/, "Fatto: $1 liberati."],
+    [/^Only (\d+) GB of (\d+) GB are free: updates can fail and the PC slows down\.$/, "Solo $1 GB liberi su $2: gli aggiornamenti possono fallire e il PC rallenta."],
+    [/^The oldest check is (\d+) days old\.$/, "Il controllo più vecchio ha $1 giorni."], [/^then (\d+) more$/, function (m, n) { return n === "1" ? "poi un'altra cosa" : "poi altre " + n + " cose"; }],
+    [/^(\d+) tools ran(?:, (\d+) by themselves)?$/, function (m, n, s) { return (n === "1" ? "1 strumento eseguito" : n + " strumenti eseguiti") + (s ? ", " + s + " da soli" : ""); }],
+    [/^Installed or updated: (.+)$/, "Installato o aggiornato: $1"], [/^New: (.+)$/, function (m, a) { return "Novità: " + a.split("; ").map(function (x) { return translate(x) || x; }).join("; "); }],
+    [/^You were here (.+)\.$/, function (m, a) { return "Eri qui " + (translate(a) || a) + "."; }],
+    [/^(\d+) checks on what slows a PC down$/, "$1 controlli su ciò che rallenta un PC"],
+    [/^Updated (.+?) · oldest area scan (.+)$/, function (m, a, b) { return "Aggiornato alle " + a + " · controllo più vecchio " + (translate(b) || b); }],
+    [/^Checking again (\d+) areas not checked for more than (\d+) days\.$/, function (m, n, g) { return "Ricontrollo " + (n === "1" ? "un'area non controllata" : n + " aree non controllate") + " da più di " + (g === "1" ? "un giorno." : g + " giorni."); }],
+    [/^Areas not checked for (\d+) day\(s\) are scanned by themselves\.$/, function (m, n) { return "Le aree non controllate da " + (n === "1" ? "un giorno" : n + " giorni") + " vengono scansionate da sole."; }],
+    [/^(.+) can be changed by standard users: schedules are disabled\. (.+)$/, function (m, a, b) { return a + " può essere modificato dagli utenti normali: le pianificazioni sono disattivate. " + (translate(b) || b); }],
+    [/^(\d+) tools available \((.+)\)$/, "$1 strumenti disponibili ($2)"], [/^(\d+) modules in (\d+) slots · board maximum (.+)$/, "$1 moduli in $2 slot · massimo della scheda $3"],
+    [/^Machine ID: (.+)$/, "ID macchina: $1"], [/^(Startup & Apps|System Integrity|Updates & Drivers|Performance|Cleanup|Storage|Services|Security|Network) · (.+)$/, function (m, a, r) { return (IT[a] || a) + " · " + r; }],
     [/^(\d+) (access points|automatic|connected now|enabled|errors|found|installations|installed|jobs waiting|online|successful|turned off|values|subkeys|steps|runs|threads|cores)$/, function (m, n, w) {
       return n + " " + { "access points": "punti di accesso", automatic: "automatici", "connected now": "collegati ora", enabled: "attivi", errors: "errori", found: "trovati", installations: "installazioni",
         installed: "installati", "jobs waiting": "lavori in attesa", online: "in linea", successful: "riuscite", "turned off": "spenti", values: "valori", subkeys: "sottochiavi", steps: "passaggi", runs: "esecuzioni",
@@ -591,6 +622,11 @@
     [/^(\d+)\. (.+)$/, function (m, n, a) { var t = translate(a); return t == null ? m : n + ". " + t; }],
     // "Programs (90)", "Security (9)": translate the label, keep the count.
     [/^(.+?) \(([\d.,]+(?: [KMGT]?B)?)\)$/, function (m, label, n) { return IT[label] ? IT[label] + " (" + n + ")" : m; }],
+    // "Last scan 5 days ago · 2 Nov": each part by itself, when nothing above knows the whole.
+    [/^.+ · .+$/, function (m) {
+      var known = false, out = m.split(" · ").map(function (p) { var t = translate(p); if (t != null) known = true; return t == null ? p : t; });
+      return known ? out.join(" · ") : m;
+    }],
     // "Label:" and "Label…": the same phrase with punctuation.
     [/^(.+?)([:…])$/, function (m, label, p) { return IT[label] ? IT[label] + p : m; }],
     [/^([^:]+): ([\d.,]+(?: [KMGT]?B| ms| GB)?(?: \([\d.,]+%\))?)$/, function (m, label, n) { return IT[label] ? IT[label] + ": " + n : m; }],  // bars and slices of a chart
@@ -602,7 +638,7 @@
   var ATTRS = ["title", "placeholder", "aria-label", "data-tip"];
 
   // 2.11: the browser check sets wmm.i18nAudit and reads I18N.misses(): the English text left untranslated on screen.
-  var AUDIT = false, MISSES = {};
+  var AUDIT = false, MISSES = {}, MADE = {};
   try { AUDIT = localStorage.getItem("wmm.i18nAudit") === "1"; } catch (e) { /* storage unavailable */ }
   function translate(text) {
     var core = text.trim();
@@ -613,7 +649,8 @@
       var t = core.replace(RULES[i][0], RULES[i][1]);
       if (t !== core) out = t;
     }
-    if (out == null && AUDIT) MISSES[core] = (MISSES[core] || 0) + 1;
+    if (AUDIT && out != null) MADE[out.trim()] = true;
+    if (out == null && AUDIT && !MADE[core]) MISSES[core] = (MISSES[core] || 0) + 1;
     return out == null ? null : text.replace(core, out);
   }
   function skipped(el) { return !!(el && el.closest && el.closest(SKIP)); }
@@ -623,9 +660,14 @@
       if (v) { var t = translate(v); if (t != null && t !== v) el.setAttribute(a, t); }
     });
   }
+  // Decimal comma, only for a number followed by its unit: versions, addresses and codes keep their dots.
+  var DECIMAL = /(^|[^\d.,\w])([+-]?\d+)\.(\d{1,2})(?=\s?(?:%|°C|GB|MB|KB|TB|kB|ms|GHz|MHz|kWh|Mbps|Mb\/s|MB\/s|KB\/s|W|V|s|h)(?![\w]))/g;
+  function comma(s) { return s.indexOf(".") < 0 ? s : s.replace(DECIMAL, "$1$2,$3"); }
   function text(node) {
-    var t = translate(node.nodeValue);
-    if (t != null && t !== node.nodeValue) node.nodeValue = t;
+    var before = node.nodeValue, t = translate(before);
+    if (t == null) t = before;
+    t = comma(t);
+    if (t !== before) { if (AUDIT) MADE[t.trim()] = true; node.nodeValue = t; }
   }
   function translateNode(node) {
     if (node.nodeType === 3) { if (!skipped(node.parentNode)) text(node); return; }
@@ -661,6 +703,12 @@
 
   window.I18N = {
     lang: function () { return lang; },
+    // 2.19: dates, times and numbers follow the language of the console, not the one of the browser.
+    locale: function () {
+      if (lang === "it") return "it-IT";
+      var mine = (navigator.languages || [navigator.language || ""]).filter(function (l) { return /^en\b/i.test(l); })[0];
+      return mine || "en-GB";
+    },
     choice: function () { return pref || "auto"; },
     set: function (value) {
       try { localStorage.setItem("wmm.lang", JSON.stringify(value === "auto" ? null : value)); } catch (e) { /* storage unavailable */ }

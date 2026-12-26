@@ -256,7 +256,7 @@
         var mesi = [], adesso = new Date();
         for (var i = 11; i >= 0; i--) {
           var t = new Date(adesso.getFullYear(), adesso.getMonth() - i, 1), k = t.getFullYear() + "-" + (t.getMonth() < 9 ? "0" : "") + (t.getMonth() + 1);
-          mesi.push({ label: t.toLocaleDateString(undefined, { month: "short", year: "2-digit" }), value: d.months[k] || 0 });
+          mesi.push({ label: t.toLocaleDateString(I18N.locale(), { month: "short", year: "2-digit" }), value: d.months[k] || 0 });
         }
         out.innerHTML = '<div class="grid grid-3">' + UI.kpi("Updates", Components.num(d.updates.length), "in the history", "info") +
           UI.kpi("Failed", Components.num(d.failed), "", d.failed ? "warning" : "ok") + UI.kpi("Last", d.last ? UI.formatDate(d.last) : "—", "", "info") + "</div>" +
@@ -392,7 +392,11 @@
   }
 
   var PAGES = {
-    dashboard: function (c, App) { var z = zoneOf(c, true); changes(z, App); goals(z, App); },
+    dashboard: function (c, App) {
+      var z = zoneOf(c);  // right under "To do now"
+      goals(z, App);
+      Clarity.news(z, App).then(function (shown) { if (!shown) changes(z, App); });
+    },
     performance: function (c, App) { slowNow(zoneOf(c, true), App); },
     storage: function (c, App) { var z = zoneOf(c); diskForecast(z); folderMap(z, App); duplicates(z, App); forgotten(z, App); },
     apps: function (c, App) { recentInstalls(zoneOf(c), App); },

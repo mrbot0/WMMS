@@ -79,7 +79,7 @@
         for (var i = span - 1; i >= 0; i--) {
           var d = new Date(Date.now() - i * 86400e3);
           index[dayKey(d)] = days.length;
-          days.push(d.toLocaleDateString(undefined, { day: "2-digit", month: "short" }));
+          days.push(d.toLocaleDateString(I18N.locale(), { day: "2-digit", month: "short" }));
         }
         var stacks = STATUS_COLORS.map(function (s) { return { name: s[1], color: s[2], values: days.map(function () { return 0; }) }; });
         runs.forEach(function (r) {
@@ -151,7 +151,8 @@
             { key: "action", title: "Action", value: function (r) { return title(r.action_id); }, render: function (r) { return '<span class="cell-title">' + esc(title(r.action_id)) + "</span>"; } },
             { key: "area", title: "Area", value: function (r) { return UI.AREA_LABEL[r.area] || r.area; } },
             { key: "origin", title: "Origin", value: function (r) { return UI.ORIGIN_LABEL[r.origin] || r.origin; } },
-            { key: "status", title: "Result", render: function (r) { return UI.statusBadge(r.status); } },
+            { key: "status", title: "Result", render: function (r) {
+              return UI.statusBadge(r.status) + '<div class="cell-sub">' + esc(Clarity.sentence(r)) + "</div>"; } },
             { key: "note", title: "Note", render: function (r) { return '<span class="cell-sub">' + esc(r.note || "") + "</span>"; } },
             { key: "bytes_freed", title: "Freed", cls: "num", render: function (r) { return r.bytes_freed ? esc(UI.formatBytes(r.bytes_freed)) : "—"; } },
             { key: "verify", title: "Verified", value: function (r) { return r.verify ? r.verify.verdict : ""; }, render: function (r) {

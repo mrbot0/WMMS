@@ -74,8 +74,8 @@
         }
         var due = new Date(t.due * 1000);
         return '<section class="card timer-card active"><div class="timer-head"><div class="timer-ring" style="--p:0%"><span data-timer-left>' + clock(t.remaining) + "</span></div><div>" +
-          "<h2>" + (t.action === "restart" ? "Restart" : "Shutdown") + ' planned</h2><p class="muted">At ' + esc(due.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) +
-          " (" + esc(due.toLocaleDateString()) + ") · set for " + t.minutes + " minutes. Save your work before then.</p>" +
+          "<h2>" + (t.action === "restart" ? "Restart" : "Shutdown") + ' planned</h2><p class="muted">At ' + esc(due.toLocaleTimeString(I18N.locale(), { hour: "2-digit", minute: "2-digit" })) +
+          " (" + esc(due.toLocaleDateString(I18N.locale())) + ") · set for " + t.minutes + " minutes. Save your work before then.</p>" +
           '<div class="timer-quick">' + UI.button("+15 min", 'data-add="15"' + (can ? "" : " disabled"), "btn-sm", "clock") + UI.button("+1 h", 'data-add="60"' + (can ? "" : " disabled"), "btn-sm", "clock") +
           UI.button("Cancel", "data-timer-cancel" + (can ? "" : " disabled"), "btn-sm btn-danger", "x") + "</div></div></div>" +
           '<details class="timer-change"><summary>Change the time or the action</summary>' + timerForm(t, can) + "</details></section>";

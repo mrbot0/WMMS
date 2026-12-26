@@ -143,7 +143,8 @@
     var body = '<p class="modal-text">' + esc(g.intro) + '</p><ol class="guide-steps">' + g.steps.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>" +
       (g.tips && g.tips.length ? '<div class="callout callout-info">' + UI.icon("info") + "<div>" + g.tips.map(esc).join("<br>") + "</div></div>" : "") +
       (cat && page.indexOf("cat-") !== 0 ? '<p class="muted small">Part of <a href="#/cat-' + cat.id + '" data-close-modal>' + esc(cat.title) + "</a>: " + esc(cat.text) + "</p>" : "") +
-      '<label class="check" style="margin-top:8px"><input type="checkbox" id="guides-on"' + (enabled() ? " checked" : "") + "> Show a short tip the first time a page opens</label>";
+      '<label class="check" style="margin-top:8px"><input type="checkbox" id="guides-on"' + (enabled() ? " checked" : "") + "> Show a short tip the first time a page opens</label>" +
+      '<p><button type="button" class="btn btn-sm btn-ghost" data-glossary>' + UI.icon("info") + "Glossary: technical words explained</button></p>";
     var done = UI.modal("Guide · " + title(page), body, [
       { label: "Take the tour", cls: "btn-ghost", value: function () { return "tour"; } },
       { label: "User guide", cls: "", value: function () { return "support"; } },

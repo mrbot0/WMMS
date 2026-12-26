@@ -65,6 +65,32 @@ def from_the_app(testo: str) -> bool:
     return any(p in _SOURCE for p in pezzi)
 
 
+# Names, units and codes that are the same in both languages.
+SAME = {"Windows", "Dashboard", "Boost", "Backup", "Computer", "Hardware", "Software", "Driver", "Server", "Client", "Router", "Password", "Online", "Offline", "Email", "Script",
+        "Browser", "Firewall", "Playbook", "Defender", "Microsoft", "Antivirus", "Audio", "BitLocker", "Cloudflare 1.1.1.1", "Desktop", "English", "Firmware", "Google 8.8.8.8", "Italiano",
+        "Microsoft Defender", "Provider", "Secure Boot", "Segoe UI", "Slot", "Windows Firewall", "Windows Maintenance Manager", "Windows Update"}
+
+
+def short_literals():
+    """Every text written in the JavaScript of the console: a miss equal to one of them was simply never translated."""
+    radice, fuori = Path(__file__).resolve().parent.parent / "wmm" / "web" / "js", set()
+    for f in radice.rglob("*.js"):
+        if f.name.startswith("i18n"):
+            continue
+        testo = re.sub(r"\bdata-no-i18n[^>]*>[^<]*<", "", f.read_text(encoding="utf-8"))
+        for doppi, singoli in re.findall(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'', testo):
+            pezzo = doppi or singoli
+            fuori.add(pezzo.strip())
+            fuori.update(p.strip() for p in re.findall(r"(?:^|>)([^<>]+)(?=<|$)", pezzo))
+    return fuori
+
+
+def left_in_english(misses):
+    """2.19: short texts too (one word is enough), not only the sentences of the first check."""
+    scritti = short_literals()
+    return [m for m in misses if m in scritti and m not in SAME and not re.search(r"^[~<]? ?\d+ min$|[àèìòù]", m) and re.search(r"[a-z]{3}", m) and not re.search(r"^[a-z_]+$|https?:|\.\w{2,4}$|[\\/_@=]", m)]
+
+
 def analyses():
     """Services and programs of every kind, so every text of the analyses is on screen: the same on every PC, and quick."""
     from wmm.agent import process_audit, service_audit
@@ -163,6 +189,7 @@ class Console(unittest.TestCase):
         noti = set(json.loads(I18N_BASELINE.read_text(encoding="utf-8"))) if I18N_BASELINE.exists() else set()
         nuovi = [s for s in esito.get("untranslated", []) if s not in noti and from_the_app(s)]
         self.assertEqual(nuovi, [], "English text without Italian: add it to wmm/web/js/i18n_pages.js")
+        self.assertEqual(left_in_english(esito.get("misses", [])), [], "short English texts without Italian: add them to wmm/web/js/i18n_pages.js")
 
 
 if __name__ == "__main__":
