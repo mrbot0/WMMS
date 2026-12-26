@@ -2,6 +2,7 @@
 files, earlier versions and the file search. Folders are made under the temporary folder; no setting of this PC
 changes: power plans, registry and shadow copies are given by the tests."""
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -312,6 +313,11 @@ class FramesTests(unittest.TestCase):
         self.assertFalse(Path(visto[0][visto[0].index("--output_file") + 1]).parent.exists())
 
 
+def as_written(sddl):
+    """Windows writes the built-in Administrator (the account of the CI) as LA instead of its SID."""
+    return re.sub(r"S-1-5-21-[\d-]+-500(?=\))", "LA", sddl)
+
+
 class MoverTests(Folder):
     def setUp(self):
         super().setUp()
@@ -436,7 +442,7 @@ class MoverTests(Folder):
         acl.set_list(self.game.parent, acl.renewed("D:AI", self.game.parent))  # meanwhile the folder above changed
         self.assertEqual(self.move(self.mover(), back=mover.moved(self.data)[0]["id"])["error"], "")
         self.assertEqual({p: acl.sddl(self.game / p) for p in prima if p}, {p: v for p, v in prima.items() if p})
-        self.assertEqual(acl.sddl(self.game), f"D:AI(A;OICIID;FA;;;{io})")
+        self.assertEqual(acl.sddl(self.game), as_written(f"D:AI(A;OICIID;FA;;;{io})"))
 
     def test_a_link_put_inside_while_it_is_copied(self):
         def copia(da, a, ferma):
@@ -481,7 +487,7 @@ class MoverTests(Folder):
         nuova = f"D:P(A;OICI;FA;;;{acl.current_user_sid()})(A;OICI;0x1200a9;;;S-1-5-19)"
         acl.set_list(self.target, nuova)
         self.assertEqual(self.move(self.mover(), back=mover.moved(self.data)[0]["id"])["error"], "")
-        self.assertEqual(acl.explicit(acl.sddl(self.game)), acl.explicit(nuova).replace("S-1-5-19", "LS"))
+        self.assertEqual(acl.explicit(acl.sddl(self.game)), as_written(acl.explicit(nuova).replace("S-1-5-19", "LS")))
 
     def test_copy_follows_no_link_and_keeps_dates(self):
         copia = self.dir / "copy"
