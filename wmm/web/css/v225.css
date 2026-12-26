@@ -126,14 +126,23 @@ a.sr-only:focus { position: fixed; left: 12px; top: 10px; z-index: 200; width: a
 .card.collapsed > .card-size { display: none; }
 .cards-dragging { user-select: none; cursor: grabbing; }
 .cards-dragging .card-grip { cursor: grabbing; }
-.card-moving { opacity: .6; outline: 2px dashed var(--accent); outline-offset: 2px; }
-.cards-zone { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); reading-flow: grid-order; }
-.cards-zone.cards-columns { grid-auto-rows: 4px; row-gap: 0; align-items: start; grid-auto-flow: row dense; reading-flow: grid-rows; }  /* a card fills the hole beside a wider one */
-.cards-zone > .cards-piece, .cards-through > .cards-piece { margin: 0 !important; min-width: 0; }
+.cards-dragging iframe { pointer-events: none; }
+.card-moving { opacity: .5; outline: 2px dashed var(--accent); outline-offset: 2px; }
+.card-dropped { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-ghost, .card-line, .card-frame { position: fixed; left: 0; top: 0; z-index: 90; pointer-events: none; }
+.card-ghost { display: flex; align-items: center; gap: 8px; max-width: 320px; padding: 9px 14px 9px 10px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 13.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-lg); }
+.card-ghost .icon { width: 16px; height: 16px; flex: none; }
+.card-line { border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.card-frame { display: grid; place-items: end; padding: 8px 12px; border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); font-weight: 600; font-size: 13px; }
+/* The rows and the places come from cards225.js. The distances are margins, so a row between two cards costs nothing. */
+.cards-zone { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 var(--gap); align-items: stretch; align-content: start; reading-flow: grid-order; }
+#scroller:has(.cards-zone) { overflow-anchor: none; }
+#scroller.cards-settling { overflow-x: hidden; }
+.cards-zone > .cards-piece, .cards-through > .cards-piece { margin-left: 0 !important; margin-right: 0 !important; min-width: 0; }
+.cards-piece:not(.sized) { height: auto !important; }  /* the place gives the height, not the other way round */
 .cards-through:not([hidden]):not(.tab-hidden) { display: contents; }
-.cards-piece:empty { display: none; }
-.cards-zone.cards-one .cards-piece { grid-column: 1 / -1 !important; }
-.cards-piece.sized { align-self: start; }
+.cards-piece.sized, .cards-piece.cards-own { align-self: start; }
 .cards-piece.sized > .card-body { overflow: auto; min-height: 0; }
 .cards-piece.sized .table-wrap, .cards-piece.sized .recs, .cards-piece.sized .scroll-area { max-height: none; }
 .cards-piece.sized.collapsed { height: auto !important; }
@@ -142,7 +151,7 @@ a.sr-only:focus { position: fixed; left: 12px; top: 10px; z-index: 200; width: a
 @media (max-width: 700px) { .card-size { display: none; } }
 @media (hover: none) and (min-width: 701px) { .card-grip, .card-size { opacity: 1; } }
 @media (max-width: 700px) { .card-grip { display: none; } }
-@media print { .card-grip, .card-size, .cards-note { display: none !important; } }
+@media print { .card-grip, .card-size, .cards-note { display: none !important; } .cards-zone { display: flex; flex-direction: column; } }
 
 /* ---------- the bars above and below the page: what matters less goes first ---------- */
 #page-title { display: block; }  /* a long name ends with three dots */

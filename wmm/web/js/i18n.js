@@ -706,6 +706,7 @@
     [/^Remove the hosts line (.+)$/, "Togli la riga del file hosts $1"], [/^Put back the hosts line (.+)$/, "Rimetti la riga del file hosts $1"],
     [/^Remove the antivirus exclusion (.+)$/, "Togli l'esclusione dell'antivirus $1"], [/^Put back the antivirus exclusion (.+)$/, "Rimetti l'esclusione dell'antivirus $1"],
     [/^Put back the start type of (.+) \((\w+)\)$/, "Rimetti il tipo di avvio di $1 ($2)"], [/^Put back the proxy setting (.+)$/, "Rimetti l'impostazione proxy $1"],
+    [/^(.+) (\(HTTP \d+\))$/, function (m, a, code) { var t = translate(a); return t == null ? m : t + " " + code; }],  // api.js adds the code to an error
     [/^(\d+)\. (.+)$/, function (m, n, a) { var t = translate(a); return t == null ? m : n + ". " + t; }],
     // "Programs (90)", "Security (9)": translate the label, keep the count.
     [/^(.+?) \(([\d.,]+(?: [KMGT]?B)?)\)$/, function (m, label, n) { return IT[label] ? IT[label] + " (" + n + ")" : m; }],

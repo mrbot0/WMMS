@@ -3,6 +3,27 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.25.1 — 2026-12-26
+
+**The cards of a page, fixed: they move and resize without breaking it.**
+
+- **What happened**: in 2.25.0 the height of a card was measured and written back into the grid. A card that fills its place
+  (the first two of the Dashboard) grew at every pass, thousands of pixels in a few seconds, and the log of the page filled
+  with "ResizeObserver loop completed with undelivered notifications". The cards also changed place under the pointer while
+  you dragged, and the ones beside a tall card were stretched.
+- **Now** (`cards225.js`, written again): a page is made of rows, columns and cards. The browser gives the rows their height,
+  which never comes back into the calculation. While you drag the page stands still: a blue line shows where the card goes, a
+  frame shows the new size, and the change is made when you let go. Esc leaves everything as it was. The cards you do not
+  move stay as they are.
+- A page read again while a card is in the air (the Dashboard does it every minute) no longer leaves the drag hanging.
+- The arrangements made with 2.25.0 are kept. On a narrow window the rows do what the grids of the pages do by themselves,
+  and a card goes where the line is on the page as you see it. When the line is out of sight, nothing moves.
+- That notice of the browser stays in the list of errors, without a red message: the browser only puts off a measure.
+- An error of the agent that ends with its code, like "(HTTP 409)", is translated too.
+- `tests/e2e/everyone_check.js arrange` and `narrow` move a card on every page and tab with the effects on, and fail if
+  something moves before the button is let go, if the card is not where the line was, if something covers something else, goes
+  out of the page, goes on growing or writes an error in the log.
+
 ## 2.25.0 — 2026-12-26
 
 **For everyone: simple words, cards you arrange, the whole console with the keyboard and on a phone.**
