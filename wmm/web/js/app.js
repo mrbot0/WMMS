@@ -44,7 +44,15 @@
     "updates.pause": { id: "updates.pause", title: "Updates of Windows paused", area: "updates", risk: "moderate" },
     "updates.driver_backup": { id: "updates.driver_backup", title: "Copy of the drivers", area: "updates", risk: "safe" },
     "updates.driver_restore": { id: "updates.driver_restore", title: "Drivers put back from a copy", area: "updates", risk: "high" },
-    "updates.driver_delete": { id: "updates.driver_delete", title: "Copy of the drivers deleted", area: "updates", risk: "moderate" }
+    "updates.driver_delete": { id: "updates.driver_delete", title: "Copy of the drivers deleted", area: "updates", risk: "moderate" },
+    "printers.default": { id: "printers.default", title: "Default printer changed", area: "services", risk: "safe" },
+    "printers.pause": { id: "printers.pause", title: "Printer paused", area: "services", risk: "safe" },
+    "printers.resume": { id: "printers.resume", title: "Printer resumed", area: "services", risk: "safe" },
+    "printers.purge": { id: "printers.purge", title: "Print queue emptied", area: "services", risk: "moderate" },
+    "printers.test": { id: "printers.test", title: "Test page printed", area: "services", risk: "safe" },
+    "printers.remove": { id: "printers.remove", title: "Printer removed", area: "services", risk: "high" },
+    "printers.job": { id: "printers.job", title: "Document in a print queue", area: "services", risk: "safe" },
+    "integrity.rescue": { id: "integrity.rescue", title: "Rescue menu on a USB drive", area: "integrity", risk: "safe" }
   };
   var state = { info: null, actions: {}, page: null, job: null, poll: null, rendering: 0, scores: {}, scanned: {}, leave: [], scanning: false, connected: true,
     scrollPos: {}, playbooks: [] };
@@ -740,7 +748,9 @@
       ["Who used the webcam and the microphone", "camera", "camera privacy spy location permissions apps", "security?tab=privacy"], ["Was my password stolen?", "lock", "pwned breach leak hacked check", "security?tab=privacy"],
       ["Uninstall several programs together", "trash", "remove bulk delete leftovers", "apps?tab=programs"], ["Programs for a new PC", "download", "install pack ninite winget firefox chrome", "apps?tab=newpc"],
       ["Move to a new PC", "sparkle", "transfer migrate wifi printers settings old", "apps?tab=newpc"], ["Remove an update of Windows", "history", "uninstall kb rollback pause", "updates?tab=installed"],
-      ["Copy of the drivers", "download", "backup restore export reinstall", "updates?tab=drivers"]].forEach(function (c) {
+      ["Copy of the drivers", "download", "backup restore export reinstall", "updates?tab=drivers"],
+      ["Printers and documents that wait", "printer", "print queue spooler stuck paper default test page", "hardware?tab=printers"], ["Try the keyboard, the webcam, the screen, the audio", "check", "test devices microphone speakers mouse touch pixel used pc", "hardware?tab=try"],
+      ["How long is this PC used, and by whom?", "users", "screen time usage hours children programs on off", "performance?tab=usage"], ["Make a USB drive for the day the PC does not start", "usb", "rescue recovery boot emergency repair winre", "integrity?tab=rescue"]].forEach(function (c) {
       if (!window.Auth || Auth.canSee(c[3].split("?")[0])) list.push({ group: "Commands", title: c[0], icon: c[1], keywords: c[2], run: function () { location.hash = "#/" + c[3]; } });
     });
     list.push({ group: "Commands", title: "Scan all areas", icon: "refresh", run: scanAll });

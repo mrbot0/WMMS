@@ -228,7 +228,8 @@
         '<div id="hw-kpis" class="grid grid-4">' + Components.skeleton() + "</div>" +
         '<div class="grid" data-tab-group="sensors">' + UI.card("Temperatures and fans", '<div id="hw-sensors">' + Components.skeleton() + "</div>",
           '<span class="muted small" id="hw-sensor-time"></span><button class="btn btn-sm" type="button" id="hw-pause">' + UI.icon("clock") + "Pause</button>", "hw-sensor-card") + "</div>" +
-        '<div class="grid" id="ins-trends"></div>' + '<div id="hw-body" data-tab-host>' + Components.skeleton() + "</div></div>";
+        '<div class="grid" id="ins-trends"></div>' + '<div id="hw-body" data-tab-host><div data-tab-group="components">' + Components.skeleton() + '</div><div data-tab-group="devices">' + Components.skeleton() + "</div></div>" +
+        '<div data-tab-group="components" data-plus-host></div>' + Devices223.html + Help223.printers.html + "</div>";
       Insights.trends(el.querySelector("#ins-trends"));
 
       function kpis() {
@@ -308,14 +309,18 @@
           ]
         });
         kpis();
-        // Tabs: live sensors, then the components, then the full device list; the summary figures stay above.
-        if (Components.store("pageTabs") !== false) {
-          UI.pageTabs(el.querySelector(".hw-page"), "hardware", [
-            { id: "sensors", label: "Temperatures and fans", icon: "thermometer" },
-            { id: "components", label: "Components", icon: "hardware" },
-            { id: "devices", label: "All devices", icon: "search" }
-          ], { sharedHead: true });
-        }
+        tabs();
+      }
+      // Tabs: live sensors, then the components, then the full device list; the summary figures stay above. The last two
+      // (2.23) do not wait for the list of the components.
+      function tabs() {
+        if (Components.store("pageTabs") === false) return;
+        UI.pageTabs(el.querySelector(".hw-page"), "hardware", [
+          { id: "sensors", label: "Temperatures and fans", icon: "thermometer" },
+          { id: "components", label: "Components", icon: "hardware" },
+          { id: "devices", label: "All devices", icon: "search" },
+          Devices223.TAB, Help223.printers.TAB
+        ], { sharedHead: true });
       }
       function load(fresh) {
         var body = el.querySelector("#hw-body");
@@ -396,6 +401,9 @@
         if (e.target.closest("#hw-copy") && data) copy(summary(data, sensors), "Summary copied, without serial numbers: paste it in a ticket or a forum.");
       });
 
+      tabs();
+      Devices223.render(el, App);
+      Help223.printers.render(el);
       pollSensors(false);
       return load(false);
     }

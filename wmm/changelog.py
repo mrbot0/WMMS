@@ -2,6 +2,25 @@
 
 CHANGELOG = [
     {
+        "version": "2.23.0",
+        "date": "2026-12-26",
+        "title": "Support: printers, tests of the devices, time of use, a USB drive for emergencies",
+        "highlights": [
+            "Printers on one page: what each one needs, its documents, the default one, a test page",
+            "Try the screen, the keyboard, the audio, the microphone and the webcam, then copy the results",
+            "A USB drive that repairs the PC the day it no longer starts, with a simple menu",
+        ],
+        "changes": [
+            "Printers (Hardware): paper, ink, door open or not reachable in plain words, with what to do; pause, cancel and empty the queue",
+            "The default printer, and a network printer that was removed, can be put back with Undo",
+            "Try the devices (Hardware): six tests in the page, nothing is sent or kept but what you answer",
+            "Time of use (Performance): how long each person uses this PC and with which programs, off until you turn it on, only on this PC",
+            "When the PC was on, day by day, and the time Windows itself counts for each program",
+            "Rescue drive (Disks & integrity): the program of Windows makes it, the console adds a menu and the drivers of the network and the disks",
+            "A new tool turns the recovery environment of Windows back on",
+        ],
+    },
+    {
         "version": "2.22.0",
         "date": "2026-12-26",
         "title": "Privacy, programs and updates: who uses the webcam, several programs at once, a new PC",

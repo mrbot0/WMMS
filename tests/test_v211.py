@@ -61,10 +61,22 @@ class PermissionMatrix(test_v29.ApiBase):
             self.ruoli[permessi] = self.conti.login(f"tester{n}", f"Zq9!Kw{n:03d}xYvB")["token"]
         return self.ruoli[permessi]
 
-    def test_matrix(self):
+    def test_matrix_1(self):
+        self.matrix(0)
+
+    def test_matrix_2(self):
+        self.matrix(1)
+
+    def test_matrix_3(self):
+        self.matrix(2)
+
+    def matrix(self, parte):
+        """One third of the routes, so that the three can run at the same time; together they are every route."""
         nessuno = self.session_for(frozenset())
         provate = 0
-        for metodo, schema, funzione in api.ROUTES:
+        for i, (metodo, schema, funzione) in enumerate(sorted(api.ROUTES, key=lambda r: r[2].__name__)):
+            if i * 3 // len(api.ROUTES) != parte:
+                continue
             nome = funzione.__name__
             if nome in permissions.PUBLIC or metodo == "HEAD":
                 continue
@@ -84,7 +96,7 @@ class PermissionMatrix(test_v29.ApiBase):
                 stato = self.call(metodo, percorso[len("/api/v1"):], corpo, quasi)[0]
                 self.assertEqual(stato, 403, f"{nome} must need {richiesti}")
                 provate += 1
-        self.assertGreater(provate, 150)
+        self.assertGreater(provate, 50)
 
     def test_user_limited_to_some_clients(self):
         srv = self.agent._central_server

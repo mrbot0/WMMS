@@ -434,6 +434,9 @@ _ACTIONS += (
     Action("integrity.recovery_status", "integrity", "Recovery environment status",
            "Shows whether Windows Recovery Environment (WinRE) is enabled and where it lives.", "safe", 0.2,
            lambda ctx: ctx.comando(["reagentc", "/info"])),
+    Action("integrity.recovery_enable", "integrity", "Turn on the recovery environment",
+           "Turns Windows Recovery Environment (WinRE) back on: automatic repair, Reset this PC and the recovery drive need it.", "moderate", 0.3,
+           lambda ctx: ctx.comando(["reagentc", "/enable"]), "Nothing changes until the PC does not start."),
     # ---------- services ----------
     Action("services.stopped_auto_report", "services", "Stopped automatic services",
            "Lists services set to start automatically that are not running.", "safe", 0.3,

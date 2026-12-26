@@ -21,6 +21,7 @@ FLOWS_SCRIPT = Path(__file__).parent / "e2e" / "flows_check.js"
 SPEED_SCRIPT = Path(__file__).parent / "e2e" / "speed_check.js"
 NETWORK_SCRIPT = Path(__file__).parent / "e2e" / "network_check.js"
 PRIVACY_SCRIPT = Path(__file__).parent / "e2e" / "privacy_check.js"
+SUPPORT_SCRIPT = Path(__file__).parent / "e2e" / "support_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -268,6 +269,56 @@ class Console(unittest.TestCase):
             esito = json.loads(risultato.stdout or "{}")
         except ValueError:
             self.fail(f"no result from the network check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertEqual(left_in_english(esito["misses"]), [])
+        self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
+
+    def test_support(self):
+        """2.23: printers, tests of the devices (a pretend microphone and webcam), time of use, rescue drive; in Italian, also at
+        the width of a phone. The spooler, the readings of Windows and the USB drive are given here."""
+        from tests.test_v223 import FakeSpooler, document
+        from wmm.agent import printers, rescue, usage
+        from wmm.server import routes223
+        s = FakeSpooler({"name": "HP Ufficio", "status": 0x8, "jobs": 2}, {"name": "\\\\srv\\Alfa", "attributes": 0x10}, {"name": "Microsoft Print to PDF", "port": "PORTPROMPT:"})
+        s.code["HP Ufficio"] = [document(4, 0x2), document(5, 0, document="Lettera.docx")]
+
+        def svuota(nome, comando):
+            if comando == 3:
+                s.p[0].update(jobs=0, status=0)
+        s.command = svuota
+        s.job = lambda nome, numero, comando: s.code[nome].pop(0)
+        oggi = time.strftime("%Y-%m-%d")
+        chiavetta = {"letter": "U", "label": "RECOVERY", "bytes": 32 << 30, "free": 20 << 30, "starts": True, "setup": False, "tools": False}
+
+        def scrivi(*a):
+            time.sleep(1)
+            chiavetta["tools"] = True
+            return {"drivers": 3, "errors": [], "path": "U:\\WMM-Rescue"}
+        storia = {"days": [{"day": oggi, "seconds": 5400, "spans": [[480, 570]], "people": {"marta": 5000, "ugo": 100}}, {"day": "2026-12-25", "seconds": 0, "spans": [], "people": {}}],
+                  "programs": [{"name": "Editor di prova", "seconds": 7200, "last": oggi}], "error": ""}
+        finti = [(printers, "Spooler", lambda: s), (usage, "history", lambda: storia), (usage.Meter, "start", lambda m: None), (rescue, "environment", lambda: False), (rescue, "drives", lambda: [dict(chiavetta)]),
+                 (rescue, "add_tools", scrivi), (rescue, "wizard", lambda: {})]
+        for oggetto, nome, finto in finti:
+            p = mock.patch.object(oggetto, nome, finto)
+            p.start()
+            self.addCleanup(p.stop)
+        predefinita = mock.patch.dict(routes223.PRINTER_ACTIONS, {"default": ("printers.default", "Default printer: {}", "safe", lambda n: s.set_default(n) or {})})  # not the registry of this PC
+        predefinita.start()
+        self.addCleanup(predefinita.stop)
+
+        def componenti(fresh=False):
+            time.sleep(1.5)  # as on a real PC, the list of the components arrives after the page
+            return dict({k: [] for k in ("cpu", "memory", "gpu", "disks", "network", "monitors", "audio", "devices")}, system={}, memory_slots={}, seconds=1.5, read_at=oggi)
+        self.agent.hardware.inventory = componenti
+        misura = self.agent.meter
+        misura._waiting = {(oggi, "marta", ""): 5400, (oggi, "marta", "Editor di prova"): 3600, (oggi, "ugo", ""): 600}
+        misura.flush()
+        risultato = subprocess.run(["node", str(SUPPORT_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+                                   env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the support check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
         self.assertEqual(left_in_english(esito["misses"]), [])
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
