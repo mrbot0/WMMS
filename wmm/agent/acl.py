@@ -98,6 +98,16 @@ def write_new(percorso: Path, testo: str) -> None:
         prova.unlink(missing_ok=True)
 
 
+def exposed(percorso: Path) -> bool:
+    """Someone else owned or could open this file until now."""
+    try:
+        ammessi = {ADMINISTRATORS, SYSTEM, current_user_sid()}
+        padrone, _, voci = read(percorso)
+        return padrone not in ammessi or any(tipo == 0 and sid not in ammessi for sid, _, tipo in voci)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def restrict(cartella: Path) -> bool:
     """Only administrators, SYSTEM and this account, on the folder and on every file in it. The folder first: from then on
     nobody else can add anything. Links found inside are removed (the link, never what it points to)."""
@@ -124,8 +134,8 @@ def restrict(cartella: Path) -> bool:
             try:
                 if _link(p):
                     p.rmdir() if os.path.isdir(p) else p.unlink()
-                elif not chiudi(p, "OICI" if os.path.isdir(p) else ""):
-                    tutti = False
+                elif not os.path.isdir(p) and not chiudi(p, ""):
+                    tutti = False  # a folder is left alone: no key lives there, and one still open elsewhere can become a link at any time
             except OSError:
                 tutti = False
         return tutti

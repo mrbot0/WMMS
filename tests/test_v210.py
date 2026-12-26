@@ -234,12 +234,18 @@ class Https(unittest.TestCase):
             self.assertEqual(acl.read(fuori), cartella)
             (Path(d) / "junction").rmdir()
             (tls / "sub").mkdir()
-            (tls / "a.key").write_text("k", encoding="ascii")
+            sotto = acl.read(tls / "sub")
+            for nome in ("a.key", "b.key"):
+                (tls / nome).write_text("k", encoding="ascii")
             vera = acl._set
-            with mock.patch.object(acl, "_set", side_effect=lambda p, s, c: p.name != "sub" and vera(p, s, c)):
-                self.assertFalse(acl.restrict(tls))  # one entry that stays open is reported...
-            self.assertTrue(acl.read(tls / "a.key")[1])  # ...and the others are closed all the same
+            with mock.patch.object(acl, "_set", side_effect=lambda p, s, c: p.name != "a.key" and vera(p, s, c)):
+                self.assertFalse(acl.restrict(tls))  # one file that stays open is reported...
+            self.assertTrue(acl.read(tls / "b.key")[1])  # ...and the others are closed all the same
             self.assertTrue(acl.restrict(tls))
+            self.assertEqual(acl.read(tls / "sub")[0], sotto[0])  # a folder does not stop it, and is not changed
+            self.assertFalse(acl.exposed(tls / "a.key"))
+            subprocess.run(["icacls", str(tls / "a.key"), "/grant", "*S-1-1-0:R"], capture_output=True, check=True)
+            self.assertTrue(acl.exposed(tls / "a.key"))
 
     @unittest.skipUnless(os.name == "nt", "Windows permissions")
     def test_a_linked_key_is_replaced(self):
