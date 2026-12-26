@@ -4,10 +4,12 @@ import io
 import json
 import os
 import socket
+import sqlite3
 import tempfile
 import unittest
 import urllib.error
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
@@ -129,7 +131,7 @@ class UpdateApi(unittest.TestCase):
         with mock.patch.object(updater, "check", return_value=disponibile), mock.patch.object(updater, "prepare", return_value=(Path("new"), "x")), \
                 mock.patch.object(updater, "msi_installed", return_value=False) as msi, mock.patch.object(updater, "refusal", return_value="") as rifiuto, \
                 mock.patch.object(shutdown, "scheduled_run_active", return_value=True) as pianificata, mock.patch.object(updater, "trial") as prova, \
-                mock.patch.object(updater, "launch", return_value={"installed": "9.9.9", "restart": True}) as parte, \
+                mock.patch.object(updater, "launch", return_value={"installed": "9.9.9", "restart": True, "next_key": "e" * 32}) as parte, \
                 mock.patch.object(updater, "install_msi", return_value={"installed": "9.9.9", "method": "msi"}) as con_msi, \
                 mock.patch.object(self.agent, "_schedule_shutdown") as chiude:
             self.assertGreaterEqual(self.request("POST", "/api/v1/update/install")[0], 400)  # a schedule is running: not now
@@ -144,7 +146,11 @@ class UpdateApi(unittest.TestCase):
             chiude.assert_not_called()
             prova.side_effect = None
             stato, dati, _ = self.request("POST", "/api/v1/update/install")
-            self.assertEqual((stato, dati["installed"], dati["restart"]), (200, "9.9.9", True))
+            self.assertEqual((stato, dati["installed"], dati["restart"], dati["next_key"]), (200, "9.9.9", True, "e" * 32))
+            with closing(sqlite3.connect(Path(self.tmp.name) / "wmm.db")) as db:
+                registrato = "".join(str(r) for r in db.execute("SELECT * FROM runs"))
+            self.assertIn("9.9.9", registrato)
+            self.assertNotIn("e" * 32, registrato)  # History never holds the key
             parte.assert_called_once()
             chiude.assert_called_once()
             # A copy installed with the MSI is updated with the MSI, so Windows Installer keeps knowing what is installed.

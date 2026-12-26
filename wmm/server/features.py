@@ -718,7 +718,18 @@ class AgentFeatures:
                 return self._swap_program(radice, rilascio["version"])
             except (updater.UpdateError, ValueError) as errore:
                 raise OSError(str(errore)) from None  # recorded in History as a failed update
-        return agente._logged_change("agent.update", f"Update Windows Maintenance Manager to {rilascio['version']}", cambia)
+        return self._update_change(f"Update Windows Maintenance Manager to {rilascio['version']}", cambia)
+
+    def _update_change(self, descrizione: str, cambia) -> dict:
+        """Recorded in History without the key of the next console, which goes only in the answer to who asked."""
+        agente: Any = self
+        chiave = {}
+
+        def senza_chiave() -> dict:
+            esito = dict(cambia())
+            chiave["next_key"] = esito.pop("next_key", "")
+            return esito
+        return dict(agente._logged_change("agent.update", descrizione, senza_chiave), **chiave)
 
     def _swap_program(self, radice, versione: str) -> dict:
         """The new version is tried first; then this console closes and wmm/swap.py does the rest."""
@@ -750,7 +761,7 @@ class AgentFeatures:
                 return self._swap_program(radice, versione)
             except (updater.UpdateError, ValueError) as errore:
                 raise OSError(str(errore)) from None
-        return agente._logged_change("agent.update", f"Go back to Windows Maintenance Manager {prima['version']}", cambia)
+        return self._update_change(f"Go back to Windows Maintenance Manager {prima['version']}", cambia)
 
     # ---------- alerts by email and Telegram ----------
 

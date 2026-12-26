@@ -3,6 +3,8 @@ automatic undo, central server (a real HTTPS round trip), deployment, update rin
 the executive PDF. Nothing changes the PC."""
 import base64
 import json
+import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -170,6 +172,24 @@ class SecurityReview210(Temp):
 
 
 class Https(unittest.TestCase):
+    def test_the_folder_is_restricted_before_the_key_is_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            tls = Path(d) / "tls"
+            visti = []
+            with mock.patch.object(tlsutil, "_protect_folder", side_effect=lambda c: visti.append((c / "server.key").exists()) or len(visti) > 1), \
+                    mock.patch("builtins.print") as avviso:
+                tlsutil.ensure(Path(d))
+                self.assertEqual(visti, [False])
+                self.assertIn("could not be restricted", avviso.call_args[0][0])  # said, not taken as done
+                tlsutil.ensure(Path(d))
+                tlsutil.ensure(Path(d))
+            self.assertEqual(len(visti), 2)  # tried again until it succeeds, then no more
+            if os.name == "nt":
+                self.assertTrue(tlsutil._protect_folder(tls))
+                voci = subprocess.run(["icacls", str(tls / "server.key")], capture_output=True, text=True).stdout
+                self.assertNotIn("Everyone", voci)
+                self.assertEqual(voci.count(":(I)"), 3 if tlsutil.current_user_sid() != "S-1-5-18" else 2)
+
     def test_certificate_and_pinning(self):
         import http.server
         import socketserver

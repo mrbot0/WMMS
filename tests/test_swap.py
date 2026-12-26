@@ -103,6 +103,33 @@ class Replace(Base):
         self.assertFalse((self.dati / "wmm.db-wal").exists())  # a log of the new version would spoil the old database
 
 
+class Permissions(Base):
+    def test_the_folder_of_the_private_key_keeps_its_own(self):
+        (self.dati / "tls").mkdir()
+        (self.dati / "tls" / "server.key").write_text("key", encoding="utf-8")
+        (self.dati / "tools").mkdir()
+        with mock.patch.object(swap.subprocess, "run", return_value=mock.Mock(returncode=0)) as corre:
+            self.assertTrue(swap.protect(self.target))
+        comandi = [c.args[0] for c in corre.call_args_list]
+        self.assertFalse([c for c in comandi if "tls" in c[1].lower()])
+        self.assertEqual({Path(c[1]).name for c in comandi if "/T" in c}, {"wmm", "wmm.db", "tools"})  # never the whole folder, or the whole data
+        self.assertIn([str(self.target), "/reset"], [c[1:3] for c in comandi])
+
+    @unittest.skipUnless(os.name == "nt", "Windows permissions")
+    def test_for_real(self):
+        def voci(p):
+            return subprocess.run(["icacls", str(p)], capture_output=True, text=True).stdout
+        from wmm.agent import tlsutil
+        tls = self.dati / "tls"
+        tls.mkdir()
+        (tls / "server.key").write_text("key", encoding="utf-8")
+        tlsutil._protect_folder(tls)
+        prima = voci(tls / "server.key")
+        swap.protect(self.target)  # the owner may be refused to a standard user; the permissions are what matters here
+        self.assertEqual(voci(tls / "server.key"), prima)
+        self.assertIn("(I)", voci(self.target / "wmm" / "__init__.py"))
+
+
 class RealUpdate(Base):
     """The plan carried out for real: processes that start, answer, or do not."""
 

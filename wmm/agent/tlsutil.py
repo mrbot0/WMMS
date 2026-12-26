@@ -10,9 +10,12 @@ import ipaddress
 import secrets
 import socket
 import ssl
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
+
+from .autostart import current_user_sid
 
 # ---------- RSA ----------
 
@@ -168,31 +171,42 @@ def local_names() -> Tuple[List[str], List[str]]:
     return nomi, sorted(ips)
 
 
+_PROTECTED: set = set()
+
+
 def ensure(data_dir: Path) -> dict:
     """The certificate of this PC (made once, a few seconds), as files for ssl and its fingerprint."""
     cartella = Path(data_dir) / "tls"
     cert, chiave = cartella / "server.crt", cartella / "server.key"
-    if not (cert.exists() and chiave.exists()):
+    nuovo = not (cert.exists() and chiave.exists())
+    if nuovo or str(cartella) not in _PROTECTED:
+        # Before the key is written; and at every start, because before 2.18 an installation over an existing copy reset
+        # the permissions of the whole data folder, this one included. Tried again until it succeeds.
         cartella.mkdir(parents=True, exist_ok=True)
+        if _protect_folder(cartella):
+            _PROTECTED.add(str(cartella))
+        else:
+            _PROTECTED.discard(str(cartella))
+            print(f"Warning: the permissions of {cartella} could not be restricted; other users of this PC may read the private key.")
+    if nuovo:
         key = rsa_key()
         nomi, ips = local_names()
         der = certificate(key, nomi, ips, socket.gethostname())
         chiave.write_text(pem("RSA PRIVATE KEY", private_key_der(key)), encoding="ascii")
         cert.write_text(pem("CERTIFICATE", der), encoding="ascii")
-        _protect_folder(cartella)
     der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
     return {"cert": str(cert), "key": str(chiave), "fingerprint": fingerprint(der)}
 
 
-def _protect_folder(cartella: Path) -> None:
-    import os
-    import subprocess
-    utente = "\\".join(x for x in (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", "")) if x)
-    try:  # administrators, SYSTEM and the account that runs the console
-        subprocess.run(["icacls", str(cartella), "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"] + ([f"{utente}:(OI)(CI)F"] if utente else []),
-                       capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError):
-        pass
+def _protect_folder(cartella: Path) -> bool:
+    """Only administrators, SYSTEM and the account that runs the console. By SID: the background agent runs as SYSTEM,
+    whose user name icacls cannot resolve (up to 2.17 the whole command failed there). False when Windows refuses."""
+    try:
+        chi = dict.fromkeys(["S-1-5-32-544", "S-1-5-18", current_user_sid()])
+        return subprocess.run(["icacls", str(cartella), "/inheritance:r", "/grant:r", *(f"*{sid}:(OI)(CI)F" for sid in chi)],
+                              capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return False
 
 
 def server_context(data_dir: Path) -> ssl.SSLContext:

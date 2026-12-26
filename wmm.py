@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
 CONSOLE_LOG = DATA_DIR / "wmm-console.log"
 CONSOLE_LOG_MAX = 2 * 1024 * 1024  # one previous log is kept as wmm-console.old.log
 CREATE_NO_WINDOW = 0x08000000
+HIDDEN = False  # set by go_hidden
 
 
 def windowless_python(python: str) -> str:
@@ -69,6 +70,8 @@ def windowless_python(python: str) -> str:
 
 def go_hidden() -> None:
     """Runs the console without a window: output goes to a log file and child programs open no console."""
+    global HIDDEN
+    HIDDEN = True
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
         if CONSOLE_LOG.exists() and CONSOLE_LOG.stat().st_size > CONSOLE_LOG_MAX:
@@ -183,8 +186,11 @@ def serve(port: int, preview: bool, open_browser: bool) -> int:
     # processes cannot read it from the server.
     indirizzo = f"http://127.0.0.1:{agent.port}/#k={agent.token}"
     print(f"{APP_NAME} {VERSION}")
-    print(f"Console: {indirizzo}")
-    print("Keep this link private: it authorizes changes to this PC.")
+    if HIDDEN:  # the messages go to a file that other users of the PC may read: the key stays out of it
+        print(f"Console: http://127.0.0.1:{agent.port}/")
+    else:
+        print(f"Console: {indirizzo}")
+        print("Keep this link private: it authorizes changes to this PC.")
     print("Mode: " + ("preview (no changes)" if preview else "administrator" if agent.admin else "read-only"))
     if agent.restore_point_on_start():
         print("Creating a restore point (Settings > Restore point at every start). Progress in Activity.")

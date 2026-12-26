@@ -173,11 +173,11 @@ def restore(data_dir: Path, blob: bytes, password: str) -> dict:
                 vecchio.close()
         _copy_db(nuovo, db_path)  # the backup API writes over the live file consistently, WAL included
     tls.mkdir(parents=True, exist_ok=True)
+    tlsutil._protect_folder(tls)  # before the key arrives
     marca = datetime.now().strftime("%Y%m%d-%H%M%S")
     for nome in ("server.crt", "server.key"):
         if (tls / nome).exists():
             shutil.copy2(tls / nome, tls / f"previous-{marca}-{nome}")
     (tls / "server.key").write_text(dati["key"], encoding="ascii")
     (tls / "server.crt").write_text(dati["cert"], encoding="ascii")
-    tlsutil._protect_folder(tls)
     return dict(info, restored=True)

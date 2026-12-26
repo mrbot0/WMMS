@@ -19,6 +19,13 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
 - The background agent is started again from its task, as SYSTEM; an update waits for runs and schedules to end.
 - **Releases**: `release.yml` can be started by hand (Actions › Release) or by itself when a new version reaches `main` with
   the repository variable `AUTO_RELEASE` set to `true`. No release had ever been published.
+- Installing over an existing copy no longer resets the permissions of `dati\tls`, the folder with the private key of the
+  HTTPS certificate (every start puts them back where an earlier version had removed them). If other people use this PC
+  and phone or central server access was on, delete `dati\tls` and restart the console: it makes a new certificate, and
+  phones and PCs connect again.
+- The folder of the private key is restricted before the key is written, and also when the console runs in the background
+  (as SYSTEM the command failed without a word); when Windows refuses, the console says so and tries again.
+- A console started hidden no longer writes the link with its key in `wmm-console.log`.
 - The console listens on its port exclusively: before, Windows let another program share it.
 - API: `GET /update/status`, `POST /update/back`, `GET /agent/proof`.
 
