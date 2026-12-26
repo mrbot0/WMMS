@@ -214,19 +214,27 @@ class Https(unittest.TestCase):
             self.assertNotEqual(os.stat(tls / "server.key").st_ino, prima)
 
     @unittest.skipUnless(os.name == "nt", "Windows permissions")
-    def test_links_are_refused(self):
+    def test_links_are_removed_and_never_followed(self):
         with tempfile.TemporaryDirectory() as d:
             vero, tls = Path(d) / "elsewhere.txt", Path(d) / "tls"
             vero.write_text("x", encoding="ascii")
             tls.mkdir()
             os.link(vero, tls / "server.key")
             prima = acl.read(vero)
-            self.assertFalse(acl.restrict(tls))
-            self.assertEqual(acl.read(vero), prima)  # the file outside keeps its permissions
-            giunzione = Path(d) / "junction"
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(giunzione), str(Path(d))], capture_output=True, check=True)
-            self.assertFalse(acl.restrict(giunzione))
-            giunzione.rmdir()
+            fuori = Path(d) / "folder"
+            fuori.mkdir()
+            (fuori / "keep.txt").write_text("x", encoding="ascii")
+            for nome in (tls / "inside", Path(d) / "junction"):
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(nome), str(fuori)], capture_output=True, check=True)
+            cartella = acl.read(fuori)
+            self.assertTrue(acl.restrict(tls))
+            self.assertEqual(list(tls.iterdir()), [])
+            self.assertEqual((acl.read(vero), acl.read(fuori), vero.exists(), (fuori / "keep.txt").exists()), (prima, cartella, True, True))
+            self.assertFalse(acl.restrict(Path(d) / "junction"))  # the folder itself is a link: nothing is touched
+            self.assertEqual(acl.read(fuori), cartella)
+            (Path(d) / "junction").rmdir()
+            (tls / "sub").mkdir()
+            self.assertFalse(acl.restrict(tls))  # nothing else belongs here
 
     def test_certificate_and_pinning(self):
         import http.server
