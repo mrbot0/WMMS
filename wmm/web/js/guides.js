@@ -8,7 +8,7 @@
     dashboard: { intro: "The dashboard sums up this PC: the overall score, every category with its pages, live usage and what to do next.",
       steps: ["Press Scan all (top right) to assess every area; it changes nothing on the PC.", "Open a category or a page from All categories to work on one area.",
         "Use the quick actions or the Top recommended improvements to fix the biggest problems.", "Tick the visit checklist as you go and keep notes for next time."],
-      tips: ["Customize which sections appear in Settings › Dashboard.", "Press Ctrl K anywhere to search pages, actions and commands."] },
+      tips: ["Customize which sections appear in Settings › Dashboard.", "Press Ctrl K anywhere: one search for pages, tools, settings, programs and answers.", "The button with two columns, at the top, opens a second page beside this one."] },
     recommendations: { intro: "Every improvement the scans found, sorted by impact, with the action that fixes it.",
       steps: ["Start from High impact: they matter most for speed, security or stability.", "Apply runs the fix; Schedule repeats it automatically.",
         "Dismiss what does not apply to this PC; it stays hidden until it changes."],

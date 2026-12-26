@@ -150,4 +150,9 @@ RULES.update(_CARE_RULES)
 from .routes223 import RULES as _HELP_RULES  # noqa: E402
 
 RULES.update(_HELP_RULES)
+
+# 2.24: the routes of wmm/server/routes224.py (the icon next to the clock)
+from .routes224 import RULES as _NAV_RULES  # noqa: E402
+
+RULES.update(_NAV_RULES)
 PUBLIC |= _ENTERPRISE_PUBLIC

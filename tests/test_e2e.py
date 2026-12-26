@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests import test_api, test_apps
-from wmm.agent import apps
+from wmm.agent import apps, updater
 
 SCRIPT = Path(__file__).parent / "e2e" / "console_check.js"
 I18N_SCRIPT = Path(__file__).parent / "e2e" / "i18n_check.js"
@@ -22,6 +22,7 @@ SPEED_SCRIPT = Path(__file__).parent / "e2e" / "speed_check.js"
 NETWORK_SCRIPT = Path(__file__).parent / "e2e" / "network_check.js"
 PRIVACY_SCRIPT = Path(__file__).parent / "e2e" / "privacy_check.js"
 SUPPORT_SCRIPT = Path(__file__).parent / "e2e" / "support_check.js"
+NAVIGATION_SCRIPT = Path(__file__).parent / "e2e" / "navigation_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -133,19 +134,29 @@ class Console(unittest.TestCase):
             finto.start()
             self.addCleanup(finto.stop)
         test_api.ApiTests.setUp(self)
+        # GitHub answers few questions per hour: the pages of these tests do not ask it.
+        finto = mock.patch.object(updater, "check", return_value={"available": False, "current": "0", "latest": None, "reason": "The project has no release yet."})
+        finto.start()
+        self.addCleanup(finto.stop)
 
     admin = True
 
-    def test_every_page_loads_without_errors(self):
-        self.agent.preview = True  # nothing the pages do can change this PC
+    def programs(self):
+        """The programs of a pretend PC, and no network adapter: the shared fixture refuses network scans on purpose."""
         dati = {"apps": SAMPLE, "store": [], "browsers": [{"id": "chrome", "name": "Google Chrome", "cache_mb": 900.0, "files": 10, "running": False}],
                 "installers": {"files": [], "count": 0, "mb": 0, "folder": "C:\\Users\\x\\Downloads"}, "errors": [], "winget": True,
                 "usage_source": "test", "scanned": "2026-11-03T10:00:00", "rules": apps.RULES_INFO}
         dati["suggestions"] = apps.suggestions(SAMPLE, [], dati["browsers"])
-        rete = {"adapters": [], "targets": [], "errors": []}  # the shared fixture refuses network scans on purpose
-        with mock.patch.object(apps, "scan", return_value=dati), mock.patch.object(test_api.inventory, "collect_network", return_value=rete):
-            risultato = subprocess.run(["node", str(SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token], capture_output=True, text=True,
-                                       encoding="utf-8", errors="replace", timeout=600, env=dict(os.environ, NODE_PATH=MODULES))
+        for oggetto, nome, valore in ((apps, "scan", dati), (test_api.inventory, "collect_network", {"adapters": [], "targets": [], "errors": []})):
+            finto = mock.patch.object(oggetto, nome, return_value=valore)
+            finto.start()
+            self.addCleanup(finto.stop)
+
+    def test_every_page_loads_without_errors(self):
+        self.agent.preview = True  # nothing the pages do can change this PC
+        self.programs()
+        risultato = subprocess.run(["node", str(SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=600, env=dict(os.environ, NODE_PATH=MODULES))
         try:
             esito = json.loads(risultato.stdout or "{}")
         except ValueError:
@@ -378,6 +389,29 @@ class Console(unittest.TestCase):
         self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
         self.assertEqual(left_in_english(esito["misses"]), [])
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
+
+    def navigation(self, parte):
+        self.agent.preview = True
+        self.programs()
+        r = subprocess.run(["node", str(NAVIGATION_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token, parte], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+        self.assertEqual(r.returncode, 0, r.stdout[-500:] + r.stderr[-3000:])
+
+    def test_navigation_index(self):
+        """2.24: the tabs and the options of Settings that the search lists are the ones of the pages."""
+        self.navigation("index")
+
+    def test_navigation_search(self):
+        """2.24: the shorter menu and the search of everything, in Italian."""
+        self.navigation("find")
+
+    def test_navigation_beside(self):
+        """2.24: two pages side by side."""
+        self.navigation("beside")
+
+    def test_navigation_running(self):
+        """2.24: what is running on every page, and pages that come at once."""
+        self.navigation("running")
 
     def test_italian_is_complete(self):
         """2.11: every page and tab in Italian; English sentences on screen must be in the baseline (which only shrinks)."""

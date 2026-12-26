@@ -40,6 +40,15 @@ class Parsing(unittest.TestCase):
         with mock.patch.object(updater, "_get", side_effect=nessuna):
             self.assertIn("no release", updater.check("2.1.0")["reason"])
 
+    def test_github_answers_few_questions(self):
+        for codice in (403, 429):
+            with mock.patch.object(updater, "_get", side_effect=urllib.error.HTTPError(updater.LATEST_URL, codice, "rate limit", {}, None)):
+                r = updater.check("1.0.0")
+            self.assertEqual((r["available"], r["latest"]), (False, None))
+            self.assertIn("try again later", r["reason"])
+        with mock.patch.object(updater, "_get", side_effect=urllib.error.HTTPError(updater.LATEST_URL, 500, "broken", {}, None)), self.assertRaises(updater.UpdateError):
+            updater.check("1.0.0")
+
     def test_checksum_lookup_and_download_hosts(self):
         h = "a" * 64
         self.assertEqual(updater.expected_hash(f"{h}  x.zip\n{'b' * 64}  y.zip", "x.zip"), h)

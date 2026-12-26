@@ -127,13 +127,26 @@ class Job:
             frazione, stimata = min(MAX_ESTIMATE, (self.clock() - self.step_started) / durata), True
         return round(100 * (fatte + frazione) / totale, 1), self.step_percent, stimata
 
+    def seconds_left(self) -> Optional[int]:
+        """The time these actions took here before, less what has gone by. Nothing when this step already takes much longer than usual."""
+        fatte = len(self.results)
+        if not self.active or fatte >= len(self.action_ids):
+            return None
+        dopo = sum(self.minutes[fatte + 1:]) * 60
+        attesi, passati = self.minutes[min(fatte, len(self.minutes) - 1)] * 60, self.clock() - self.step_started
+        if self.step_percent is not None and self.step_percent >= 3:
+            return round(passati * (100 - self.step_percent) / self.step_percent + dopo)
+        if passati > attesi * 1.5 + 30:
+            return None
+        return round(max(attesi - passati, attesi * 0.1) + dopo)
+
     def as_dict(self, log_lines: Optional[int] = None) -> dict:
         percento, passo, stimata = self.progress()
         return {
             "id": self.id, "origin": self.origin, "active": self.active, "current": self.current,
             "done": len(self.results), "total": len(self.action_ids), "titles": list(self.action_ids),
             "started": self.started, "finished": self.finished,
-            "percent": percento, "step_percent": passo, "estimated": stimata,
+            "percent": percento, "step_percent": passo, "estimated": stimata, "left": self.seconds_left(),
             "log": list(self.log if log_lines is None else self.log[-log_lines:]), "results": list(self.results),
         }
 

@@ -2,6 +2,25 @@
 
 CHANGELOG = [
     {
+        "version": "2.24.0",
+        "date": "2026-12-26",
+        "title": "Finding the way: a shorter menu, one search for everything, two pages side by side, an icon next to the clock",
+        "highlights": [
+            "One search (Ctrl K) for pages, tools, single settings, programs and answers: in your language, with everyday words and small typing mistakes",
+            "An icon next to the clock: how the PC is, what is running, and the quick tune-up one click away",
+            "What is running stays in sight on every page, with the time left",
+        ],
+        "changes": [
+            "Shorter menu: the pages opened rarely wait under More, and you choose which ones stay in sight",
+            "Two pages side by side: a second page beside the first, with a line to drag and a button to swap them",
+            "The search has filters (pages, tools, settings, programs, guides), says how many results there are and points at the setting you chose",
+            "Pages seen before come back at once while their data are read again, and keep your place; the first time, grey blocks in the shape of the page and the reason of a long wait",
+            "The time left of a run comes from how long the same tools took on this PC; when a step takes much longer than usual, no number is shown",
+            "The icon follows its setting (Settings › Start-up); with the accounts turned on it only opens the console",
+            "The tips of the pages and some words of Task Manager are now in Italian too",
+        ],
+    },
+    {
         "version": "2.23.0",
         "date": "2026-12-26",
         "title": "Support: printers, tests of the devices, time of use, a USB drive for emergencies",

@@ -14,6 +14,9 @@
     ["Deliver the report", "Reports › Full Maintenance: add your notes, then download HTML or print to PDF for the customer."]
   ];
   var FAQ = [
+    ["Where did some pages of the menu go?", "Pages opened rarely wait under More, at the end of the menu: choose there which ones you want in sight. The search (Ctrl K) finds every page, wherever it is."],
+    ["What does the icon next to the clock do?", "Its color says how the PC is: green, yellow or red, blue while something is running. A click opens the console; the other button of the mouse starts a quick tune-up, checks the whole PC or turns on a profile. Hide it in Settings › Start-up."],
+    ["Can I keep two pages in view?", "Yes: the button with two columns, at the top, opens a second page beside the first. Drag the line between them to change their width. It needs a window at least 1100 pixels wide."],
     ["This window is not connected / access denied", "The browser window has no valid session. Click Request access and answer Yes on the desktop of the PC, or open the link printed in the Windows Maintenance Manager window."],
     ["Actions fail with administrator rights required", "The agent runs without elevation. Click Restart as administrator in the banner and approve UAC: the console reopens with full rights."],
     ["Why can't I create schedules?", "Scheduled tasks run as SYSTEM, so the program must run from Program Files and Python must be installed for all users. Settings › Health check shows what is missing."],
@@ -44,6 +47,7 @@
 
   window.Pages.support = {
     title: "Support",
+    faq: FAQ,
     render: function (el, App) {
       return API.get("/health").then(function (hc) {
         var info = App.state.info;
@@ -64,7 +68,7 @@
           ["Moderate", "warning", "Confirmation", "Changes a setting or deletes cache data. A restore point is created first."],
           ["High risk", "error", "Confirmation", "Can affect connectivity, sign-in or require a restart. A restore point is created first."]
         ]);
-        var keys = '<div class="shortcuts">' + [["Ctrl K or /", "Command palette"], ["?", "All shortcuts"], ["G then a letter", "Go to a page (G D dashboard, G Z actions…)"],
+        var keys = '<div class="shortcuts">' + [["Ctrl K or /", "Search everything"], ["?", "All shortcuts"], ["G then a letter", "Go to a page (G D dashboard, G Z actions…)"],
           ["Shift R", "Refresh the page"], ["Shift S", "Scan all areas"], ["Shift T", "Light / dark theme"], ["Esc", "Close dialogs and panels"]].map(function (k) {
           return "<div><span>" + esc(k[1]) + '</span><span class="kbd">' + esc(k[0]) + "</span></div>";
         }).join("") + "</div>";

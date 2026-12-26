@@ -200,11 +200,15 @@ def serve(port: int, preview: bool, open_browser: bool) -> int:
     agent.start_help()  # goes on counting the time of use, only if somebody turned it on (2.23)
     if open_browser:
         webbrowser.open(indirizzo)
+    if open_browser or not preview:  # also when Windows starts the console at sign-in, without a window (2.24)
+        agent.start_tray()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if agent._tray:
+            agent._tray.stop()
         server.server_close()
     return 0
 

@@ -44,11 +44,15 @@
   }
 
   function store(k, v) { return Components.store(k, v); }
+  // 2.9: account, security, channels, app, runs, data; 2.12: overview, automation, backup
+  function all() {
+    return SECTIONS.concat(window.Settings29 ? Settings29.sections() : [], window.Settings210 ? Settings210.sections() : [], window.Settings212 ? Settings212.sections() : []);
+  }
   /* The preferences of each section, for “Reset this section”. */
   var SECTION_KEYS = {
     appearance: ["accent", "fontSize", "density", "corners", "contrast", "cbSafe", "noBlur", "wideText", "underlineLinks", "hideLiveMini", "sidebar",
       "sidebarWidth", "shadows", "typeface", "pageWidth", "hideStatusbar", "noTips", "noGlossary"],
-    behaviour: ["startPage", "dashInterval", "pageSize", "toastSpeed", "confirmSafe", "warnOnClose", "noKeyShortcuts", "paletteActions", "pageTabs", "autoScanDays", "simpleMode",
+    behaviour: ["startPage", "dashInterval", "pageSize", "toastSpeed", "confirmSafe", "warnOnClose", "noKeyShortcuts", "paletteActions", "pageTabs", "autoScanDays", "simpleMode", "navRare",
       "liveInterval", "toastLevel", "timeFormat", "dateStyle", "sizeUnits"],
     notifications: ["sound", "soundVolume", "desktopNotify", "notifyProblemsOnly", "titleProgress", "flashTitle", "speak", "scheduleNotice", "quietHours"],
     maintenance: ["defaultTime", "defaultDelay", "batteryWarn", "autoOpenReports", "autoDrawer", "longRunMinutes", "tempAlert", "sensorInterval"],
@@ -68,13 +72,13 @@
   window.Pages.settings = {
     title: "Settings",
     sections: SECTIONS,
+    all: all,
     render: function (el, App) {
       return Promise.all([API.get("/settings"), API.get("/schedules").catch(function () { return { installation: {} }; }),
         API.get("/health").catch(function () { return { checks: [], summary: { ok: 0, warning: 0, error: 0 } }; }), API.get("/agent/autostart").catch(function () { return {}; })]).then(function (r) {
         var s = r[0], inst = r[1].installation || {}, info = App.state.info, hc = r[2], auto = r[3];
         var active = (/[?&]s=(\w+)/.exec(location.hash) || [])[1] || store("settingsSection") || "overview";
-        var sezioni = SECTIONS.concat(window.Settings29 ? Settings29.sections() : [], window.Settings210 ? Settings210.sections() : [],
-          window.Settings212 ? Settings212.sections() : []);  // 2.9: account, security, channels, app, runs, data; 2.12: overview, automation, backup
+        var sezioni = all();
         var gruppi = ordered(sezioni);
         sezioni = [].concat.apply([], gruppi.map(function (g) { return g.items; }));
         if (!sezioni.some(function (x) { return x[0] === active; })) active = sezioni[0][0];
@@ -203,6 +207,8 @@
               "Runs as an automatic action when the console starts as administrator; it shows in Activity and History.") +
             check("restore-before-changes", s.restore_before_changes !== "0", "Create a restore point before uninstalling programs, removing Store apps and deleting registry keys",
               "A point made in the last hour is reused. History › Undo opens System Restore on the point made before a change.") +
+            check("tray", s.tray !== "0", "Show the icon next to the clock",
+              "How the PC is and what is running, with the maintenance and the check of the whole PC one click away. It is there while a console opened by you is running.") +
             '<label class="check"><input type="checkbox" id="autostart"' + (auto.enabled ? " checked" : "") + (autoBlocked ? " disabled" : "") + "> " +
             "Start Windows Maintenance Manager when I sign in to Windows</label>" +
             '<span class="hint">' + esc(autoBlocked || "30 seconds after sign-in the console opens in your browser, as administrator and without a prompt. " +
@@ -448,6 +454,11 @@
         on("restore-before-changes", function (v, box) {
           API.put("/settings", { restore_before_changes: v ? "1" : "0" }).then(function () {
             UI.toast(v ? "A restore point protects uninstalls and deleted keys." : "No restore point before manual changes.", "ok");
+          }, function (err) { box.checked = !v; UI.toast(err.message, "error"); });
+        });
+        on("tray", function (v, box) {
+          API.put("/settings", { tray: v ? "1" : "0" }).then(function () { return API.get("/tray"); }).then(function (t) {
+            UI.toast(!v ? "The icon is hidden." : t.visible ? "The icon is next to the clock." : t.possible ? "The icon appears the next time you open the console." : "This console runs in the background: it has no icon.", "ok");
           }, function (err) { box.checked = !v; UI.toast(err.message, "error"); });
         });
         on("autostart", function (v, box) {

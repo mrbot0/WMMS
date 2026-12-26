@@ -81,6 +81,8 @@ def check(attuale: str = wmm.VERSION) -> dict:
     except urllib.error.HTTPError as errore:
         if errore.code == 404:
             return {"available": False, "current": attuale, "latest": None, "reason": "The project has no release yet."}
+        if errore.code in (403, 429):  # 60 questions an hour for each connection, shared by everyone behind it: nothing is broken
+            return {"available": False, "current": attuale, "latest": None, "reason": "GitHub answers only a few questions per hour: try again later."}
         raise UpdateError(f"GitHub answered {errore.code}") from None
     except (OSError, ValueError) as errore:
         raise UpdateError(f"GitHub could not be reached: {errore}") from None

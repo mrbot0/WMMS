@@ -4,13 +4,14 @@
   // The agent opens the console with #k=<token>; keep it for this tab and drop it from the address bar.
   var TOKEN = "";
   var found = /[#&]k=([0-9a-f]{32})/.exec(location.hash);
+  var wanted = /&p=([a-z-]+(?:\?tab=[\w-]+)?)$/.exec(location.hash);  // the icon next to the clock opens a given page
   try {
     if (found) sessionStorage.setItem("wmm.token", found[1]);
     TOKEN = sessionStorage.getItem("wmm.token") || "";
   } catch (e) { /* storage unavailable */ }
   if (found) {
     TOKEN = TOKEN || found[1];
-    history.replaceState(null, "", location.pathname + location.search + "#/dashboard");
+    history.replaceState(null, "", location.pathname + location.search + "#/" + (wanted ? wanted[1] : "dashboard"));
   }
   var BASE = "/api/v1";
   var GET_TIMEOUT_MS = 5 * 60 * 1000;

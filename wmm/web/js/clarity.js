@@ -303,9 +303,12 @@
     .observe(document.getElementById("scroller"), { childList: true, subtree: true });
 
   /* All the words in one window: for the keyboard and for screen readers. */
-  function glossary() {
-    var rows = TERMS.map(function (t) { return { word: t[0].slice().sort(function (a, b) { return (it() ? 1 : -1) * (t[0].indexOf(b) - t[0].indexOf(a)); })[0], text: it() ? t[2] : t[1] }; })
+  function words() {
+    return TERMS.map(function (t) { return { word: t[0].slice().sort(function (a, b) { return (it() ? 1 : -1) * (t[0].indexOf(b) - t[0].indexOf(a)); })[0], text: it() ? t[2] : t[1] }; })
       .sort(function (a, b) { return a.word.toLowerCase() < b.word.toLowerCase() ? -1 : 1; });
+  }
+  function glossary() {
+    var rows = words();
     var shown = UI.modal("Glossary", '<label class="gloss-find">Find a word<input type="search" data-gloss-find autocomplete="off"></label><dl class="gloss-list" data-no-i18n tabindex="0">' +
       rows.map(function (r) { return "<div><dt>" + esc(r.word) + "</dt><dd>" + esc(r.text) + "</dd></div>"; }).join("") + "</dl>", [{ label: "Close", cls: "btn-primary" }]);
     var box = document.querySelector("#modal-root .modal-backdrop:last-child"), find = box && box.querySelector("[data-gloss-find]");
@@ -321,5 +324,5 @@
   document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("[data-glossary]")) { e.preventDefault(); glossary(); } });
 
   window.Clarity = { sentence: sentence, outcome: outcome, changed: changed, runToast: runToast, undoRuns: undoRuns, nextCard: nextCard, bindNext: bindNext, news: news,
-    glossary: glossary, explain: explain, underline: underline, terms: TERMS.length };
+    glossary: glossary, words: words, explain: explain, underline: underline, terms: TERMS.length };
 })();
