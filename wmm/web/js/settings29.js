@@ -116,7 +116,7 @@
         API.post("/auth/setup", { username: f.username.value, display: f.display.value, password: f.password.value }).then(function (r) {
           API.setSession(r.token);
           UI.toast("Accounts are on: you are signed in as " + r.user.username + ".", "ok");
-          setTimeout(function () { location.reload(); }, 800);
+          setTimeout(function () { API.reload(); }, 800);
         }, fail);
       }
       if (b.hasAttribute("data-policy-save")) {
@@ -128,7 +128,7 @@
       if (b.hasAttribute("data-accounts-off")) UI.modal("Turn accounts off", '<p class="modal-text">Everyone who opens the console will have full rights again and every session ends. Users and roles are kept for when you turn accounts on again.</p>' +
         '<form class="form" onsubmit="return false"><label>Your password<input name="p" type="password"></label></form>',
         [{ label: "Cancel", cls: "btn-ghost" }, { label: "Turn off", cls: "btn-danger", value: function (w) { return w.querySelector("[name=p]").value; } }]).then(function (p) {
-        if (p) return API.post("/auth/disable", { password: p }).then(function () { API.setSession(""); location.reload(); });
+        if (p) return API.post("/auth/disable", { password: p }).then(function () { API.setSession(""); API.reload(); });
       }).catch(fail);
     });
   }

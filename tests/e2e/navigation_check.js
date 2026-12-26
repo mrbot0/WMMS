@@ -175,6 +175,16 @@ async function beside(browser) {
   check(page.url().includes("#/settings"), "the pages are not swapped");
   await page.reload();
   await inside.locator("#content[data-done=support]").waitFor({ timeout: WAIT });
+  // One key for both pages: a lock, an update or a sign-out of the big window stops the page beside too.
+  const beside = page.frames().find((f) => f.url().includes("pane=1"));
+  check(await beside.evaluate(() => API === window.parent.API && API.hasToken()), "the page beside has a key of its own");
+  check(await page.evaluate(() => { API.hold(); return sessionStorage.getItem("wmm.token"); }) === null, "the key stays while the console is replaced");
+  check(/being updated/.test(await beside.evaluate(() => API.get("/health").then(() => "answered", (e) => e.message))), "the page beside goes on while the console is replaced");
+  await page.evaluate((k) => API.release(k), TOKEN);
+  await page.evaluate(() => API.setToken(""));
+  check(await beside.evaluate(() => !API.hasToken()), "the page beside stays connected after the lock");
+  check(/not connected/.test(await beside.evaluate(() => API.post("/agent/token-check").then(() => "accepted", (e) => e.message))), "the page beside can still write after the lock");
+  await page.evaluate((k) => API.setToken(k), TOKEN);
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.waitForFunction(() => document.getElementById("split").hidden);
   check(await page.locator("#btn-split").isHidden(), "the button of the second page is there without room for it");

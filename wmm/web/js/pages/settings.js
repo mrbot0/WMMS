@@ -380,7 +380,7 @@
             { ok: "Reset", danger: true }).then(function (ok) {
             if (!ok) return;
             keys.forEach(function (k) { try { localStorage.removeItem("wmm." + k); } catch (err) { /* storage unavailable */ } });
-            location.reload();
+            API.reload();
           });
         });
         on("no-keys", function (v) { store("noKeyShortcuts", v); UI.toast(v ? "Single-key shortcuts are off. Ctrl K still opens search." : "Keyboard shortcuts are on.", "info"); });
@@ -533,7 +533,7 @@
               if (k.indexOf("wmm.") === 0 && typeof data.values[k] === "string") localStorage.setItem(k, data.values[k]);
             });
             UI.toast("Preferences imported. Reloading…", "ok");
-            setTimeout(function () { location.reload(); }, 800);
+            setTimeout(function () { API.reload(); }, 800);
           }).catch(function (err) { UI.toast(err instanceof SyntaxError ? "The file is not valid JSON." : err.message, "error"); });
         });
         el.querySelector("#prefs-reset").addEventListener("click", function () {
@@ -543,7 +543,7 @@
             try {
               Object.keys(localStorage).filter(function (k) { return k.indexOf("wmm.") === 0; }).forEach(function (k) { localStorage.removeItem(k); });
             } catch (err) { /* storage unavailable */ }
-            location.reload();
+            API.reload();
           });
         });
       });

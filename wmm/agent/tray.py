@@ -37,6 +37,7 @@ WORDS: Dict[str, Dict[str, str]] = {
            "run": "Maintenance", "scanning": "Checking the PC", "list": "Work in progress", "move": "Moving a folder", "stress": "Stress test",
            "done": "Done", "freed": "{size} freed.", "allok": "Everything went well.", "failed": "{n} of {all} did not work: open the console to see why.", "scanned": "The check is over: {score} of 100.",
            "refused": "It could not start: open the console to see why.", "admin": "The console is open without administrator rights: open it and choose Restart as administrator.",
+           "reason": "This PC asks for the reason of each change: start it from the page that has just opened.",
            "already": "Something is already running: wait for the end.", "hidden": "To see the icon again: Settings, Start-up.", "profile_on": "Profile on: {name}", "profile_off": "The profile is over: everything is as before."},
     "it": {"open": "Apri la console", "tune": "Messa a punto rapida", "scan": "Controlla tutto il PC", "slow": "Perché il PC è lento adesso?", "profile": "Profilo", "game": "Gioco", "work": "Lavoro",
            "quiet": "Silenzioso", "none": "Nessuno", "hide": "Nascondi questa icona", "stop": "Chiudi Windows Maintenance Manager",
@@ -46,6 +47,7 @@ WORDS: Dict[str, Dict[str, str]] = {
            "run": "Manutenzione", "scanning": "Controllo del PC", "list": "Lavoro in corso", "move": "Spostamento di una cartella", "stress": "Prova sotto sforzo",
            "done": "Fatto", "freed": "Liberati {size}.", "allok": "È andato tutto bene.", "failed": "{n} su {all} non sono riusciti: apri la console per sapere perché.", "scanned": "Il controllo è finito: {score} su 100.",
            "refused": "Non è partito: apri la console per sapere perché.", "admin": "La console è aperta senza diritti di amministratore: aprila e scegli Riavvia come amministratore.",
+           "reason": "Questo PC chiede il motivo di ogni modifica: avviala dalla pagina che si è appena aperta.",
            "already": "C'è già qualcosa in corso: aspetta la fine.", "hidden": "Per rivedere l'icona: Impostazioni, Avvio.", "profile_on": "Profilo attivo: {name}", "profile_off": "Il profilo è finito: tutto è tornato come prima."},
 }
 

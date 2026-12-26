@@ -794,7 +794,7 @@
     choice: function () { return pref || "auto"; },
     set: function (value) {
       try { localStorage.setItem("wmm.lang", JSON.stringify(value === "auto" ? null : value)); } catch (e) { /* storage unavailable */ }
-      location.reload();
+      API.reload();
     },
     t: function (s) { return lang === "it" ? (translate(s) || s) : s; },
     translateHtml: translateHtml,

@@ -89,6 +89,11 @@ def load(data_dir: Path) -> dict:
     return valori
 
 
+def needs_reason(regole: dict, noti) -> bool:
+    """The rule of Settings › Runs that asks why: for the tools that change something, whoever starts them."""
+    return bool(regole["require_reason"]) and any(a.kind != "report" for a in noti)
+
+
 def _window(v, campo: str) -> dict:
     if not isinstance(v, dict):
         raise SettingsError(f"{campo}: an object.")

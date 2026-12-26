@@ -7,7 +7,7 @@ import time
 import webbrowser
 from typing import Any, Callable, Dict, List, Optional
 
-from ..agent import actions, advisor, bulk, profiles, tray
+from ..agent import actions, advisor, appsettings, bulk, profiles, tray
 from .errors import ApiError
 from .routes220 import as_system
 
@@ -142,6 +142,9 @@ class AgentNav:
         agente: Any = self
         passi = next(p["actions"] for p in actions.PLAYBOOKS if p["id"] == "quick")
         sicuri = [a for a in passi if actions.CATALOG[a].risk == "safe"]  # nobody confirms from a menu
+        if appsettings.needs_reason(appsettings.load(agente.data_dir), [actions.CATALOG[a] for a in sicuri]):
+            self.tray_open("playbooks")  # a menu has no place to write it: the page asks for it
+            raise ApiError(409, w["reason"])
         try:
             corsa = agente.start_run(sicuri, False)
         except ApiError:

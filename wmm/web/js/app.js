@@ -1168,7 +1168,7 @@
   }, { passive: true }); });
   App.used = function () { lastUse = Date.now(); };
   setInterval(function () {
-    if (Nav224.PANE) return;  // the big window decides for both
+    if (Nav224.PANE) return;  // the big window decides for both: the key is one (api.js)
     var minutes = Components.store("idleLock");
     if (!minutes || !API.hasToken() || Date.now() - lastUse < minutes * 60000) return;
     API.setToken("");

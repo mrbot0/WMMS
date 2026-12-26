@@ -1051,7 +1051,7 @@ class Handler(HandlerNav, HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, Ha
         if regole["block_high_risk"] and any(a.risk == "high" and a.kind != "report" for a in noti):
             raise ApiError(409, "High-risk tools are blocked on this PC (Settings › Runs).")
         corpo = corpo or {}
-        if regole["require_reason"] and any(a.kind != "report" for a in noti):
+        if appsettings.needs_reason(regole, noti):
             motivo = str(corpo.get("reason") or "").strip()
             if len(motivo) < 3:
                 raise ApiError(400, "Write the reason or ticket number for these changes (Settings › Runs).")

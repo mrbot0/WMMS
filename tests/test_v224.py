@@ -329,6 +329,15 @@ class RoutesTests(unittest.TestCase):
         self.patch(a, "start_run", mock.Mock(side_effect=ApiError(409, "blocked by the policy")))
         with self.assertRaisesRegex(ApiError, w["refused"]):
             a.tray_do("tune")
+        # The rule "write the reason" counts here too: nothing starts, and the page that asks for it opens.
+        aperti = []
+        a.port = 8765
+        self.patch(routes224.webbrowser, "open", aperti.append)
+        self.patch(a, "start_run", lambda ids, confirmed: self.fail("started without a reason"))
+        self.patch(routes224.appsettings, "load", lambda cartella, vere=routes224.appsettings.load: dict(vere(cartella), require_reason=True))
+        with self.assertRaisesRegex(ApiError, w["reason"]):
+            a.tray_do("tune")
+        self.assertTrue(aperti[0].endswith("&p=playbooks"))
         self.patch(a, "progress", lambda: [{"kind": "run"}])
         for comando in ("tune", "scan"):
             with self.assertRaisesRegex(ApiError, "already running"):

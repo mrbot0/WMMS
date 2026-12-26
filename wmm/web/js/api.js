@@ -1,6 +1,18 @@
 /* Client for the local agent API (/api/v1). Every write carries the session token. */
 (function () {
   "use strict";
+  // Buttons with data-api-download="/path" download through API.download (2.9: the session travels with it).
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-api-download]");
+    if (!b) return;
+    e.preventDefault();
+    var path = b.getAttribute("data-api-download");
+    window.API.download(path, "wmm" + path.replace(/[^\w.]+/g, "-")).catch(function (err) { if (window.UI) UI.toast(err.message, "error"); });
+  });
+  /* The page beside another one (2.24) keeps no key: it uses the connection of the big window. There is one key in one
+     place, so a lock after a while without use, a sign-out or an update of the console stops both pages at once. */
+  if (document.documentElement.classList.contains("pane")) { window.API = window.parent.API; return; }
+
   // The agent opens the console with #k=<token>; keep it for this tab and drop it from the address bar.
   var TOKEN = "";
   var found = /[#&]k=([0-9a-f]{32})/.exec(location.hash);
@@ -109,14 +121,6 @@
     });
   }
 
-  // Buttons with data-api-download="/path" download through API.download (2.9: the session travels with it).
-  document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest("[data-api-download]");
-    if (!b) return;
-    e.preventDefault();
-    var path = b.getAttribute("data-api-download");
-    window.API.download(path, "wmm" + path.replace(/[^\w.]+/g, "-")).catch(function (err) { if (window.UI) UI.toast(err.message, "error"); });
-  });
   window.API = {
     hold: hold, release: release, proves: proves, held: function () { return HELD; },
     get: function (path) { return request("GET", path); },
@@ -126,6 +130,7 @@
     del: function (path) { return request("DELETE", path); },
     url: function (path) { return BASE + path; },
     hasToken: function () { return !!TOKEN; },
+    reload: function () { location.reload(); },  // the whole window, also when the page beside asks
     setSession: setSession,
     // A file from the agent, with the session (a plain link would not carry it).
     // With a body it is a POST (2.11: the backup of the central server needs its password).
