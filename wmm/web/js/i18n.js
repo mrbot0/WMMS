@@ -296,6 +296,9 @@
   // Dynamic text: [pattern, replacement or function]. Applied when the exact phrase is not in the dictionary.
   var MONTHS = { Jan: "gen", Feb: "feb", Mar: "mar", Apr: "apr", May: "mag", Jun: "giu", Jul: "lug", Aug: "ago", Sep: "set", Oct: "ott", Nov: "nov", Dec: "dic" };
   var RULES = [
+    [/^Installing version ([\d.]+)$/, "Installazione della versione $1"], [/^Updated to version ([\d.]+)\.$/, "Aggiornata alla versione $1."],
+    [/^Version ([\d.]+) is ready\.$/, "La versione $1 è pronta."], [/^Version ([\d.]+) is back, with your data as it was\.$/, "La versione $1 è tornata, con i tuoi dati com'erano."],
+    [/^Go back to version ([\d.]+)$/, "Torna alla versione $1"], [/^Version ([\d.]+) did not start: (.+)$/i, "La versione $1 non è partita: $2"],
     // 2.13: the Backup tab
     [/^Windows, the programs and the data of this app cannot be saved nor used as destination: (.+)$/, "Windows, i programmi e i dati di questa app non si possono salvare né usare come destinazione: $1"],
     [/^(\d+) on a schedule$/, "$1 pianificati"],

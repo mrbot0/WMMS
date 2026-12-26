@@ -2841,5 +2841,20 @@ window.I18N_PAGES = {
 "With no page file, or one too small, programs crash or freeze when memory fills up. Applies after a restart.": "Senza file di paging, o con uno troppo piccolo, i programmi si bloccano quando la memoria si riempie. Vale dopo un riavvio.",
 "Open the page": "Apri la pagina",
 "Running for": "Attivo da",
-"Automatic (delayed)": "Automatico (ritardato)"
+"Automatic (delayed)": "Automatico (ritardato)",
+"The console closes, the files are replaced and the new version starts. If it does not start, the previous one comes back by itself. It takes about a minute.": "La console si chiude, i file vengono sostituiti e parte la nuova versione. Se non parte, la precedente torna da sola. Serve circa un minuto.",
+"The console did not come back": "La console non è tornata",
+"Start it again from the Start menu or with start_wmm.bat: your data is safe, and Settings › This agent says what happened.": "Avviala di nuovo dal menu Start o con start_wmm.bat: i tuoi dati sono al sicuro, e Impostazioni › Questo agente dice cosa è successo.",
+"The update was undone": "L'aggiornamento è stato annullato",
+"The last update did not go through.": "L'ultimo aggiornamento non è riuscito.",
+"It is checked and tried before anything changes; if it does not start, the console goes back to this version by itself.": "Viene controllata e provata prima di cambiare qualsiasi cosa; se non parte, la console torna da sola a questa versione.",
+"What changes": "Cosa cambia",
+"Update the console": "Aggiorna la console",
+"Go back": "Torna indietro",
+"Go back to the previous version": "Torna alla versione precedente",
+"The console closes and opens again with the new version, in about a minute. History, settings and schedules stay.": "La console si chiude e si riapre con la nuova versione, in circa un minuto. Cronologia, impostazioni e pianificazioni restano.",
+"The console closes and opens again with the version you had before. History, settings and schedules stay.": "La console si chiude e si riapre con la versione che avevi prima. Cronologia, impostazioni e pianificazioni restano.",
+"Preview mode: the update was simulated, nothing changed.": "Modalità anteprima: l'aggiornamento è stato simulato, non è cambiato nulla.",
+"This copy is the project folder: update it with git, then start start_wmm.bat to update the installed copy.": "Questa copia è la cartella del progetto: aggiornala con git, poi avvia start_wmm.bat per aggiornare la copia installata.",
+"There is no previous version to go back to.": "Non c'è una versione precedente a cui tornare."
 };

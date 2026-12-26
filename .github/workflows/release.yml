@@ -1,29 +1,57 @@
-# Builds the program package for the in-app updater: push a tag such as v2.2.0 and this workflow tests the code,
-# builds the zip, SHA256SUMS.txt and the notes (tools/build_release.py) and publishes a GitHub release with them.
+# Builds the program package for the in-app updater: this workflow tests the code, builds the zip, SHA256SUMS.txt and the
+# notes (tools/build_release.py) and publishes a GitHub release with them. Three ways to start it:
+#   - Actions > Release > Run workflow: releases the version that is in main now;
+#   - push a tag such as v2.18.0;
+#   - by itself when a new version reaches main, only if the repository variable AUTO_RELEASE is "true"
+#     (Settings > Secrets and variables > Actions > Variables). Off by default: publishing stays a choice.
 name: Release
 
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*.*.*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || github.ref_type == 'tag' || vars.AUTO_RELEASE == 'true'
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      go: ${{ steps.plan.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oE '^VERSION = "[0-9.]+"' wmm/__init__.py | grep -oE '[0-9.]+')
+          tag="v$version"
+          go=true
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then echo "Tag $GITHUB_REF_NAME does not match VERSION $version"; exit 1; fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$tag is already released"; go=false; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     runs-on: windows-latest
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Check that the tag matches the program version
-        shell: pwsh
-        run: |
-          $version = python -c "import wmm; print(wmm.VERSION)"
-          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match VERSION $version" }
 
       - name: Run the tests
         run: python -m unittest discover -s tests -t .
@@ -45,7 +73,7 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WMM_SIGN_PFX_BASE64))
             $env:WMM_SIGN_PFX = $pfx
           }
-          ./tools/build_installer.ps1 -Release release -BaseUrl "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}"
+          ./tools/build_installer.ps1 -Release release -BaseUrl "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
           Compress-Archive -Path release/winget/* -DestinationPath release/winget-manifests.zip
           # 2.11: the MSI for Group Policy and Intune (and for the updater of MSI installations), signed with the same certificate
           dotnet tool install --global wix --version 5.0.2
@@ -63,4 +91,4 @@ jobs:
           # The in-app updater downloads WindowsMaintenanceManager-<version>.zip by name; the other files are for people and winget.
           $files = @(Get-ChildItem release -Filter *.zip | ForEach-Object FullName) + @(Get-ChildItem release -Filter *-Setup-*.exe | ForEach-Object FullName) +
             @(Get-ChildItem release -Filter *.msi | ForEach-Object FullName)
-          gh release create "${{ github.ref_name }}" $files release/SHA256SUMS.txt --title "Windows Maintenance Manager ${{ github.ref_name }}" --notes-file release/notes.md
+          gh release create "$env:TAG" $files release/SHA256SUMS.txt --target "${{ github.sha }}" --title "Windows Maintenance Manager $env:TAG" --notes-file release/notes.md

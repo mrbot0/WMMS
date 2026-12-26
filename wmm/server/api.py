@@ -92,7 +92,9 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
         custom_tools.register(self.data_dir)  # your own tools join the catalog (2.7)
         self.accounts = accounts.for_data_dir(self.data_dir)  # users, roles and the audit log (2.9)
         appsettings.apply_proxy(self.data_dir)
-        self.token = secrets.token_hex(16)
+        # After an update the new console keeps the key of the page that asked for it (wmm/agent/updater.py).
+        ereditata = os.environ.pop("WMM_SESSION_TOKEN", "")
+        self.token = ereditata if re.fullmatch(r"[0-9a-f]{32}", ereditata) else secrets.token_hex(16)
         self.port = 0
         self.python = sys.executable
         self.script = str(SCRIPT)

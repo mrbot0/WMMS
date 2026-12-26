@@ -13,14 +13,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import wmm
-from wmm import installer
+from wmm import installer, swap
 
 REPO = "mrbot0/WMMS"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -162,10 +163,8 @@ def install_msi(rilascio: dict, data_dir: Path, runner=subprocess.run, launcher=
     return {"installed": rilascio["version"], "sha256": trovato, "method": "msi", "signature": firma, "log": str(registro)}
 
 
-def install(rilascio: dict, data_dir: Path, target: Optional[Path] = None) -> Dict[str, object]:
-    """Downloads, checks and installs a release over the running copy (`target`, the program folder)."""
-    if target is None and msi_installed() and rilascio.get("msi_url"):
-        return install_msi(rilascio, data_dir)
+def prepare(rilascio: dict, data_dir: Path) -> Tuple[Path, str]:
+    """Downloads and checks a release; returns its unpacked folder, in the updates folder, and its checksum."""
     if not rilascio.get("zip_url") or not rilascio.get("sums_url"):
         raise UpdateError("the release has no program package and checksum")
     cartella = Path(data_dir) / "updates"
@@ -180,9 +179,101 @@ def install(rilascio: dict, data_dir: Path, target: Optional[Path] = None) -> Di
     radice = safe_extract(archivio, cartella / rilascio["version"])
     if packaged_version(radice) != rilascio["version"]:
         raise UpdateError("the package is not the announced version: nothing was installed")
-    destinazione = Path(target or wmm.ROOT)
-    esito = installer.copy_program(radice, destinazione)
-    # The protected copy in Program Files keeps its admin-only permissions after the files are replaced.
-    if destinazione.resolve() == installer.default_target(os.environ).resolve():
-        esito["hardened"] = installer.harden(destinazione)
-    return dict(esito, installed=rilascio["version"], sha256=trovato)
+    return radice, trovato
+
+
+def install(rilascio: dict, data_dir: Path, target: Path) -> Dict[str, object]:
+    """Installs a release in a folder where the program is not running."""
+    radice, trovato = prepare(rilascio, data_dir)
+    return dict(installer.copy_program(radice, Path(target)), installed=rilascio["version"], sha256=trovato)
+
+
+# ---------- the update of the running console (2.18) ----------
+
+def folder(data_dir: Path) -> Path:
+    return Path(data_dir) / "updates"
+
+
+def previous(data_dir: Path) -> Optional[dict]:
+    """The version that was here before, when it can come back."""
+    cartella = folder(data_dir) / "previous"
+    try:
+        dati = json.loads((cartella / "previous.json").read_text(encoding="utf-8"))
+        version_tuple(dati["version"])
+    except (OSError, ValueError, KeyError, UpdateError):
+        return None
+    return dati if (cartella / "wmm" / "__init__.py").is_file() else None
+
+
+def last_result(data_dir: Path) -> Optional[dict]:
+    try:
+        dati = json.loads((folder(data_dir) / "result.json").read_text(encoding="utf-8"))
+        return dati if isinstance(dati, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def refusal(root: Path = wmm.ROOT) -> str:
+    """Why this copy cannot update itself; empty when it can."""
+    if (Path(root) / ".git").exists():
+        return "This copy is the project folder: update it with git, then start start_wmm.bat to update the installed copy."
+    return ""
+
+
+def trial(radice: Path, versione: str, python: str = sys.executable, runner=subprocess.run) -> None:
+    """Loads the new version with the Python of this PC before anything is touched."""
+    codice = "import sys; sys.path.insert(0, sys.argv[1]); import wmm.server.api; import wmm; print(wmm.VERSION)"
+    try:
+        r = runner([python, "-I", "-c", codice, str(radice)], capture_output=True, text=True, timeout=120, cwd=str(radice),
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as errore:
+        raise UpdateError(f"the new version could not be tried: {errore}. Nothing was changed") from None
+    if r.returncode != 0 or (r.stdout or "").strip().splitlines()[-1:] != [versione]:
+        ultima = ((r.stderr or "").strip().splitlines() or ["no message"])[-1]
+        raise UpdateError(f"the new version does not work with the Python of this PC ({ultima[:200]}). Nothing was changed")
+
+
+def restart_arguments(argv: Sequence[str], port: int) -> List[str]:
+    """The options the console was started with, without the ones of a first start."""
+    tenuti, salta = [], False
+    for a in argv:
+        if salta:
+            salta = False
+            continue
+        if a in ("--port", "--target"):
+            salta = True
+        elif a not in ("--auto-install", "--install", "--no-browser", "--wait-port", "--pause") and not a.startswith("--port="):
+            tenuti.append(a)
+    return tenuti + ["--port", str(port), "--no-browser", "--wait-port"]
+
+
+def launch(radice: Path, versione: str, data_dir: Path, port: int, token: str, argv: Sequence[str], root: Path = wmm.ROOT,
+           launcher=subprocess.Popen) -> dict:
+    """Starts the separate program that waits for this console to close and swaps the files (wmm/swap.py)."""
+    base = folder(data_dir)
+    lavoro = base / "run"
+    lavoro.mkdir(parents=True, exist_ok=True)
+    aiuto = lavoro / "swap.py"
+    shutil.copy2(Path(swap.__file__), aiuto)
+    from . import service
+    piano = {"target": str(root), "source": str(radice), "data_dir": str(data_dir), "work": str(lavoro), "previous": str(base / "previous"),
+             "result": str(base / "result.json"), "from": wmm.VERSION, "version": versione, "pid": os.getpid(), "port": port, "python": sys.executable,
+             "args": restart_arguments(argv, port), "task": service.TASK if "--background" in argv else ""}
+    (lavoro / "plan.json").write_text(json.dumps(piano, indent=1), encoding="utf-8")
+    (base / "result.json").unlink(missing_ok=True)
+    # The session key goes to the new console through its environment, so this page stays connected; never on disk.
+    ambiente = dict(os.environ, WMM_SESSION_TOKEN=token)
+    launcher([sys.executable, "-I", str(aiuto), str(lavoro / "plan.json")], cwd=str(lavoro), env=ambiente, close_fds=True, stdin=subprocess.DEVNULL,
+             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return {"restart": True, "from": wmm.VERSION, "installed": versione}
+
+
+def go_back(data_dir: Path) -> Tuple[Path, str]:
+    """A copy of the previous version, ready to be the source of a swap (which then keeps the current one as previous)."""
+    prima = previous(data_dir)
+    if prima is None:
+        raise UpdateError("there is no previous version to go back to")
+    copia = folder(data_dir) / "back"
+    shutil.rmtree(copia, ignore_errors=True)
+    shutil.copytree(folder(data_dir) / "previous", copia)
+    return copia, prima["version"]

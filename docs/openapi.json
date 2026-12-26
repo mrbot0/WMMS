@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -9893,6 +9893,42 @@
     ]
    }
   },
+  "/api/v1/update/back": {
+   "post": {
+    "operationId": "update_back",
+    "summary": "Update back",
+    "tags": [
+     "update"
+    ],
+    "x-permissions": [
+     "agent.control"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/update/check": {
    "get": {
     "operationId": "update_check",
@@ -9951,6 +9987,32 @@
         "type": "object"
        }
       }
+     }
+    }
+   }
+  },
+  "/api/v1/update/status": {
+   "get": {
+    "operationId": "update_status",
+    "summary": "Update status",
+    "tags": [
+     "update"
+    ],
+    "x-permissions": [
+     "view.settings"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
      }
     }
    }

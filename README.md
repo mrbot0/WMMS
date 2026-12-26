@@ -146,12 +146,17 @@ The details (Entra ID, roles, central server) are in the [administrator manual](
 
 ### Updates
 
-Settings › This agent looks for new versions on GitHub and installs them after checking their checksum:
+Settings › This agent looks for new versions on GitHub. **Update now** does everything, in about a minute:
 
-- copies installed with the MSI update with the MSI, and its signature is checked too;
-- other copies update with the zip.
+1. it downloads the version, checks its checksum and tries it with the Python of this PC, before anything changes;
+2. the console closes, the databases are copied and the program is replaced as a whole;
+3. the new version starts and has to answer. If it does not, the previous one comes back with its data.
 
-Data is never touched.
+**Go back to version …** returns to the version you had before. Copies installed with the MSI update with the MSI, whose
+signature is checked too. A copy started from the project folder is updated with git and `start_wmm.bat`.
+
+To publish a version: Actions › Release › Run workflow (or push a `v2.18.0` tag). With the repository variable
+`AUTO_RELEASE` set to `true`, every new version that reaches `main` is published by itself.
 
 ## First steps
 

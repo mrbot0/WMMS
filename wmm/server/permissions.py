@@ -36,7 +36,7 @@ RULES: Dict[str, Rule] = {
     "history": "view.history", "run_log": "view.history", "export": "export.data",
     "get_settings": (), "get_autostart": "view.settings",  # report branding: read by the dashboard and reports
     "protection_status": "view.settings", "notification_get": "view.settings",
-    "digest_get": "view.settings", "update_check": "view.settings", "app_settings_get": "view.settings", "notify_log_get": "view.settings",
+    "digest_get": "view.settings", "update_check": "view.settings", "update_status": "view.settings", "app_settings_get": "view.settings", "notify_log_get": "view.settings",
     "list_schedules": "view.schedules", "list_routines": "view.schedules",
     "crashes_get": "view.integrity", "early_warning_get": "view.integrity", "boot_get": "view.startup",
     "goodconfig_get": "view.security", "goodconfig_plan_post": "view.security", "suspicious_get": "view.security", "suspicious_post": "view.security",
@@ -48,7 +48,7 @@ RULES: Dict[str, Rule] = {
     "network_devices": "view.netscan",
     "app_list": "view.apps", "app_updates": "view.apps", "app_rules": "view.apps", "uninstall_status": "view.apps",
     # things a role may do
-    "elevate": "agent.control", "stop_all": "agent.control", "protect": "agent.control", "update_install": "agent.control", "put_autostart": "agent.control",
+    "elevate": "agent.control", "stop_all": "agent.control", "protect": "agent.control", "update_install": "agent.control", "update_back": "agent.control", "put_autostart": "agent.control",
     "process_operation": "processes.control", "process_start": "processes.control", "service_control": "services.control",
     "services_audit_apply_post": "services.control",  # changes start types, but only those the analysis proposes
     "script_create": "scripts.manage", "script_operation": _script, "timer_start": "scripts.run", "timer_cancel": "scripts.run",

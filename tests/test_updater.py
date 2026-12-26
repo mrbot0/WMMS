@@ -11,7 +11,7 @@ from unittest import mock
 
 from tests import test_api
 from tools import build_release
-from wmm.agent import updater
+from wmm.agent import shutdown, updater
 
 RELEASE = {"tag_name": "v9.9.9", "body": "notes", "html_url": "https://github.com/mrbot0/WMMS/releases/tag/v9.9.9",
            "assets": [{"name": "WindowsMaintenanceManager-9.9.9.zip", "browser_download_url": "https://github.com/x/zip"},
@@ -101,11 +101,35 @@ class UpdateApi(unittest.TestCase):
             self.assertEqual(self.request("GET", "/api/v1/update/check")[0], 200)
             self.assertEqual(self.request("POST", "/api/v1/update/install")[0], 409)
         disponibile = dict(updater.parse_release(RELEASE), available=True, current="2.2.0", latest="9.9.9")
-        with mock.patch.object(updater, "check", return_value=disponibile), \
-                mock.patch.object(updater, "install", return_value={"installed": "9.9.9"}) as installa:
+        with mock.patch.object(updater, "check", return_value=disponibile), mock.patch.object(updater, "prepare", return_value=(Path("new"), "x")), \
+                mock.patch.object(updater, "msi_installed", return_value=False) as msi, mock.patch.object(updater, "refusal", return_value="") as rifiuto, \
+                mock.patch.object(shutdown, "scheduled_run_active", return_value=True) as pianificata, mock.patch.object(updater, "trial") as prova, \
+                mock.patch.object(updater, "launch", return_value={"installed": "9.9.9", "restart": True}) as parte, \
+                mock.patch.object(updater, "install_msi", return_value={"installed": "9.9.9", "method": "msi"}) as con_msi, \
+                mock.patch.object(self.agent, "_schedule_shutdown") as chiude:
+            self.assertGreaterEqual(self.request("POST", "/api/v1/update/install")[0], 400)  # a schedule is running: not now
+            pianificata.return_value = False
+            rifiuto.return_value = "project folder"
+            self.assertGreaterEqual(self.request("POST", "/api/v1/update/install")[0], 400)
+            prova.assert_not_called()
+            rifiuto.return_value = ""
+            prova.side_effect = updater.UpdateError("the new version does not work")
+            self.assertGreaterEqual(self.request("POST", "/api/v1/update/install")[0], 400)
+            parte.assert_not_called()  # it failed its trial: the console stays open and untouched
+            chiude.assert_not_called()
+            prova.side_effect = None
             stato, dati, _ = self.request("POST", "/api/v1/update/install")
-        self.assertEqual((stato, dati["installed"], dati["restart"]), (200, "9.9.9", True))
-        installa.assert_called_once()
+            self.assertEqual((stato, dati["installed"], dati["restart"]), (200, "9.9.9", True))
+            parte.assert_called_once()
+            chiude.assert_called_once()
+            # A copy installed with the MSI is updated with the MSI, so Windows Installer keeps knowing what is installed.
+            msi.return_value = True
+            disponibile["msi_url"] = "https://github.com/x/msi"
+            self.assertEqual(self.request("POST", "/api/v1/update/install")[1]["method"], "msi")
+            con_msi.assert_called_once()
+            parte.assert_called_once()
+        self.assertEqual(self.request("POST", "/api/v1/update/back")[0], 409)  # nothing to go back to
+        self.assertEqual(self.request("GET", "/api/v1/update/status")[1]["previous"], None)
         with mock.patch.object(updater, "check", side_effect=updater.UpdateError("offline")):
             self.assertEqual(self.request("GET", "/api/v1/update/check")[0], 502)
 

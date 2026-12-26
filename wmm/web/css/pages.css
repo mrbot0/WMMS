@@ -19,6 +19,11 @@
 .suggest-error .suggest-icon { background: var(--error-soft); color: var(--error); }
 .suggest-warning .suggest-icon { background: var(--warning-soft); color: var(--warning); }
 .suggest-info .suggest-icon { background: var(--info-soft); color: var(--accent); }
+/* Settings > This agent: the notes of a new release */
+.update-notes { margin: 12px 0; }
+.update-notes summary { cursor: pointer; font-weight: 600; }
+.update-notes h4 { margin: 12px 0 4px; }
+.update-notes ul { margin: 6px 0; padding-left: 20px; }
 /* Boost (dashboard) and the confirmation of one service or program at a time */
 .boost-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .boost-head p { margin: 0; flex: 1; min-width: 220px; color: var(--text-2); }

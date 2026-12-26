@@ -68,39 +68,89 @@
 
   window.AlertsPanel = { mount: mount };
 
-  /* Settings › This agent › Program updates: the latest GitHub release, checked and installed by the agent. */
+  /* Settings › This agent › Program updates: the latest GitHub release, installed by the agent, which restarts by itself. */
+  function notesHtml(text) {
+    // The notes of a release are Markdown: enough of it to read them, with everything escaped first.
+    var bold = function (t) { return esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`(.+?)`/g, "<code>$1</code>"); };
+    var out = [], list = false;
+    String(text || "").split("\n").forEach(function (line) {
+      var item = /^\s*[-*]\s+(.*)/.exec(line);
+      if (item) { if (!list) out.push("<ul>"); list = true; out.push("<li>" + bold(item[1]) + "</li>"); return; }
+      if (list && /^\s{2,}\S/.test(line)) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, " " + bold(line.trim()) + "</li>"); return; }
+      if (list) { out.push("</ul>"); list = false; }
+      var head = /^#+\s+(.*)/.exec(line);
+      if (head) out.push("<h4>" + bold(head[1]) + "</h4>"); else if (line.trim() && !/^\|/.test(line)) out.push("<p>" + bold(line.trim()) + "</p>");
+    });
+    if (list) out.push("</ul>");
+    return out.join("");
+  }
+
+  /* The console is replaced and restarted: the page waits for the new one, then loads it. Never silent about a return to the old version. */
+  function waitForVersion(target) {
+    var cover = document.createElement("div"), started = Date.now();
+    cover.className = "offline updating";
+    cover.innerHTML = '<section class="card" role="status"><span class="spinner" style="width:28px;height:28px"></span><h2 style="margin:14px 0 6px">' + esc("Installing version " + target) + "</h2>" +
+      '<p class="muted">The console closes, the files are replaced and the new version starts. If it does not start, the previous one comes back by itself. It takes about a minute.</p></section>';
+    document.body.appendChild(cover);
+    var timer = setInterval(function () {
+      API.get("/update/status").then(function (s) {
+        // An MSI writes no outcome of its own: there the new version answering is the outcome.
+        if (!s.last && s.current !== target) return;
+        clearInterval(timer);
+        try { sessionStorage.setItem("wmm.updated", JSON.stringify(s.last || { status: "done", to: s.current })); } catch (e) { /* shown in Settings anyway */ }
+        location.reload();
+      }, function () {
+        if (Date.now() - started < 300000) return;
+        clearInterval(timer);
+        cover.querySelector(".card").innerHTML = "<h2>The console did not come back</h2><p class=\"muted\">Start it again from the Start menu or with start_wmm.bat: your data is safe, and Settings › This agent says what happened.</p>";
+      });
+    }, 3000);
+  }
+  // After the restart: what happened, once.
+  setTimeout(function () {
+    var raw = null;
+    try { raw = JSON.parse(sessionStorage.getItem("wmm.updated")); sessionStorage.removeItem("wmm.updated"); } catch (e) { /* nothing to show */ }
+    if (!raw) return;
+    if (raw.status === "done") UI.toast("Updated to version " + raw.to + ".", "ok");
+    else UI.modal("The update was undone", '<p class="modal-text">' + esc("Version " + raw.from + " is back, with your data as it was.") + "</p><p>" + esc(raw.reason || "") + "</p>", [{ label: "Close", cls: "btn-primary" }]);
+  }, 800);
+
   function mountUpdates(box) {
     if (!box) return;
-    function show(r) {
+    function show(r, s) {
       var latest = r.latest ? "Latest release: <strong>" + esc(r.latest) + "</strong>" + (r.published ? " (" + esc(UI.formatDate(r.published, false)) + ")" : "") : esc(r.reason || "");
+      var last = s && s.last, prev = s && s.previous;
       box.innerHTML = '<p class="muted" style="margin-top:0">Installed: <strong>' + esc(r.current) + "</strong>. " + latest + "</p>" +
-        (r.available ? '<div class="callout callout-info">' + UI.icon("download") + "<div>Version " + esc(r.latest) + " is ready. The package is checked against " +
-          "its SHA-256 before it replaces the program; your data stays as it is." + (r.page ? ' <a href="' + esc(r.page) + '" target="_blank" rel="noopener noreferrer">What changes</a>' : "") +
-          "</div></div>" : "") +
+        (last && last.status !== "done" ? '<div class="callout callout-warning">' + UI.icon("alert") + "<div><strong>The last update did not go through.</strong> <span>" + esc(last.reason || "") + "</span></div></div>" : "") +
+        (r.available ? '<div class="callout callout-info">' + UI.icon("download") + "<div><span>" + esc("Version " + r.latest + " is ready.") + "</span> <span>It is checked and tried before anything changes; if it does not start, the console goes back to this version by itself.</span></div></div>" +
+          (r.notes ? '<details class="update-notes" open><summary>What changes</summary>' + notesHtml(r.notes) + "</details>" : "") : "") +
+        (s && s.refusal ? '<p class="muted small">' + esc(s.refusal) + "</p>" : "") +
         '<div class="page-actions" style="justify-content:flex-start">' + UI.button("Check now", "data-update-check", "btn-sm", "refresh") +
-        (r.available ? UI.button("Install " + r.latest, "data-update-install", "btn-sm btn-primary", "download") : "") + "</div>";
+        (r.available && !(s && s.refusal) ? UI.button("Update now", "data-update-install", "btn-sm btn-primary", "download") : "") +
+        (prev && !s.refusal ? UI.button("Go back to version " + prev.version, "data-update-back", "btn-sm btn-ghost", "clock") : "") + "</div>";
     }
     function check() {
       box.innerHTML = UI.loading("Asking GitHub for the latest release…");
-      return API.get("/update/check").then(show, function (e) { box.innerHTML = UI.errorBox(e) + UI.button("Check now", "data-update-check", "btn-sm", "refresh"); });
+      return Promise.all([API.get("/update/check"), API.get("/update/status").catch(function () { return null; })]).then(function (r) { show(r[0], r[1]); },
+        function (e) { box.innerHTML = UI.errorBox(e) + UI.button("Check now", "data-update-check", "btn-sm", "refresh"); });
+    }
+    function change(b, path, title, text, ok) {
+      UI.confirm(title, text, { ok: ok }).then(function (yes) {
+        if (!yes) return;
+        b.disabled = true;
+        b.classList.add("busy");
+        API.post(path).then(function (r) {
+          if (r.preview) { UI.toast("Preview mode: the update was simulated, nothing changed.", "info"); check(); return; }
+          waitForVersion(r.installed);
+        }, function (err) { UI.toast(err.message, "error"); b.disabled = false; b.classList.remove("busy"); });
+      });
     }
     box.addEventListener("click", function (e) {
       var b = e.target.closest("button");
       if (!b) return;
-      if (b.hasAttribute("data-update-check")) { check(); return; }
-      if (b.hasAttribute("data-update-install")) {
-        UI.confirm("Install the update", "The program files are replaced by the new version; history, settings and schedules stay. Restart the console afterwards.",
-          { ok: "Install" }).then(function (ok) {
-          if (!ok) return;
-          b.disabled = true;
-          b.classList.add("busy");
-          API.post("/update/install").then(function (r) {
-            UI.toast(r.preview ? "Preview mode: the update was simulated, nothing changed." : "Version " + r.installed + " installed: restart Windows Maintenance Manager to use it.",
-              r.preview ? "info" : "ok");
-            check();
-          }, function (err) { UI.toast(err.message, "error"); b.disabled = false; b.classList.remove("busy"); });
-        });
-      }
+      if (b.hasAttribute("data-update-check")) check();
+      else if (b.hasAttribute("data-update-install")) change(b, "/update/install", "Update the console", "The console closes and opens again with the new version, in about a minute. History, settings and schedules stay.", "Update now");
+      else if (b.hasAttribute("data-update-back")) change(b, "/update/back", "Go back to the previous version", "The console closes and opens again with the version you had before. History, settings and schedules stay.", "Go back");
     });
     check();
   }

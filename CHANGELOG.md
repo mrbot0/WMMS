@@ -3,6 +3,23 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.18.0 — 2026-12-26
+
+**An update of the console that cannot leave it broken** (`wmm/swap.py`).
+
+- **Update now** (Settings › This agent): downloads the version, checks its SHA-256, loads it with the Python of this PC,
+  then the console closes, the databases are copied, the program is replaced and the new version starts on the same port.
+  The page stays connected.
+- **It must answer.** If the new version closes, stays silent or is not the announced one, the previous program and its
+  databases come back, the old version starts again and the console says why.
+- **Go back to version …** returns to the version before, also days later.
+- The program is replaced with two renames, so it is never half copied, even if the power goes off: `start_wmm.bat` and
+  `--install` use the same way (before, the old files were deleted first).
+- The background agent is started again from its task, as SYSTEM; an update waits for runs and schedules to end.
+- **Releases**: `release.yml` can be started by hand (Actions › Release) or by itself when a new version reaches `main` with
+  the repository variable `AUTO_RELEASE` set to `true`. No release had ever been published.
+- API: `GET /update/status`, `POST /update/back`.
+
 ## 2.17.0 — 2026-12-26
 
 **Boost, programs that can be closed, and services that ask first.**

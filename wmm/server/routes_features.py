@@ -206,6 +206,12 @@ class HandlerFeatures:
     def update_install(self, query):
         self._json(200, self.agent.update_install())
 
+    def update_status(self, query):
+        self._json(200, self.agent.update_status())
+
+    def update_back(self, query):
+        self._json(200, self.agent.update_back())
+
     def notification_get(self, query):
         self._json(200, self.agent.notification_settings())
 
@@ -322,6 +328,8 @@ FEATURE_ROUTES = [
     ("DELETE", r"/fleet/pcs/([0-9a-f]{12})", HandlerFeatures.fleet_remove_delete),
     ("GET", "/update/check", HandlerFeatures.update_check),
     ("POST", "/update/install", HandlerFeatures.update_install),
+    ("GET", "/update/status", HandlerFeatures.update_status),
+    ("POST", "/update/back", HandlerFeatures.update_back),
     ("GET", "/notifications", HandlerFeatures.notification_get),
     ("PUT", "/notifications", HandlerFeatures.notification_put),
     ("POST", "/notifications/test", HandlerFeatures.notification_test),
