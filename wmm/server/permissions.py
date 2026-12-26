@@ -16,7 +16,8 @@ ADMIN = ("users.manage", "roles.manage")
 # history.undo. Tools of the catalog need the right to run them; an action not listed here needs an administrator.
 UNDO_ALSO = {"integrity.registry": "registry.edit", "services.audit": "services.control", "services.control": "services.control",
              "performance.process_priority": "processes.control", "performance.end_process": "processes.control", "performance.start_process": "processes.control",
-             "agent.update": "agent.control", "performance.profile": "run.performance.safe"}
+             "agent.update": "agent.control", "performance.profile": "run.performance.safe",
+             "network.block": "run.network.moderate", "network.doh": "run.network.moderate", "network.wake": "run.network.moderate"}
 
 Rule = Union[str, Sequence[str], Callable[[tuple], Union[str, Sequence[str]]]]
 
@@ -129,4 +130,9 @@ RULES.update(_BACKUP_RULES)
 from .routes220 import RULES as _SPEED_RULES  # noqa: E402
 
 RULES.update(_SPEED_RULES)
+
+# 2.21: the routes of wmm/server/routes221.py (the network)
+from .routes221 import RULES as _NET_RULES  # noqa: E402
+
+RULES.update(_NET_RULES)
 PUBLIC |= _ENTERPRISE_PUBLIC

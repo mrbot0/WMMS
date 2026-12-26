@@ -2,6 +2,26 @@
 
 CHANGELOG = [
     {
+        "version": "2.21.0",
+        "date": "2026-12-26",
+        "title": "The network of the house: who uses the internet, where the delay starts, the other PCs",
+        "highlights": [
+            "Which program used the internet in the last month, and no internet for the one you choose",
+            "Why is it slow? The way to a site, router by router, says whether the delay is at home, at your provider or far away",
+            "Turn on another PC, measure the speed between two of them, give the Wi-Fi to your guests with a code",
+        ],
+        "changes": [
+            "Programs (Network): what each program received and sent in a day, a week or a month, and right now",
+            "No internet for one program: a rule of Windows Firewall, never for the programs of Windows; Undo and Allow again put it back",
+            "Connection (Network): the path to a site in about six seconds, with the step where the delay or the loss begins",
+            "Encrypted DNS with Cloudflare, Quad9 or Google: tried before the change and checked after it; if the sites are not found everything goes back",
+            "At home (Network): the speed between two PCs without the internet, with what holds it back: cable, router or Wi-Fi",
+            "Wake on LAN: turns on another PC of the network and waits for it to answer; and lets this one be turned on",
+            "The Wi-Fi as a QR code for the phones of your guests, also on paper",
+            "Changing page while the one before is still loading no longer brings the old one back",
+        ],
+    },
+    {
         "version": "2.20.0",
         "date": "2026-12-26",
         "title": "Faster and roomier: what slowed the PC, one-click profiles, move and find files",

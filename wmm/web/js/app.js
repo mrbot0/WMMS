@@ -30,7 +30,11 @@
     "performance.frame_tool": { id: "performance.frame_tool", title: "Game measuring tool (PresentMon)", area: "performance", risk: "moderate" },
     "storage.move": { id: "storage.move", title: "Folder moved to another disk", area: "storage", risk: "high" },
     "storage.version_restore": { id: "storage.version_restore", title: "Earlier version of a file copied", area: "storage", risk: "moderate" },
-    "storage.delete_later": { id: "storage.delete_later", title: "File deleted at the next restart", area: "storage", risk: "high" }
+    "storage.delete_later": { id: "storage.delete_later", title: "File deleted at the next restart", area: "storage", risk: "high" },
+    "network.block": { id: "network.block", title: "Internet of a program blocked or allowed", area: "network", risk: "moderate" },
+    "network.doh": { id: "network.doh", title: "Encrypted DNS changed", area: "network", risk: "moderate" },
+    "network.wake": { id: "network.wake", title: "Turning on from the network changed", area: "network", risk: "moderate" },
+    "network.lan_speed": { id: "network.lan_speed", title: "Speed test between two PCs", area: "network", risk: "moderate" }
   };
   var state = { info: null, actions: {}, page: null, job: null, poll: null, rendering: 0, scores: {}, scanned: {}, leave: [], scanning: false, connected: true,
     scrollPos: {}, playbooks: [] };
@@ -182,6 +186,11 @@
     var arriving = state.lastPage !== name;  // refreshes of the same page do not replay the entrance
     state.lastPage = name;
     Components.store("lastPage", name);
+    if (arriving) {  // a new element: what the page before is still loading cannot be written over this one
+      var fresh = content.cloneNode(false);
+      content.replaceWith(fresh);
+      content = fresh;
+    }
     content.innerHTML = Components.skeleton();
     var loadingBar = document.getElementById("top-progress");
     loadingBar.classList.add("page-loading");
@@ -714,7 +723,10 @@
       Guides.reset(); UI.toast("Page tips are back: each page shows its tip once.", "ok"); render(); } });
     [["What happened when the PC was slow?", "clock", "slowdown recorder time history freeze", "performance?tab=slowdowns"], ["Profiles: Game, Work, Quiet", "bolt", "gaming mode silent fan focus", "performance?tab=profiles"],
       ["Measure the speed of this PC", "gauge", "benchmark points score fps stutter stress test temperature", "performance?tab=tests"], ["Find a file", "search", "search name everything locate locked in use versions", "storage?tab=files"],
-      ["Move a game or a folder to another disk", "folder", "space steam epic junction", "storage?tab=move"]].forEach(function (c) {
+      ["Move a game or a folder to another disk", "folder", "space steam epic junction", "storage?tab=move"],
+      ["Internet traffic of each program", "network", "usage data gigabytes who uses the internet block firewall", "network?tab=programs"], ["Why is the internet slow?", "globe", "ping traceroute delay lag path provider", "network?tab=connection"],
+      ["Encrypted DNS", "lock", "doh cloudflare quad9 google privacy names", "network?tab=connection"], ["Speed between two PCs of the house", "gauge", "lan cable wifi test iperf", "network?tab=home"],
+      ["Turn on another PC", "power", "wake on lan magic packet sleep", "network?tab=home"], ["Wi-Fi for the guests", "network", "qr code password share phone", "network?tab=home"]].forEach(function (c) {
       if (!window.Auth || Auth.canSee(c[3].split("?")[0])) list.push({ group: "Commands", title: c[0], icon: c[1], keywords: c[2], run: function () { location.hash = "#/" + c[3]; } });
     });
     list.push({ group: "Commands", title: "Scan all areas", icon: "refresh", run: scanAll });
