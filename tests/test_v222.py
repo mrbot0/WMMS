@@ -21,7 +21,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests import test_api
-from wmm.agent import acl, apps, bulk, centralmove, consent, deploy, driverstore, pcmove, pwned, quarantine, suspicious, traffic, undo, wifiqr, winupdates
+from wmm.agent import acl, apps, appsettings, bulk, centralmove, consent, deploy, driverstore, pcmove, pwned, quarantine, suspicious, traffic, undo, wifiqr, winupdates
 from wmm.agent.core import is_admin
 
 
@@ -173,10 +173,9 @@ class QuarantineTests(unittest.TestCase):
         self.d = Path(os.path.realpath(tempfile.mkdtemp(prefix="wmm-test-")))
         self.addCleanup(shutil.rmtree, self.d, True)
         if not is_admin():  # a folder that only administrators open would be closed to this test too
-            for nome, finto in (("new_folder", lambda p, altri="": Path(p).mkdir()), ("set_list", lambda p, t: None)):
-                p = mock.patch.object(acl, nome, finto)
-                p.start()
-                self.addCleanup(p.stop)
+            p = mock.patch.object(acl, "new_folder", lambda p, altri="": Path(p).mkdir())
+            p.start()
+            self.addCleanup(p.stop)
         self.exe = self.d / "spia.exe"
         self.dati = os.urandom(3 << 20 | 17)
         self.exe.write_bytes(self.dati)
@@ -235,6 +234,31 @@ class QuarantineTests(unittest.TestCase):
         self.assertEqual(quarantine.entries(self.d), [])
         with self.assertRaises(quarantine.QuarantineError):
             quarantine.erase(self.d, ident)
+
+    def test_the_permissions_come_back_on_this_file_only(self):
+        acl.set_list(self.exe, acl.explicit(acl.sddl(self.exe)) + "(A;;0x1200a9;;;WD)")
+        prima = acl.sddl(self.exe)
+        ident = self.isolate()["id"]
+        vere = acl.set_list_of
+
+        def imposta(maniglia, testo):
+            for prova in (lambda: self.exe.unlink(), lambda: self.exe.rename(self.d / "altrove.exe"), lambda: open(self.exe, "rb")):
+                with self.assertRaises(OSError):  # until the permissions are on it nobody reaches it, not even who may write in the folder
+                    prova()
+            vere(maniglia, testo)
+        with mock.patch.object(acl, "set_list_of", imposta):
+            quarantine.restore(self.d, ident)
+        self.assertEqual((acl.sddl(self.exe), self.exe.read_bytes()), (prima, self.dati))
+
+    def test_a_file_that_appears_meanwhile_is_not_deleted(self):
+        ident = self.isolate()["id"]
+        with mock.patch.object(quarantine.os.path, "lexists", side_effect=lambda p: bool(self.exe.write_bytes(b"other") and False)), self.assertRaises(OSError):
+            quarantine.restore(self.d, ident)
+        self.assertEqual((self.exe.read_bytes(), len(quarantine.entries(self.d))), (b"other", 1))
+        self.exe.unlink()
+        with mock.patch.object(acl, "set_list_of", side_effect=OSError("no")), self.assertRaises(OSError):
+            quarantine.restore(self.d, ident)
+        self.assertEqual((self.exe.exists(), len(quarantine.entries(self.d))), (False, 1))
 
     def test_a_file_in_use_stays(self):
         with open(self.exe, "r+b"), self.assertRaises((quarantine.QuarantineError, OSError)):  # someone is writing in it
@@ -635,6 +659,24 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(fai.call_args[0][0]["wifi"], [rete])
         tutto = str([self.ask("GET", f"/history/runs/{v['id']}/log")[1] for v in self.ask("GET", "/history?limit=9")[1]["runs"]]) + str(self.agent.accounts.audit_list()["entries"])
         self.assertNotIn("segreta99", tutto)
+
+    def test_the_console_goes_only_with_who_may_back_it_up(self):
+        admin = {"X-WMM-Session": self.ask("POST", "/auth/setup", {"username": "admin", "password": "Adm1n!Move2026"})[1]["token"]}
+        self.agent.accounts.create_user({"username": "tina", "role_id": "technician", "password": "T3chnic!Move2026"})
+        tina = {"X-WMM-Session": self.ask("POST", "/auth/login", {"username": "tina", "password": "T3chnic!Move2026"})[1]["token"]}
+        self.patch(pcmove, "collect", lambda parti, console: (pcmove.clean({"format": "wmm-pc/1", "pc": "VECCHIO", "programs": ["Git.Git"], "console": console() if "console" in parti else None}), []))
+        self.patch(pcmove, "apply", lambda d: {"done": 0, "errors": []})
+        password = "una frase lunga"
+        self.assertEqual(self.ask("POST", "/pc-move/export", {"parts": ["programs", "console"], "password": password}, headers=tina)[0], 403)
+        self.assertEqual(self.ask("POST", "/pc-move/export", {"parts": ["programs"], "password": password}, headers=tina)[0], 200)
+        codice, r = self.ask("POST", "/pc-move/export", {"parts": ["programs", "console"], "password": password}, headers=admin)
+        self.assertEqual(codice, 200)
+        corpo = {"file": r["file"], "password": password, "choices": {"console": True}, "confirmed": True}
+        with mock.patch.object(appsettings, "import_config", return_value={"skipped": []}) as importa:
+            self.assertEqual(self.ask("POST", "/pc-move/apply", corpo, headers=tina)[0], 403)
+            importa.assert_not_called()
+            self.assertEqual(self.ask("POST", "/pc-move/apply", corpo, headers=admin)[0], 200)
+            importa.assert_called_once()
 
     def test_updates_and_drivers(self):
         self.patch(winupdates, "installed", lambda admin: [])

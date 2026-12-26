@@ -169,7 +169,7 @@
   function move(host, rescan, showInstalls) {
     if (!["apps.manage", "settings.edit", "run.network.moderate"].every(can)) { host.innerHTML = note("info", "shield", "<span>Your role does not allow this: the file holds the passwords of the Wi-Fi.</span>"); return; }
     host.innerHTML = '<p class="modal-text">On the old PC make the file, take it to the new one on a USB drive, open it there. Documents and photos are not inside: copy them with a backup or with OneDrive.</p><div class="net-two"><section><h3>1. On the old PC</h3><form data-move-out>' +
-      PARTS.map(function (p) { return '<label class="check"><input type="checkbox" name="part" value="' + p[0] + '" checked> <span><strong>' + p[1] + '</strong> <span class="cell-sub">' + p[2] + "</span></span></label>"; }).join("") +
+      PARTS.filter(function (p) { return p[0] !== "console" || can("data.backup"); }).map(function (p) { return '<label class="check"><input type="checkbox" name="part" value="' + p[0] + '" checked> <span><strong>' + p[1] + '</strong> <span class="cell-sub">' + p[2] + "</span></span></label>"; }).join("") +
       '<div class="sp-ask"><label class="grow">Password of the file, at least 12 characters<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button class="btn btn-primary" type="submit">' + UI.icon("download") + "Create the file</button></div></form><div data-move-made aria-live=\"polite\"></div></section>" +
       '<section><h3>2. On the new PC</h3><form data-move-in><div class="sp-ask"><label class="grow">File made on the old PC<input name="file" type="file" accept=".wmmpc" required></label><label class="grow">Password of the file<input name="password" type="password" required autocomplete="off"></label>' +
       '<button class="btn btn-primary" type="submit">' + UI.icon("folder") + "Open the file</button></div></form><div data-move-what aria-live=\"polite\"></div></section></div>";
@@ -203,7 +203,7 @@
           what.innerHTML = '<form data-move-do><p class="modal-text"><span>File of</span> <strong data-no-i18n>' + esc(s.pc || "?") + "</strong> · " + esc(UI.formatDate(s.date)) + "</p>" +
             group("Programs", "programs", s.programs.map(function (p) { return [p, raw(p)]; })) + group("Wi-Fi networks", "wifi", s.wifi.map(function (w) { return [w.ssid, raw(w.ssid)]; })) +
             group("Printers of the network", "printers", s.printers.map(function (p) { return [p, raw(p)]; })) + group("Folders of the network", "drives", s.drives.map(function (x) { return [x.letter, raw(x.letter + ": " + x.path)]; })) +
-            group("Preferences of Windows", "preferences", s.preferences.map(function (p) { return [p.id, esc(p.name)]; })) + (s.console ? '<label class="check"><input type="checkbox" name="console" checked> <span>Settings of this console</span></label>' : "") +
+            group("Preferences of Windows", "preferences", s.preferences.map(function (p) { return [p.id, esc(p.name)]; })) + (s.console && can("data.backup") ? '<label class="check"><input type="checkbox" name="console" checked> <span>Settings of this console</span></label>' : "") +
             '<div class="page-actions"><button class="btn btn-primary" type="submit">' + UI.icon("check") + "Bring to this PC</button></div></form>";
         }, function (err) { busy(b, false); what.innerHTML = UI.errorBox(err); });
       } else {

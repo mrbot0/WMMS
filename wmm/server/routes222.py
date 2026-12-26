@@ -13,7 +13,7 @@ import subprocess
 from datetime import datetime
 from typing import Any, Callable, List, Optional
 
-from ..agent import apps, appsettings, bulk, centralmove, consent, driverstore, pcmove, processes, pwned, quarantine, restore, suspicious, traffic, winupdates
+from ..agent import accounts, apps, appsettings, bulk, centralmove, consent, driverstore, pcmove, processes, pwned, quarantine, restore, suspicious, traffic, winupdates
 from .errors import ApiError
 
 ERRORS = (consent.ConsentError, pwned.PwnedError, quarantine.QuarantineError, bulk.BulkError, pcmove.MoveError, centralmove.MoveError, winupdates.UpdatesError, driverstore.DriversError)
@@ -258,8 +258,15 @@ class HandlerCare:
             raise ApiError(400, "Choose the file made on the other PC.") from None
         return corpo, self._care(pcmove.unseal, blob, str(corpo.get("password") or ""))
 
+    def _console_allowed(self) -> None:
+        """The settings of this console go out and come in only for who may back them up and restore them (Settings)."""
+        if self.user is not None and not accounts.has(self.user, "data.backup"):
+            raise ApiError(403, "Your role does not allow taking or bringing the settings of this console.")
+
     def pcmove_export(self, query):
         corpo = self._body()
+        if isinstance(corpo.get("parts"), list) and "console" in corpo["parts"]:
+            self._console_allowed()
         password = str(corpo.get("password") or "")
         self._care(centralmove.seal, password, b"")  # a password that is too short is refused before the minute of work
         agente = self.agent
@@ -278,6 +285,8 @@ class HandlerCare:
         if scelti["programs"] and self.agent.installs.active:
             raise ApiError(409, "A list is already running: wait for it, or stop it.")
         console = scelti.pop("console", None)
+        if console:
+            self._console_allowed()
 
         def cambia() -> dict:
             esito = pcmove.apply(scelti)
@@ -383,7 +392,7 @@ CARE_ROUTES = [
 ]
 
 _S, _A, _U = "view.security", ("view.apps", "apps.manage"), "view.updates"
-_MOVE = ("view.apps", "apps.manage", "settings.edit", "run.network.moderate")  # the file holds the passwords of the Wi-Fi and the settings of the console
+_MOVE = ("view.apps", "apps.manage", "settings.edit", "run.network.moderate")  # the file holds the passwords of the Wi-Fi; the settings of the console also need data.backup
 RULES = {
     "privacy_uses": _S, "privacy_permissions": _S, "privacy_block": (_S, "run.security.moderate"), "privacy_settings": (_S, "run.security.safe"), "privacy_password": _S,
     "quarantine_get": _S, "quarantine_put": (_S, "run.security.moderate"), "quarantine_restore": (_S, "run.security.moderate"), "quarantine_delete": (_S, "run.security.moderate"),

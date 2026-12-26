@@ -5,9 +5,11 @@ nobody can change it, and only the same file that was read is deleted. What star
 service) stays: without the file it does nothing, and with the file back everything works as before."""
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import json
+import msvcrt
 import os
 import re
 import secrets
@@ -16,7 +18,7 @@ import threading
 from ctypes import wintypes
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import BinaryIO, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import acl, treecopy, undo
 
@@ -121,6 +123,21 @@ def _delete(percorso: str, info) -> None:
             raise ctypes.WinError(ctypes.get_last_error())
 
 
+@contextlib.contextmanager
+def _new_file(percorso: Path) -> Iterator[Tuple[BinaryIO, int]]:
+    """A new file nobody else can open until it is closed. If something goes wrong this file goes away, not the one that has its name by then."""
+    m = treecopy.K.CreateFileW(acl.long(percorso), 0x40000000 | 0x40000 | 0x20000 | 0x10000, 0, None, 1, 0x80 | 0x00200000, None)  # write, permissions, delete; CREATE_NEW
+    if m == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    with open(msvcrt.open_osfhandle(m, os.O_BINARY), "wb") as f:
+        try:
+            yield f, m
+        except BaseException:
+            via = wintypes.BOOL(1)
+            treecopy.K.SetFileInformationByHandle(m, 4, ctypes.byref(via), 4)  # FileDispositionInfo
+            raise
+
+
 def isolate(dati: Path, percorso: str, impronta: str, perche: str = "", trova: Callable[[str], List[int]] = running, chiudi: Callable[[int], None] = _end) -> dict:
     """Stops the program and puts its file in quarantine. `impronta` is the one of the check: another file is refused."""
     p = check(percorso)
@@ -186,15 +203,12 @@ def _restore(cartella: Path, ident: str) -> dict:
         with acl.held(meta.parent):
             if os.path.lexists(meta):
                 raise QuarantineError(f"Another file is now in its place: {meta}")
-            try:
-                with open(cartella / f"{ident}.wmmq", "rb") as origine, open(acl.long(meta), "xb") as uscita:
-                    _, letta, _ = _stream(origine, uscita, bytes.fromhex(voce["key"]))
+            with open(cartella / f"{ident}.wmmq", "rb") as origine, _new_file(meta) as (uscita, maniglia):
+                _, letta, _ = _stream(origine, uscita, bytes.fromhex(voce["key"]))
                 if letta != voce["sha256"]:
                     raise QuarantineError("The copy in the quarantine is damaged.")
-                acl.set_list(meta, voce["access"])
-            except (OSError, ValueError):
-                meta.unlink(missing_ok=True)
-                raise
+                uscita.flush()
+                acl.set_list_of(maniglia, voce["access"])
         _save(cartella, [v for v in voci if v["id"] != ident])
         (cartella / f"{ident}.wmmq").unlink(missing_ok=True)
         return {"name": voce["name"], "path": voce["path"]}
