@@ -122,8 +122,9 @@ def durata(secondi: float) -> str:
 # ---------- Funzioni pure ----------
 
 def leggi_avvio_servizio(uscita_sc_qc: str) -> Optional[str]:
-    """Converte l'output di `sc qc` nel valore accettato da `sc config start=`."""
-    trovato = re.search(r"START_TYPE\s*:\s*(\d+)\s+\S+(\s+\(DELAYED\))?", uscita_sc_qc)
+    """Converte l'output di `sc qc` nel valore accettato da `sc config start=`. Le etichette sono tradotte (in italiano
+    TIPO_AVVIO invece di START_TYPE): si riconosce il valore, che resta uguale in ogni lingua."""
+    trovato = re.search(r":\s*([234])\s+(?:AUTO_START|DEMAND_START|DISABLED)\b([ \t]+\([^)\r\n]+\))?", uscita_sc_qc)
     if not trovato:
         return None
     if trovato.group(1) == "2":
@@ -132,7 +133,7 @@ def leggi_avvio_servizio(uscita_sc_qc: str) -> Optional[str]:
 
 
 def servizio_attivo(uscita_sc_query: str) -> bool:
-    return re.search(r"STATE\s*:\s*4\b", uscita_sc_query) is not None
+    return re.search(r":\s*4\s+RUNNING\b", uscita_sc_query) is not None  # STATE, in italiano STATO
 
 
 def statistiche_ping(tempi: Sequence[float], inviati: int) -> Dict[str, float]:
@@ -662,6 +663,11 @@ def ripristina_servizi(ctx: Contesto) -> Esito:
         if not ctx.modifica(f"Servizio {nome} -> {stato['avvio']}"):
             continue
         risultato = subprocess.run(["sc", "config", nome, "start=", stato["avvio"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        if risultato.returncode == 1060:  # il servizio non esiste piu': il programma e' stato rimosso o ha cambiato versione
+            ctx.scrivi(colore(f"  [assente]  {nome}", "tenue"))
+            del backup[nome]
+            scrivi_backup(backup)
+            continue
         if risultato.returncode != 0:
             ctx.scrivi(colore(f"  [errore]   {nome}", "errore"))
             falliti += 1

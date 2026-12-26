@@ -19,8 +19,11 @@ CASA = {"printers": 1, "bluetooth": 1, "biometric": 1, "scanners": 1, "smartcard
         "domain": False, "mdm": False, "ssd": True}
 
 
-def analizza(servizi, **contesto):
-    return service_audit.analyze({"services": servizi, "context": dict(CASA, **contesto)})
+GOOGLE = r"C:\Program Files (x86)\Google\Update\GoogleUpdate.exe"
+
+
+def analizza(servizi, attivita=(), cambiati=(), **contesto):
+    return service_audit.analyze({"services": servizi, "tasks": list(attivita), "context": dict(CASA, **contesto)}, cambiati)
 
 
 def per_nome(analisi):
@@ -41,7 +44,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(op.SERVIZI_MANUALI, ())
         r = per_nome(analizza([svc("AorusLcdService", company="", path=r"C:\Program Files\GIGABYTE\Control Center\Lib\GBT_VGA\Service\AorusLcdService.exe"),
                                svc("AsusCertService", company="Asustek Computer Inc.", path=r"C:\Program Files (x86)\ASUS\AsusCertService\AsusCertService.exe")]))
-        self.assertEqual(r, {})  # hardware makers' tools stay
+        self.assertEqual({(f["category"], f["impact"], f["selected"]) for f in r.values()}, {("vendor", "high", False)})  # shown, never changed without asking
 
     def test_already_at_target_is_not_proposed(self):
         self.assertEqual(analizza([svc("DiagTrack", "Disabled", "Stopped"), svc("edgeupdate", "Manual", "Stopped")])["findings"], [])
@@ -63,8 +66,45 @@ class Rules(unittest.TestCase):
                                svc("MozillaMaintenance", "Manual", "Stopped", "Mozilla Foundation", r"C:\Program Files (x86)\Mozilla Maintenance Service\maintenanceservice.exe"),
                                svc("edgeupdate", delayed=True, path=r"C:\Program Files (x86)\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe")]))
         self.assertEqual({n: (f["category"], f["start"], f["target"], f["selected"]) for n, f in r.items()},
-                         {"gupdate": ("updater", "delayed-auto", "demand", True), "AdobeARMservice": ("updater", "auto", "demand", True),
-                          "edgeupdate": ("updater", "delayed-auto", "demand", True)})  # Mozilla is already Manual
+                         {"gupdate": ("updater", "delayed-auto", "demand", False), "AdobeARMservice": ("updater", "auto", "demand", False),
+                          "edgeupdate": ("updater", "delayed-auto", "demand", False)})  # Mozilla is already Manual
+
+    def test_updaters_say_what_is_known_about_their_update_task(self):
+        google = svc("gupdate", "Auto", "Stopped", "Google LLC", GOOGLE)
+        compito = [{"name": "\\GoogleSystem\\GoogleUpdater\\GoogleUpdaterTask", "exe": r"C:\Program Files (x86)\Google\GoogleUpdater\160.0\updater.exe"}]
+        altrui = [{"name": "\\Mozilla\\Firefox Background Update", "exe": r"C:\Program Files\Mozilla Firefox\firefox.exe"}]
+        for attivita, admin, atteso in ((compito, False, True), (altrui, True, False), (altrui, False, None)):
+            with self.subTest(atteso=atteso):
+                self.assertIs(per_nome(analizza([google], attivita, admin=admin))["gupdate"]["update_task"], atteso)
+        # Without administrator rights the tasks are hidden: no promise that updates go on.
+        self.assertIn("not known", per_nome(analizza([google], admin=False))["gupdate"]["consequence"])
+        # Another Microsoft program is not the updater of Edge.
+        edge = svc("edgeupdate", path=r"C:\Program Files (x86)\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe")
+        teams = [{"name": "\\Microsoft\\Teams Update", "exe": r"C:\Program Files\Microsoft\Teams\update.exe"}]
+        self.assertIs(per_nome(analizza([edge], teams, admin=True))["edgeupdate"]["update_task"], False)
+        # A stopped updater uses nothing now, and says so.
+        self.assertIn("right now it uses nothing", per_nome(analizza([google]))["gupdate"]["reason"])
+
+    def test_helpers_and_what_other_services_need_ask_first(self):
+        r = per_nome(analizza([svc("FooHelperSvc", company="Foo", path=r"C:\Program Files\Foo\FooHelper.exe"),
+                               svc("BarHelperSvc", "Manual", "Running", "Bar", r"C:\Program Files\Bar\BarHelper.exe"),
+                               dict(svc("MapsBroker"), dependents=["SomethingElse"]),
+                               dict(svc("Busy", company="Some Vendor", path=r"C:\Program Files\Some Vendor\busy.exe"), cpu_pct=9.5)]))
+        self.assertEqual(r["FooHelperSvc"]["category"], "helper")
+        self.assertNotIn("BarHelperSvc", r)  # Manual: its program started it because it needs it
+        self.assertEqual((r["MapsBroker"]["impact"], r["MapsBroker"]["dependents"]), ("high", ["SomethingElse"]))
+        self.assertEqual(r["Busy"]["category"], "heavy")
+        self.assertTrue(all(f["impact"] == "high" and not f["selected"] and f["consequence"] for f in r.values()))
+
+    def test_a_service_that_came_back_under_a_new_version(self):
+        nuovo = svc("GoogleUpdaterService160.0.8193.0", company="Google LLC", path=GOOGLE)
+        self.assertTrue(analizza([nuovo], cambiati=["GoogleUpdaterService157.0.8089.0"])["findings"][0]["came_back"])
+        self.assertFalse(analizza([nuovo])["findings"][0]["came_back"])
+
+    def test_what_cannot_be_read_is_not_missing(self):
+        # As SYSTEM (schedules) Windows shows no apps: that does not mean the Xbox app is not installed.
+        servizi = [svc("GamingServices"), svc("PhoneSvc"), svc("bthserv"), svc("Spooler")]
+        self.assertEqual(analizza(servizi, xbox=None, phone_link=None, bluetooth=None, printers=None)["findings"], [])
 
     def test_hardware_makers_telemetry_goes_but_their_tools_stay(self):
         r = per_nome(analizza([svc("NvTelemetryContainer", company="NVIDIA Corporation", path=r"C:\Program Files\NVIDIA Corporation\NvTelemetry\NvTelemetryContainer.exe",
@@ -94,6 +134,7 @@ class Rules(unittest.TestCase):
         self.assertNotIn("SCardSvr", r)  # already Manual and not running: nothing to gain
         self.assertNotIn("BTAGService", r)  # already Manual: its start type cannot go lower without disabling Bluetooth audio for good
         self.assertFalse(r["Spooler"]["selected"])  # Print to PDF needs it: review only
+        self.assertEqual(r["XblAuthManager"]["impact"], "high")  # Game Pass games would not start
         self.assertTrue(r["PhoneSvc"]["selected"])
         # The same services on a PC with that hardware and those apps: nothing.
         self.assertEqual(analizza(servizi)["findings"], [])
@@ -134,10 +175,13 @@ class Applying(unittest.TestCase):
         ctx = op.Contesto(anteprima=True)
         with mock.patch.object(op, "imposta_servizi", return_value=(1, 0)) as imposta:
             esito = service_audit.apply(ctx, a["findings"])
-        self.assertEqual(sorted((c.args[1], c.args[2]) for c in imposta.call_args_list), [(["DiagTrack"], "disabled"), (["gupdate"], "demand")])
+        self.assertEqual([(c.args[1], c.args[2]) for c in imposta.call_args_list], [(["DiagTrack"], "disabled")])  # high impact: left alone
         self.assertEqual(esito.stato, op.Stato.ANTEPRIMA)
         with mock.patch.object(op, "imposta_servizi", return_value=(1, 0)) as imposta:
-            service_audit.apply(ctx, a["findings"], ["TeamViewer"])  # a review item, chosen by the user
+            with self.assertRaises(service_audit.ConfirmationNeeded):
+                service_audit.apply(ctx, a["findings"], ["DiagTrack", "TeamViewer"], ["gupdate"])
+            imposta.assert_not_called()  # nothing at all, not even the low-impact one
+            service_audit.apply(ctx, a["findings"], ["TeamViewer"], ["TeamViewer"])
         self.assertEqual(imposta.call_args.args[1:], (["TeamViewer"], "demand"))
         self.assertEqual(service_audit.apply(ctx, []).stato, op.Stato.OK)
 
@@ -148,6 +192,13 @@ class Applying(unittest.TestCase):
             actions.CATALOG["services.safe"].run(op.Contesto(anteprima=True))
         raccolta.assert_called_once()
         self.assertEqual(imposta.call_args.args[1:], (["DiagTrack"], "disabled"))
+
+    def test_what_really_changed_is_read_back(self):
+        a = analizza([svc("DiagTrack"), svc("Fax")])
+        with mock.patch.object(service_audit, "current_start", side_effect=lambda n: {"DiagTrack": "disabled", "Fax": "auto"}[n]):
+            self.assertEqual({v["name"]: v["ok"] for v in service_audit.verify(a["findings"])}, {"DiagTrack": True, "Fax": False})
+        self.assertIn(service_audit.current_start("RpcSs"), ("auto", "demand"))
+        self.assertIsNone(service_audit.current_start("WmmNoSuchService"))
 
     def test_advisor_counts_what_the_analysis_would_change(self):
         a = analizza([svc("DiagTrack"), svc("TeamViewer", company="TeamViewer", path=r"C:\Program Files\TeamViewer\TeamViewer_Service.exe")])
@@ -167,7 +218,16 @@ class AuditApi(unittest.TestCase):
         with mock.patch.object(service_audit, "collect", return_value=a):
             stato, dati, _ = self.request("GET", "/api/v1/services/audit")
             self.assertEqual((stato, [f["name"] for f in dati["findings"]]), (200, ["DiagTrack", "gupdate"]))
-            with mock.patch.object(op, "imposta_servizi", return_value=(1, 0)) as imposta:
+            with mock.patch.object(op, "imposta_servizi", return_value=(1, 0)) as imposta, \
+                    mock.patch.object(service_audit, "current_start", return_value="disabled"):
+                # An updater without its own confirmation: refused, and nothing is touched.
+                stato, dati, _ = self.request("POST", "/api/v1/services/audit/apply", {"services": ["DiagTrack", "gupdate"]})
+                self.assertEqual(stato, 409)
+                self.assertIn("gupdate", dati["error"])
+                self.assertEqual(self.request("POST", "/api/v1/services/audit/apply", {"services": ["DiagTrack"], "confirmed": "gupdate"})[0], 400)
+                imposta.assert_not_called()
+                stato, dati, _ = self.request("POST", "/api/v1/services/audit/apply", {"services": ["gupdate"], "confirmed": ["gupdate"]})
+                self.assertEqual((stato, dati["changed"], dati["failed"]), (200, [], ["gupdate"]))  # still not Manual: said, not hidden
                 stato, dati, _ = self.request("POST", "/api/v1/services/audit/apply", {"services": ["DiagTrack"]})
             self.assertEqual((stato, dati["changed"]), (200, ["DiagTrack"]))
             self.assertEqual(imposta.call_args.args[1:], (["DiagTrack"], "disabled"))

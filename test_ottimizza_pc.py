@@ -23,6 +23,10 @@ class LetturaServizi(unittest.TestCase):
 
     def test_servizio_assente(self):
         self.assertIsNone(op.leggi_avvio_servizio("[SC] OpenService FAILED 1060"))
+        # Windows in italiano: etichette tradotte, valori uguali.
+        self.assertEqual(op.leggi_avvio_servizio("TIPO : 10  WIN32_OWN_PROCESS\n TIPO_AVVIO : 2   AUTO_START  (DELAYED)\n CONTROLLO_ERRORE : 1  NORMAL"), "delayed-auto")
+        self.assertEqual(op.leggi_avvio_servizio("TIPO_AVVIO : 4   DISABLED"), "disabled")
+        self.assertTrue(op.servizio_attivo("STATO              : 4  RUNNING"))
 
     def test_stato_attivo(self):
         self.assertTrue(op.servizio_attivo("STATE              : 4  RUNNING"))
@@ -84,6 +88,12 @@ class BackupServizi(unittest.TestCase):
         self.assertEqual(esito.stato, op.Stato.AVVISO)
         self.assertIn(["sc", "start", "A"], comandi)
         self.assertEqual(list(op.leggi_backup()), ["B"])
+
+    def test_ripristino_dimentica_i_servizi_che_non_esistono_piu(self):
+        op.scrivi_backup({"GoogleUpdaterService157": {"avvio": "auto", "attivo": False}})
+        with mock.patch.object(op.subprocess, "run", return_value=mock.Mock(returncode=1060)):
+            self.assertEqual(op.ripristina_servizi(self.ctx).stato, op.Stato.OK)
+        self.assertEqual(op.leggi_backup(), {})
 
     def test_anteprima_non_modifica(self):
         ctx = op.Contesto(anteprima=True)

@@ -145,6 +145,9 @@ SCRIPT_DELIVERY_LAN_ONLY = r"""
 $k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config'
 if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
 Set-ItemProperty $k -Name DODownloadMode -Value 1 -Type DWord
+# The choice made in Settings > Windows Update > Delivery Optimization is kept apart, in the service account.
+$s = 'Registry::HKEY_USERS\S-1-5-20\Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Settings'
+if ((Get-ItemProperty $s -ErrorAction SilentlyContinue).DownloadMode -gt 1) { Set-ItemProperty $s -Name DownloadMode -Value 1 }
 'Delivery Optimization limited to the PCs on this network: no uploads to the internet.'
 """
 

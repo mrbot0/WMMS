@@ -53,6 +53,17 @@
   }
 
   /* columns: [{key, title, render(row), value(row) for sort/search/csv, cls, sortable}] */
+  /* High-impact changes (updaters, helpers…): one box to tick for each, none ticked, with what is lost.
+     items: [{id, title, sub, text}]. Resolves with the ids ticked, or null when the user cancels. */
+  function confirmEach(title, intro, items, okLabel) {
+    return UI.modal(title, '<p class="modal-text">' + esc(intro) + '</p><ul class="confirm-each">' + items.map(function (x) {
+      return '<li><label><input type="checkbox" value="' + esc(x.id) + '"><span><strong>' + esc(x.title) + "</strong>" + (x.sub ? ' <span class="cell-sub">' + esc(x.sub) + "</span>" : "") +
+        "<br>" + esc(x.text) + "</span></label></li>";
+    }).join("") + "</ul>", [{ label: "Cancel", cls: "btn-ghost" }, { label: okLabel, cls: "btn-primary", value: function (w) {
+      return Array.prototype.map.call(w.querySelectorAll(".confirm-each input:checked"), function (c) { return c.value; });
+    } }]);
+  }
+
   function dataTable(el, options) {
     var state = { query: "", sort: options.sort || null, desc: !!options.desc, page: 0, filters: {}, size: store("pageSize") || options.pageSize || 10, selected: {} };
     // 2.12: columns each named table hides, and its saved views (search, filters and sort under a name).
@@ -93,7 +104,7 @@
       return list;
     }
 
-    function draw() {
+    function draw(live) {
       var size = state.size;
       var list = rows(), pages = Math.max(1, Math.ceil(list.length / size));
       state.page = Math.min(state.page, pages - 1);
@@ -147,6 +158,20 @@
       var bulk = picked ? '<div class="dt-bulk" role="region" aria-label="Selected rows"><strong>' + picked + " selected</strong>" + options.select.actions.map(function (a, i) {
         return '<button class="btn btn-sm ' + (a.cls || "") + '" type="button" data-bulk="' + i + '">' + (a.icon ? UI.icon(a.icon) : "") + esc(a.label) + "</button>";
       }).join("") + '<button class="btn btn-sm btn-ghost" type="button" data-sel-clear>Clear</button></div>' : "";
+      // New data for the same view (live lists): only the rows and the footer change. Replacing the scrolling box would
+      // send it back to the top at every refresh, and close menus or move the cursor in the search box.
+      var wrap = live && !bulk && !el.querySelector(".dt-bulk") && el.querySelector(".table-wrap");
+      if (wrap) {
+        var focus = document.activeElement, same = focus && wrap.contains(focus) ? ["data-end", "data-pick", "data-detail", "data-svc"].filter(function (a) { return focus.hasAttribute(a); })[0] : null;
+        var again = same ? "[" + same + '="' + CSS.escape(focus.getAttribute(same)) + '"]' : "";
+        wrap.querySelector("tbody").innerHTML = body;
+        var oldFoot = el.querySelector(".dt-foot");
+        if (oldFoot) oldFoot.outerHTML = foot; else wrap.insertAdjacentHTML("afterend", foot);
+        if (state.query && shown.length) highlight(wrap.querySelector("tbody"), state.query);
+        if (again && wrap.querySelector(again)) wrap.querySelector(again).focus({ preventScroll: true });
+        if (options.after) options.after(el);
+        return;
+      }
       el.innerHTML = bar + bulk + '<div class="table-wrap"><table class="table">' + head + "<tbody>" + body + "</tbody></table></div>" + foot;
       if (state.query && shown.length) highlight(el.querySelector("tbody"), state.query);
       if (hadFocus) {
@@ -297,7 +322,7 @@
       if (th && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); sortBy(th); }
     });
     draw();
-    return { redraw: draw, setRows: function (r) { options.rows = r; state.selected = {}; draw(); },
+    return { redraw: function () { draw(true); }, setRows: function (r) { options.rows = r; state.selected = {}; draw(true); },
       selected: function () { return options.select ? options.rows.filter(function (r) { return state.selected[rowKey(r)]; }) : []; } };
   }
 
@@ -632,7 +657,7 @@
 
   window.Components = {
     density: density,
-    dataTable: dataTable, downloadText: downloadText, countUp: countUp, num: num, skeleton: skeleton,
+    dataTable: dataTable, confirmEach: confirmEach, downloadText: downloadText, countUp: countUp, num: num, skeleton: skeleton,
     theme: theme, notifications: notifications, palette: palette, shortcutsHelp: shortcutsHelp, store: store,
     reportViewer: reportViewer, showRunOutput: showRunOutput, preciseUndo: preciseUndo, whatsNew: whatsNew, faviconProgress: faviconProgress
   };

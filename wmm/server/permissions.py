@@ -30,6 +30,7 @@ RULES: Dict[str, Rule] = {
     "hardware_inventory": "view.hardware", "hardware_sensors": "view.hardware", "trends_get": "view.hardware", "trends_post": "view.hardware",
     "hardware_monitor_tool": "view.hardware",
     "process_list": "view.processes", "service_list": "view.processes", "services_audit_get": "view.processes",
+    "processes_audit_get": "view.processes", "processes_audit_end_post": "processes.control", "boost_get": "view.dashboard",
     "registry_key": "view.registry", "registry_search": "view.registry", "registry_export": ("view.registry", "export.data"), "registry_backups": "view.registry",
     "script_list": "view.scripts", "script_get": "view.scripts",
     "history": "view.history", "run_log": "view.history", "export": "export.data",

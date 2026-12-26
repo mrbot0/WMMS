@@ -2,6 +2,28 @@
 
 CHANGELOG = [
     {
+        "version": "2.17.0",
+        "date": "2026-12-26",
+        "title": "Boost, programs that can be closed, and services that ask first",
+        "highlights": [
+            "Boost on the dashboard: ten checks on what slows this PC down (programs in memory, services, start-up, disk space, TRIM, processor speed, game recording, "
+            "Edge, uploads, page file). Each reads the state of the PC first and proposes only what is not right, then shows the figures before and after.",
+            "Task Manager › Can be closed: the running programs are analysed with everything they started, and the useless ones can be closed. "
+            "Nothing with a window open is ever proposed.",
+            "Updaters, helpers, makers' utilities and other programs' services or processes never change without your confirmation, one by one: "
+            "not from the page, not from a schedule, not from the API.",
+        ],
+        "changes": [
+            "Services say what you lose, what else needs them, and whether the program really has an update task: before, the page promised it without checking.",
+            "On a Windows in Italian (and other languages) turning services off had no effect: the start type was read by its English label. Fixed.",
+            "After a change the start type is read back: a service its program protects or turns on again is reported, not counted as done.",
+            "Restore modified services no longer fails on services that do not exist any more, such as the old versions of Google Updater.",
+            "Live tables (Task Manager) keep the scroll position, the search box and the focus when they refresh.",
+            "New tool: Close programs you are not using. New routes: GET /boost, GET /processes/audit, POST /processes/audit/end; "
+            "POST /services/audit/apply wants the high-impact names in \"confirmed\" (409 otherwise).",
+        ],
+    },
+    {
         "version": "2.16.0",
         "date": "2026-11-29",
         "title": "Remote desktop through the central server",

@@ -19,6 +19,21 @@
 .suggest-error .suggest-icon { background: var(--error-soft); color: var(--error); }
 .suggest-warning .suggest-icon { background: var(--warning-soft); color: var(--warning); }
 .suggest-info .suggest-icon { background: var(--info-soft); color: var(--accent); }
+/* Boost (dashboard) and the confirmation of one service or program at a time */
+.boost-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.boost-head p { margin: 0; flex: 1; min-width: 220px; color: var(--text-2); }
+.boost-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px; }
+.boost-list li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.boost-list li > div { flex: 1; min-width: 0; }
+.boost-list p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-2); }
+.boost-mark { flex: none; width: 18px; display: inline-flex; justify-content: center; margin-top: 1px; }
+.boost-ok .boost-mark { color: var(--ok); } .boost-improve .boost-mark { color: var(--warning); } .boost-unknown .boost-mark { color: var(--text-2); }
+.boost-result { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; font-size: 13px; }
+.audit-title { margin: 16px 0 2px; font-size: 14px; }
+.confirm-each { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.confirm-each label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: 13px; }
+.confirm-each input { margin-top: 3px; flex: none; }
+.confirm-each span { min-width: 0; overflow-wrap: anywhere; }
 .issue-list { margin: 10px 0 14px; }
 .issue-list li { display: flex; gap: 8px; align-items: flex-start; }
 .issue-list .icon { flex: none; margin-top: 2px; }
