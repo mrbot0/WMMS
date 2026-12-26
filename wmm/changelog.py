@@ -2,6 +2,26 @@
 
 CHANGELOG = [
     {
+        "version": "2.25.0",
+        "date": "2026-12-26",
+        "title": "For everyone: simple words, cards you arrange, the whole console with the keyboard and on a phone",
+        "highlights": [
+            "Every tool with a technical name now has a simple one; the technical name is a touch away, and the search knows both",
+            "Move and resize the cards of a page with the mouse or the keyboard, and put them back when you like",
+            "The console works with the keyboard alone and with a screen reader, and every page fits a phone and a tablet",
+        ],
+        "changes": [
+            "On the phone paired with this PC: a page for each area with its improvements, all the safe tools with a search, the scan of an area, what is running with the time left and what ran, in Italian too",
+            "Settings › Appearance › Show technical names brings the technical names back everywhere",
+            "Dialogs keep the focus and give it back, the arrows move among tabs and choices, and what changes on the page is said aloud",
+            "On a narrow screen the menu opens over the page, the wide tables become lists and the buttons used less fold under one",
+            "Texts, badges and icons with weak colors are now readable in the light and in the dark theme",
+            "When your rules ask for a reason before a change, the phone asks for it too, and it is written in the audit log",
+            "The names of the accounts of this PC are never sent to the phone",
+            "The working copy of the Windows list of who used the camera and the microphone is made in a folder closed to other people from the first moment",
+        ],
+    },
+    {
         "version": "2.24.0",
         "date": "2026-12-26",
         "title": "Finding the way: a shorter menu, one search for everything, two pages side by side, an icon next to the clock",

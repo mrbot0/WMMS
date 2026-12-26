@@ -38,7 +38,7 @@ body.focus-mode .dock { border-top: 0; }
 .palette-kinds { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .palette-kinds button { border: 1px solid var(--border); background: none; color: var(--text-2); border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .palette-kinds button:hover { background: var(--surface-2); }
-.palette-kinds button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.palette-kinds button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .palette-kinds button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .palette li.palette-group { display: block; cursor: default; border-radius: 0; font-size: 10.5px; padding: 8px 12px 4px; }
 .palette li.empty { display: block; cursor: default; padding: 16px 12px; }

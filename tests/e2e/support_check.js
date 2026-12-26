@@ -72,6 +72,7 @@ let steps = 0;
       await page.waitForSelector(".dt-screen", { state: "detached" });
       await answer("screen");
       await page.click("[data-test=keyboard]");
+      await page.waitForFunction(() => document.activeElement && document.activeElement.matches(".dt-keys"));
       await page.keyboard.press("a");
       await page.keyboard.press("F5");  // the page must not load again
       await shows(".dt-count", "2 di ");

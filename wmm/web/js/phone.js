@@ -62,7 +62,7 @@
       headers: { "Content-Type": "application/json", "X-WMM-Phone-Device": cred.device, "X-WMM-Phone-Time": time, "X-WMM-Phone-Nonce": nonce,
         "X-WMM-Phone-Sig": sig } }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) { var e = new Error(j.error || ("HTTP " + r.status)); e.status = r.status; throw e; }
+        if (!r.ok) { var e = new Error(j.error || ("HTTP " + r.status)); e.status = r.status; e.code = j.code; throw e; }
         return j;
       });
     });
@@ -70,91 +70,175 @@
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
-  function msg(text, cls) { var m = $("msg"); m.className = "msg " + (cls || ""); m.textContent = text; if (!text) m.classList.add("hidden"); }
-  var AREA = { cleanup: "Pulizia", integrity: "Integrità", services: "Servizi", performance: "Prestazioni", storage: "Archiviazione", network: "Rete",
-    startup: "Avvio e app", security: "Sicurezza", updates: "Aggiornamenti" };
+  function msg(text, cls) { var m = $("msg"); m.className = "msg " + (cls || ""); m.textContent = text; if (!text) m.classList.add("empty"); }
+  function icon(status) { return { ok: "✓", warning: "!", error: "✕" }[status] || "·"; }
+  function when(iso) { return iso ? new Date(iso).toLocaleString(I18N.locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
+  function size(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB"; }
+  function left(s) { return s == null ? "" : s < 60 ? "less than a minute left" : "about " + Math.round(s / 60) + " min left"; }
+  var AREA = { performance: "Performance", cleanup: "Cleanup", storage: "Storage", startup: "Startup & Apps", services: "Services",
+    integrity: "System Integrity", security: "Security", updates: "Updates & Drivers", network: "Network" };
+  var STATUS = { ok: "Success", warning: "Warning", error: "Error", skipped: "Skipped", preview: "Preview" };
+  function tone(v) { return v >= 80 ? "ok" : v >= 60 ? "warning" : "error"; }
+  function card(title, body, extra) { return '<section class="card"' + (extra || "") + "><h2>" + esc(title) + "</h2>" + body + "</section>"; }
+  function none(text) { return '<p class="muted">' + esc(text) + "</p>"; }
+  function history(runs) {
+    return (runs || []).map(function (r) {
+      return '<div class="row"><span><span class="mark ' + esc(r.status) + '" aria-hidden="true">' + icon(r.status) + "</span> <span>" + esc(r.title) + '</span><br><span class="muted">' +
+        esc(when(r.started)) + (r.freed ? " · " + esc(size(r.freed)) : "") + '</span></span><span class="muted">' + esc(STATUS[r.status] || r.status) + "</span></div>";
+    }).join("") || none("Nothing has run yet.");
+  }
 
-  function showPair() { $("pair").classList.remove("hidden"); $("app").classList.add("hidden"); }
+  function showPair() { stop(); $("pair").classList.remove("hidden"); $("app").classList.add("hidden"); }
   function pair() {
     var code = $("code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (code.length !== 16) { msg("Il codice ha 16 caratteri.", "error"); return; }
+    if (code.length !== 16) { msg("The code has 16 characters.", "error"); return; }
     var cred = { secret: code, device: random(16) };
     $("pair-go").disabled = true;
     call("POST", "/phone/v1/hello", {}, cred).then(function () {
       localStorage.setItem(KEY, JSON.stringify(cred));
       msg("");
       start();
-    }).catch(function (e) { msg(e.status === 403 ? "Codice sbagliato o scaduto: chiedine uno nuovo dalla console." : e.message, "error"); })
+    }).catch(function (e) { msg(e.status === 403 ? "The code is wrong or has expired: ask the console for a new one." : e.message, "error"); })
       .then(function () { $("pair-go").disabled = false; });
   }
 
-  function home() {
-    return call("GET", "/phone/v1/summary").then(function (d) {
-      var s = d.summary || {};
-      $("host").textContent = s.hostname || "PC";
-      $("sub").textContent = "Versione " + (s.version || "?") + (s.last_scan ? " · ultima scansione " + new Date(s.last_scan).toLocaleString("it-IT") : "");
-      var punti = Object.keys(s.scores || {}).filter(function (a) { return s.scores[a] != null; }).map(function (a) {
-        var v = s.scores[a];
-        return '<div class="row"><span>' + esc(AREA[a] || a) + '</span><strong class="' + (v >= 80 ? "ok" : v >= 60 ? "warning" : "error") + '">' + v + "</strong></div>";
-      }).join("");
-      var problemi = (d.problems || []).map(function (p) { return '<div class="row"><span>' + esc(p.title) + '</span><span class="muted">' + esc(AREA[p.area] || "") + "</span></div>"; }).join("");
-      $("tab-home").innerHTML = '<div class="card"><div class="grid"><div><div class="muted">Salute</div><div class="score">' + (s.overall == null ? "—" : s.overall) + "</div></div>" +
-        '<div><div class="muted">Problemi aperti</div><div class="score">' + (s.open_issues == null ? "—" : s.open_issues) + "</div></div></div>" +
-        (s.c_free_gb != null ? '<p class="muted">Spazio libero su C: ' + s.c_free_gb + " GB di " + s.c_total_gb + "</p>" : "") + "</div>" +
-        '<div class="card"><h2>Aree</h2>' + (punti || '<p class="muted">Nessuna scansione ancora.</p>') + "</div>" +
-        '<div class="card"><h2>Problemi</h2>' + (problemi || '<p class="muted">Nessun problema aperto.</p>') + "</div>";
+  /* ---------- the pages ---------- */
+  var tools = null;
+  function allTools() { return tools ? Promise.resolve(tools) : call("GET", "/phone/v1/tools").then(function (d) { tools = d.tools || []; return tools; }); }
+  function tool(t) {
+    var tech = Words.behind(t.title);
+    return '<div class="row tool"><div><strong>' + esc(t.title) + '</strong><details><summary>What it does</summary><p class="muted">' + esc(t.description) + "</p>" +
+      (tech ? '<p class="muted"><span>Technical name</span>: <span data-no-i18n>' + esc(tech) + "</span></p>" : "") + '</details><span class="muted">' +
+      (t.kind === "report" ? "Report: it only reads" : "Safe fix") + '</span></div><button type="button" data-run="' + esc(t.id) + '" aria-label="' + esc("Run " + t.title) + '">Run</button></div>';
+  }
+  var PAGES = {
+    home: function () {
+      return call("GET", "/phone/v1/summary").then(function (d) {
+        var s = d.summary || {}, scores = s.scores || {};
+        $("host").textContent = s.hostname || "PC";
+        $("sub").textContent = I18N.t("Version") + " " + (s.version || "?") + (s.last_scan ? " · " + I18N.t("last scan") + " " + when(s.last_scan) : "");
+        return '<section class="card"><div class="grid"><div><div class="muted">Overall health</div><div class="score">' + (s.overall == null ? "—" : s.overall) + "</div></div>" +
+          '<div><div class="muted">Open improvements</div><div class="score">' + (s.open_issues == null ? "—" : s.open_issues) + "</div></div></div>" +
+          (s.c_free_gb != null ? '<p class="muted"><span>Free space on C:</span> <span>' + esc(s.c_free_gb + " / " + s.c_total_gb + " GB") + "</span></p>" : "") + "</section>" +
+          card("Areas", Object.keys(AREA).map(function (a) {
+            var v = scores[a];
+            return '<a class="row" href="#/area/' + a + '"><span>' + esc(AREA[a]) + "</span>" + (v == null ? '<span class="muted">Not scanned yet</span>'
+              : '<strong class="' + tone(v) + '">' + v + "</strong>") + "</a>";
+          }).join("")) +
+          card("To do first", (d.problems || []).slice(0, 8).map(function (p) {
+            return '<a class="row" href="#/area/' + esc(p.area) + '"><span>' + esc(p.title) + '</span><span class="muted">' + esc(AREA[p.area] || "") + "</span></a>";
+          }).join("") || none("Nothing to do: this PC is in order."));
+      });
+    },
+    area: function (a) {
+      return Promise.all([call("GET", "/phone/v1/area/" + a), allTools()]).then(function (r) {
+        var d = r[0], mine = r[1].filter(function (t) { return t.area === a; });
+        return '<div class="wide"><a class="back" href="#/home">← <span>All the areas</span></a></div>' +
+          '<section class="card"><h2>' + esc(AREA[a]) + '</h2><div class="score ' + (d.score == null ? "" : tone(d.score)) + '">' + (d.score == null ? "—" : d.score) + '</div><p class="muted">' +
+          (d.created ? "<span>Last scan</span> " + esc(when(d.created)) : "Not scanned yet") + '</p><button type="button" class="ghost" data-scan="' + a + '">Scan this area</button></section>' +
+          card("Improvements", d.improvements.map(function (i) {
+            return '<div class="row"><div><strong>' + esc(i.title) + '</strong><br><span class="muted">' + esc(i.reason) + "</span></div>" +
+              (i.action ? '<button type="button" data-run="' + esc(i.action) + '" aria-label="' + esc("Run " + i.title) + '">Fix</button>' : '<span class="muted">From the PC</span>') + "</div>";
+          }).join("") || none("Nothing to do: this PC is in order.")) +
+          card("Tools", mine.map(tool).join("") || none("Nothing to show.")) + card("What ran", history(d.runs));
+      });
+    },
+    tools: function () {
+      return allTools().then(function (list) {
+        return '<div class="wide"><label class="sr-only" for="q">Search tools</label><input id="q" type="search" class="plain" placeholder="Search a tool" value="' + esc(query) + '"></div>' +
+          Object.keys(AREA).map(function (a) {
+            var mine = list.filter(function (t) { return t.area === a; });
+            return mine.length ? card(AREA[a], mine.map(tool).join(""), " data-group") : "";
+          }).join("");
+      });
+    },
+    activity: function () {
+      return call("GET", "/phone/v1/activity").then(function (d) {
+        var j = d.job, t = d.task, done = j ? j.percent : t && t.total ? Math.round(100 * t.done / t.total) : 0;
+        busy = !!(j || t);
+        return card("In progress", busy ? "<p><strong>" + esc(j ? j.title || "Getting ready" : t.title) + '</strong></p><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+          Math.round(done) + '" aria-label="In progress"><div style="width:' + Math.round(done) + '%"></div></div><p class="muted"><span>' + esc(j ? j.done + " of " + j.total : t.done + " of " + t.total) + "</span>" +
+          (j && j.left != null ? " · <span>" + left(j.left) + "</span>" : "") + "</p>" : none("Nothing is running.")) + card("What ran", history(d.runs));
+      });
+    }
+  };
+
+  var query = "", busy = false, timer = null, turn = 0;
+  function stop() { clearTimeout(timer); timer = null; }
+  function route() { var p = location.hash.replace(/^#\//, "").split("/"); return p[0] === "area" && AREA[p[1]] ? p : PAGES[p[0]] && p[0] !== "area" ? [p[0]] : ["home"]; }
+  function filter() {
+    var words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    document.querySelectorAll("#page [data-group]").forEach(function (g) {
+      var any = false;
+      g.querySelectorAll(".tool").forEach(function (row) {
+        var t = tools.filter(function (x) { return x.id === row.querySelector("[data-run]").dataset.run; })[0], text = (Words.all(t.title) + " " + t.description + " " + I18N.t(t.description)).toLowerCase();
+        row.hidden = !words.every(function (w) { return text.indexOf(w) >= 0; });
+        any = any || !row.hidden;
+      });
+      g.hidden = !any;
     });
   }
-
-  var tools = [];
-  function renderTools() {
-    var gruppi = {};
-    tools.forEach(function (t) { (gruppi[t.area] = gruppi[t.area] || []).push(t); });
-    $("tab-tools").innerHTML = Object.keys(gruppi).map(function (a) {
-      return '<div class="card"><h2>' + esc(AREA[a] || a) + "</h2>" + gruppi[a].map(function (t) {
-        return '<div class="row"><span>' + esc(t.title) + '<br><span class="muted">' + (t.kind === "report" ? "Rapporto (solo lettura)" : "Correzione sicura") +
-          '</span></span><button data-run="' + esc(t.id) + '">Esegui</button></div>';
-      }).join("") + "</div>";
-    }).join("");
+  function failed(e) {
+    if (e.status === 403) { localStorage.removeItem(KEY); msg("This phone is no longer paired.", "error"); showPair(); } else msg(e.status ? e.message : "The PC does not answer: it may be off, or on another network.", "error");
   }
-  function run(id, button) {
-    button.disabled = true;
-    call("POST", "/phone/v1/runs", { actions: [id] }).then(function (r) {
-      msg("In esecuzione sul PC…");
-      function poll() {
-        call("GET", "/phone/v1/runs/" + r.id).then(function (j) {
-          if (j.active) { setTimeout(poll, 2000); return; }
-          var res = (j.results || [])[0] || {};
-          var v = res.verify ? " · verifica: " + (res.verify.after || res.verify.verdict) : "";
-          msg("Finito: " + (res.status || "?") + (res.note ? " — " + res.note : "") + v, res.status === "error" ? "error" : "ok");
-          button.disabled = false;
-        }).catch(function (e) { msg(e.message, "error"); button.disabled = false; });
-      }
-      poll();
+  function draw(again) {
+    var r = route(), mine = ++turn;
+    stop();
+    document.querySelectorAll("nav a").forEach(function (a) {
+      if (a.getAttribute("href") === "#/" + (r[0] === "area" ? "home" : r[0])) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    return PAGES[r[0]](r[1]).then(function (html) {
+      if (mine !== turn) return;
+      $("page").innerHTML = html;
+      $("page").dataset.done = r.join("/");
+      if (r[0] === "tools") filter();
+      if (!again) { window.scrollTo(0, 0); $("page").focus({ preventScroll: true }); }
+      if (r[0] === "activity") timer = setTimeout(function () { if (document.hidden) { stop(); return; } draw(true); }, busy ? 2000 : 10000);
+    }).catch(failed);
+  }
+
+  function wait(id, button) {
+    call("GET", "/phone/v1/runs/" + id).then(function (j) {
+      if (j.active) { setTimeout(function () { wait(id, button); }, 2000); return; }
+      var res = (j.results || [])[0] || {}, check = res.verify ? res.verify.after || res.verify.verdict : "";
+      msg([I18N.t(STATUS[res.status] || "Finished"), I18N.t(res.note || ""), I18N.t(check || "")].filter(Boolean).join(" · "), res.status === "error" ? "error" : "ok");
+      button.disabled = false;
+      if (route()[0] !== "tools") draw(true);
     }).catch(function (e) { msg(e.message, "error"); button.disabled = false; });
+  }
+  function run(id, button, reason) {
+    button.disabled = true;
+    msg("Running on the PC…");
+    call("POST", "/phone/v1/runs", reason ? { actions: [id], reason: reason } : { actions: [id] }).then(function (r) { wait(r.id, button); }).catch(function (e) {
+      button.disabled = false;
+      if (e.code !== "reason") { msg(e.message, "error"); return; }
+      msg("");
+      var why = window.prompt(I18N.t(e.message));
+      if (why && why.trim().length > 2) run(id, button, why.trim()); else msg("Nothing was run.");
+    });
+  }
+  function scan(area, button) {
+    button.disabled = true;
+    call("POST", "/phone/v1/scan", { area: area }).then(function () { location.hash = "#/activity"; }, function (e) { msg(e.message, "error"); button.disabled = false; });
   }
 
   function start() {
     $("pair").classList.add("hidden");
     $("app").classList.remove("hidden");
-    home().catch(function (e) {
-      if (e.status === 403) { localStorage.removeItem(KEY); msg("Questo telefono non è più abbinato.", "error"); showPair(); } else msg(e.message, "error");
-    });
-    call("GET", "/phone/v1/tools").then(function (d) { tools = d.tools || []; renderTools(); }).catch(function () {});
+    PAGES.home().then(function () { draw(); }, failed);  // the name of the PC first, whatever page is asked
   }
 
   document.addEventListener("click", function (e) {
-    var t = e.target.closest("[data-tab]");
-    if (t) {
-      document.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b === t); });
-      $("tab-home").classList.toggle("hidden", t.dataset.tab !== "home");
-      $("tab-tools").classList.toggle("hidden", t.dataset.tab !== "tools");
-      if (t.dataset.tab === "home") home().catch(function (er) { msg(er.message, "error"); });
-    }
-    var r = e.target.closest("[data-run]");
-    if (r) run(r.dataset.run, r);
-    if (e.target.id === "pair-go") pair();
-    if (e.target.id === "forget") { localStorage.removeItem(KEY); showPair(); }
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.run) run(b.dataset.run, b);
+    else if (b.dataset.scan) scan(b.dataset.scan, b);
+    else if (b.id === "pair-go") pair();
+    else if (b.id === "forget") { localStorage.removeItem(KEY); showPair(); }
   });
+  $("msg") && $("msg").addEventListener("click", function () { msg(""); });
+  document.addEventListener("input", function (e) { if (e.target.id === "q") { query = e.target.value; filter(); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && saved() && route()[0] === "activity") draw(true); });
+  window.addEventListener("hashchange", function () { if (saved()) { msg(""); draw(); } });
   if (document.getElementById("pair")) { if (saved()) start(); else showPair(); }
 })();

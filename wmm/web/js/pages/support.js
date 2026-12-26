@@ -55,7 +55,7 @@
         var steps = '<ol class="playbook-steps">' + STEPS.map(function (s) {
           return '<li><span class="grow"><span class="cell-title">' + esc(s[0]) + '</span><br><span class="cell-sub">' + esc(s[1]) + "</span></span></li>";
         }).join("") + "</ol>";
-        var faq = '<label class="dt-search" style="max-width:none;margin-bottom:12px">' + UI.icon("search") + '<input type="search" id="faq-search" placeholder="Search the guide…"></label>' +
+        var faq = '<label class="dt-search" style="max-width:none;margin-bottom:12px">' + UI.icon("search") + '<input type="search" id="faq-search" aria-label="Search the guide" placeholder="Search the guide…"></label>' +
           '<div id="faq-list">' + FAQ.map(function (f, i) {
             return '<details class="faq" data-text="' + esc((f[0] + " " + f[1]).toLowerCase()) + '"' + (i === 0 ? " open" : "") + "><summary>" + esc(f[0]) + "</summary><p>" + esc(f[1]) + "</p></details>";
           }).join("") + '</div><p class="empty" id="faq-empty" hidden>No answer matches. Try other words.</p>';
@@ -70,7 +70,7 @@
         ]);
         var keys = '<div class="shortcuts">' + [["Ctrl K or /", "Search everything"], ["?", "All shortcuts"], ["G then a letter", "Go to a page (G D dashboard, G Z actions…)"],
           ["Shift R", "Refresh the page"], ["Shift S", "Scan all areas"], ["Shift T", "Light / dark theme"], ["Esc", "Close dialogs and panels"]].map(function (k) {
-          return "<div><span>" + esc(k[1]) + '</span><span class="kbd">' + esc(k[0]) + "</span></div>";
+          return "<div><span>" + esc(k[1]) + '</span><span class="kbd">' + esc(I18N.t(k[0])) + "</span></div>";
         }).join("") + "</div>";
         var diag = UI.definition([["Version", esc(info.version)], ["Device", esc(info.hostname)], ["Machine ID", '<span class="cell-mono sensitive">' + esc(info.machine_id) + "</span>"],
           ["Mode", info.preview ? "Preview" : info.admin ? "Administrator" : "Read-only"],

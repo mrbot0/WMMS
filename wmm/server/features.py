@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 
 import hashlib
@@ -18,7 +19,7 @@ import wmm
 from ..agent import (accounts, actions, advisor, apps, appsettings, assistant, boost, boot, crashes, custom_tools, diagnose, digest, drift, early_warning, fleet, goodconfig,
                      kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, shutdown, suspicious, symptoms, trends, undo, updater, upnp, watch)
 import ottimizza_pc as op  # noqa: E402  (after wmm, which puts the suite folder on the path)
-from typing import Any  # noqa: E402
+from typing import Any, Optional  # noqa: E402
 from ..agent.jobs import RunInProgress
 from .errors import ApiError
 
@@ -34,6 +35,16 @@ def _chosen(corpo: dict, chiave: str, messaggio: str):
 
 
 class AgentFeatures:
+    # Set by Agent (api.py), which this class is a part of.
+    admin: bool
+    preview: bool
+    data_dir: Any
+    accounts: Any
+    jobs: Any
+    store: Any
+    machine_id: Any
+    tasks: Any
+
     # ---------- applications ----------
 
     def apps(self, refresh: bool = False) -> dict:
@@ -544,10 +555,38 @@ class AgentFeatures:
         except OSError as errore:
             raise ApiError(500, f"The firewall rule could not be added: {errore}") from None
 
-    def _phone_start(self, ids) -> str:
-        if any(actions.CATALOG[a].kind != "report" for a in ids) and not (self.admin or self.preview):
+    def _phone_start(self, ids, motivo: str = "") -> str:
+        noti = [actions.CATALOG[a] for a in ids]
+        if any(a.kind != "report" for a in noti) and not (self.admin or self.preview):
             raise RuntimeError("this PC runs without administrator rights: only reports can run")
+        if appsettings.needs_reason(appsettings.load(self.data_dir), noti):  # the same rule as the console (2.25)
+            if len(motivo) < 3:
+                raise phone.ReasonNeeded("Write the reason or ticket number for these changes (Settings › Runs).")
+            self.accounts.audit("phone", "run.reason", ", ".join(ids)[:200], motivo)
         return self.jobs.start(list(ids), "phone", False)
+
+    def _phone_page(self, area: str) -> Optional[dict]:
+        """An area as it was at the last scan: opening a page on the phone starts nothing here."""
+        if area not in actions.AREAS:
+            return None
+        scansione = self.store.last_scan(self.machine_id, area) or {}
+        return phone.clean_page({"area": area, "score": scansione.get("score"), "created": scansione.get("created"),
+                                 "recommendations": (scansione.get("data") or {}).get("recommendations"),
+                                 "runs": self.store.runs(self.machine_id, area=area, limit=8)})
+
+    def _phone_activity(self) -> dict:
+        corsa = next((j for j in self.jobs.list() if j["active"]), None)
+        compito = next((t for t in self.tasks.list() if t["active"]), None)
+        strumento = actions.CATALOG.get((corsa or {}).get("current") or "")
+        return {"job": corsa and {"title": strumento.title if strumento else "", "done": corsa["done"], "total": corsa["total"],
+                                  "percent": corsa["percent"], "left": corsa["left"]},
+                "task": compito and {"title": compito["title"], "done": compito["done"], "total": compito["total"]},
+                "runs": phone.clean_history(self.store.runs(self.machine_id, limit=25), 25)}
+
+    def _phone_scan(self, area: str) -> None:
+        if any(t["active"] for t in self.tasks.list()):
+            raise RuntimeError("A scan is already running.")
+        threading.Thread(target=self.scan, args=(area,), name="wmm-phone-scan", daemon=True).start()
 
     def start_phone_server(self) -> None:
         vecchio = getattr(self, "_phone_server", None)
@@ -560,7 +599,7 @@ class AgentFeatures:
             return
         try:
             self._phone_server = phone.phone_server(self.phones, stato["port"], self.pc_summary, self.recommendations, self._phone_start,
-                                                    self.jobs.status)
+                                                    self.jobs.status, self._phone_page, self._phone_activity, self._phone_scan)
         except OSError as errore:
             sys.stderr.write(f"The phone console could not start on port {stato['port']}: {errore}\n")
 

@@ -97,7 +97,7 @@
             }
           };
           return all.filter(function (a) {
-            var text = a._search || (a._search = fold(a.title + " " + a.description + " " + a.id + " " + local(a.title) + " " + local(a.description)));
+            var text = a._search || (a._search = fold(Words.all(a.title) + " " + a.description + " " + a.id + " " + local(a.title) + " " + local(a.description)));
             return (!view.area || a.area === view.area) && (!view.kind || a.kind === view.kind) && (!view.risk || a.risk === view.risk) &&
               (!view.never || !last[a.id]) && (!view.favs || favs.indexOf(a.id) >= 0) && words.every(function (w) { return text.indexOf(w) >= 0; });
           }).sort(function (x, y) {

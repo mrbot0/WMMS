@@ -23,6 +23,7 @@ NETWORK_SCRIPT = Path(__file__).parent / "e2e" / "network_check.js"
 PRIVACY_SCRIPT = Path(__file__).parent / "e2e" / "privacy_check.js"
 SUPPORT_SCRIPT = Path(__file__).parent / "e2e" / "support_check.js"
 NAVIGATION_SCRIPT = Path(__file__).parent / "e2e" / "navigation_check.js"
+EVERYONE_SCRIPT = Path(__file__).parent / "e2e" / "everyone_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -412,6 +413,41 @@ class Console(unittest.TestCase):
     def test_navigation_running(self):
         """2.24: what is running on every page, and pages that come at once."""
         self.navigation("running")
+
+    def everyone(self, parte, base=None, chiave=None):
+        r = subprocess.run(["node", str(EVERYONE_SCRIPT), base or f"http://127.0.0.1:{self.port}", chiave or self.agent.token, parte], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=400, env=dict(os.environ, NODE_PATH=MODULES))
+        self.assertEqual(r.returncode, 0, r.stdout[-300:] + r.stderr[-5000:])
+
+    def test_everyone_pages(self):
+        """2.25: every page and tab with a name for each control, readable colors in both themes, whole on a tablet and a phone."""
+        self.agent.preview = True
+        self.programs()
+        self.everyone("pages")
+
+    def test_everyone_words(self):
+        """2.25: simple names for the tools, the technical one on request, in both languages."""
+        self.agent.preview = True
+        self.everyone("words")
+
+    def test_everyone_cards(self):
+        """2.25: cards moved and resized with the mouse and the keyboard."""
+        self.agent.preview = True
+        self.programs()
+        self.everyone("cards")
+
+    def test_everyone_keys(self):
+        """2.25: dialogs, tabs and menu with the keyboard only."""
+        self.agent.preview = True
+        self.programs()
+        self.everyone("keys")
+
+    def test_everyone_phone(self):
+        """2.25: the console from a phone and from a tablet, in Italian."""
+        from tests.test_v225 import phone_console
+        server, codice, corse = phone_console(self)
+        self.everyone("phone", f"http://127.0.0.1:{server.server_address[1]}", codice)
+        self.assertEqual(corse, [(["network.flush_dns"], "ticket 12")])
 
     def test_italian_is_complete(self):
         """2.11: every page and tab in Italian; English sentences on screen must be in the baseline (which only shrinks)."""

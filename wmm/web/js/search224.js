@@ -20,7 +20,7 @@
       stampare: "printer stampante stampanti", stampa: "print printer stampanti", carta: "paper printer", suono: "audio speakers", volume: "audio speakers", microfono: "microphone", telecamera: "webcam camera", tastiera: "keyboard", schermo: "screen display monitor",
       copia: "backup copy", salvare: "backup save", ripristinare: "restore ripristino", password: "password credential", figli: "time of use usage", bambini: "time of use usage", giochi: "game games gaming", gioco: "game gaming", telefono: "phone", chiavetta: "usb", spegnere: "shut down shutdown timer arresto" }
   };
-  var SMALL = "il lo la i gli le un uno una di a da in con su per tra del della dei delle che non mi mio mia e o the an of to on for my is it and or how come".split(" ");
+  var SMALL = "il lo la i gli le un uno una di a da in con su per tra del della dei delle che non mi mio mia e o si fa ha ho perche pc computer the an of to on for my is it and or how come why does do".split(" ");
   var spoken = {}, asked = null;
 
   function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’'`]/g, " "); }

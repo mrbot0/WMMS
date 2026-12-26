@@ -53,7 +53,7 @@
           filters: [{ key: "enabled", label: "All states", options: [["true", "On"], ["false", "Off"]] }],
           columns: [
             { key: "enabled", title: "On", sortable: false, value: function (r) { return r.enabled ? "On" : "Off"; },
-              render: function (r) { return '<label class="switch" title="Turn on or off"><input type="checkbox" data-startup="' + esc(r.id) + '"' + (r.enabled ? " checked" : "") + '><span></span></label>'; } },
+              render: function (r) { return '<label class="switch" title="Turn on or off"><input type="checkbox" aria-label="' + esc(r.name) + '" data-startup="' + esc(r.id) + '"' + (r.enabled ? " checked" : "") + '><span></span></label>'; } },
             { key: "name", title: "Program", render: function (r) { return '<span class="cell-title">' + esc(r.name) + "</span>"; } },
             { key: "location", title: "Location", render: function (r) { return '<span class="cell-sub">' + esc(r.location) + "</span>"; } },
             { key: "command", title: "Command", render: function (r) { return '<span class="cell-mono">' + esc(r.command) + "</span>"; } }

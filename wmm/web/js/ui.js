@@ -86,6 +86,7 @@
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     activity: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h6M7 13h10M7 17h4"/><circle cx="17" cy="9" r="1.5" fill="currentColor"/>',
     chevron: '<path d="M9 18l6-6-6-6"/>',
+    grip: '<path d="M9 5v.01M9 12v.01M9 19v.01M15 5v.01M15 12v.01M15 19v.01" stroke-width="2.6"/>',
     explorer: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/>',
     sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
     gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.4" fill="currentColor"/>'
@@ -174,7 +175,7 @@
   function table(columns, rows, empty) {
     if (!rows.length) return '<p class="empty">' + esc(empty || "Nothing to show.") + "</p>";
     return '<div class="table-wrap"><table class="table"><thead><tr>' + columns.map(function (c) {
-      return '<th class="' + (c.cls || "") + '">' + esc(c.title) + "</th>";
+      return '<th scope="col" class="' + (c.cls || "") + '">' + esc(c.title) + "</th>";
     }).join("") + "</tr></thead><tbody>" + rows.map(function (row) {
       return "<tr>" + row.map(function (cell, i) { return '<td class="' + (columns[i].cls || "") + '">' + (cell == null ? "—" : cell) + "</td>"; }).join("") + "</tr>";
     }).join("") + "</tbody></table></div>";
@@ -316,16 +317,18 @@
       var previous = document.activeElement;
       var wrap = document.createElement("div");
       wrap.className = "modal-backdrop";
-      wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header><h2 id="modal-title">' + esc(title) +
+      var label = "modal-title" + (root.children.length || "");  // a dialog may open over another one
+      wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="' + label + '"><header><h2 id="' + label + '">' + esc(title) +
         '</h2></header><div class="modal-body">' + bodyHtml + '</div><footer class="modal-foot"></footer></div>';
       var foot = wrap.querySelector(".modal-foot");
       function close(value) {
         wrap.remove();
         document.removeEventListener("keydown", onKey);
+        Access.still();
         if (previous && previous.focus) previous.focus();
         resolve(value);
       }
-      function onKey(e) { if (e.key === "Escape") close(null); }
+      function onKey(e) { if (e.key === "Escape" && !wrap.nextElementSibling) close(null); }  // only the one on top
       buttons.forEach(function (b) {
         var btn = document.createElement("button");
         btn.type = "button";
@@ -337,8 +340,8 @@
       wrap.addEventListener("click", function (e) { if (e.target === wrap) close(null); });
       document.addEventListener("keydown", onKey);
       root.appendChild(wrap);
-      var first = wrap.querySelector("input, select, .btn-primary, .btn-danger");
-      if (first) first.focus();
+      Access.still();
+      (wrap.querySelector("input, select, .btn-primary, .btn-danger") || wrap.firstElementChild).focus();
     });
   }
 

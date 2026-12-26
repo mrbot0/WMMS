@@ -168,7 +168,7 @@
           return '<button type="button" class="quick' + (q[4] ? " quick-primary" : "") + '" data-quick="' + q[0] + '" data-area="' + q[3] + '"><span class="tile-icon">' + UI.icon(q[2]) +
             "</span><span>" + esc(q[1]) + "</span></button>";
         }).join("") + "</div>";
-        var hero = '<section class="card hero"><div>' + Charts.gauge(d.scores.overall, { label: "Overall health" }) + '</div><div><div class="hero-title">' + esc(v[0]) +
+        var hero = '<section class="card hero" data-card="dashboard|Overall health"><div>' + Charts.gauge(d.scores.overall, { label: "Overall health" }) + '</div><div><div class="hero-title">' + esc(v[0]) +
           '</div><div class="hero-text">' + esc(v[1]) + " " + scanned.length + " of " + UI.AREAS.length + " areas assessed.</div>" +
           '<div class="hero-chips"><span class="pill pill-' + (byImpact.high ? "warning" : "ok") + '">' + (byImpact.high || 0) + " high impact</span>" +
           '<span class="pill pill-info">' + (byImpact.medium || 0) + " medium</span><span class=\"pill pill-info\">" + (byImpact.low || 0) + " low</span></div>" +
@@ -194,7 +194,7 @@
         }).join("") + "</div>";
 
         var live = '<div class="mini-live">' + [["cpu", "Processor", "cpu", "#2563EB"], ["mem", "Memory", "memory", "#7C3AED"], ["disk", "Disk", "storage", "#D97706"], ["net", "Network", "network", "#0E9F6E"]].map(function (k) {
-          return '<section class="card live-card"><div class="live-head"><span class="kpi-title">' + UI.icon(k[2]) + esc(k[1]) + '</span><span class="badge badge-status-info">Live</span></div>' +
+          return '<section class="card live-card" data-card="dashboard|' + esc(k[1]) + '"><div class="live-head"><span class="kpi-title">' + UI.icon(k[2]) + esc(k[1]) + '</span><span class="badge badge-status-info">Live</span></div>' +
             '<div class="live-value" id="dl-' + k[0] + '">–</div><div class="live-sub" id="dl-' + k[0] + '-sub">Waiting for data…</div><div class="live-chart" id="dl-' + k[0] + '-chart"></div></section>';
         }).join("") + "</div>";
 
@@ -267,14 +267,14 @@
           doneCount + " of " + VISIT.length + '</span></div><ul class="visit-list">' + VISIT.map(function (v) {
             return '<li><label class="check"><input type="checkbox" data-visit="' + v[0] + '"' + (visit.done[v[0]] ? " checked" : "") + "> " + esc(v[1]) + "</label></li>";
           }).join("") + "</ul>";
-        var notes = '<textarea id="tech-notes" rows="7" maxlength="4000" placeholder="Notes for this PC: what the customer reported, what you changed, what to check next time…">' +
+        var notes = '<textarea id="tech-notes" aria-label="Notes for this PC" rows="7" maxlength="4000" placeholder="Notes for this PC: what the customer reported, what you changed, what to check next time…">' +
           esc(settings.notes || "") + '</textarea><div class="notes-foot"><span class="muted small" id="notes-state">Saved on this device</span>' +
           '<button class="btn btn-sm btn-primary" type="button" id="notes-save">' + UI.icon("check") + "Save notes</button></div>";
         var hidden = hiddenSections(), show = function (key, html) { return hidden.indexOf(key) >= 0 ? "" : html; };
         var catScores = {};
         UI.AREAS.forEach(function (a) { catScores[a] = d.scores[a]; });
         var now = show("next", '<div id="next-step">' + Clarity.nextCard(d.next) + "</div>") +
-          show("boost", '<section class="card boost-card"><header class="card-head"><h2>' + UI.icon("bolt") + 'Boost</h2><a class="btn btn-sm btn-ghost" href="#/performance">Open Performance</a></header><div class="card-body" id="boost"></div></section>');
+          show("boost", '<section class="card boost-card" data-card="dashboard|Boost"><header class="card-head"><h2>' + UI.icon("bolt") + 'Boost</h2><a class="btn btn-sm btn-ghost" href="#/performance">Open Performance</a></header><div class="card-body" id="boost"></div></section>');
         el.innerHTML = toolbar + pinnedRow + (now ? '<div class="now-row">' + now + "</div>" : "") + "<div data-plus-host></div>" + hero +
           show("categories", section("dashboard", "All categories", 'Click a category for its page, or go straight to a page · <a href="#" data-guide-open="dashboard">How to use the console</a>') +
             Hubs.overview(catScores)) +

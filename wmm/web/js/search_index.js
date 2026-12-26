@@ -41,6 +41,7 @@ window.SEARCH_INDEX = { tabs: [
   ["general", "Cover note"],
   ["general", "Footer"],
   ["appearance", "Language"],
+  ["appearance", "Show technical names"],
   ["appearance", "Theme"],
   ["appearance", "Animations"],
   ["appearance", "Accent color"],
