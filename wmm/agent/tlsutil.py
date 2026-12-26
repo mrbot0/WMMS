@@ -197,7 +197,11 @@ def ensure(data_dir: Path) -> dict:
         # Before the key is written; and at every start, because before 2.18 an installation over an existing copy reset
         # the permissions of the whole data folder, this one included. Tried again until it succeeds.
         cartella.mkdir(parents=True, exist_ok=True)
-        if acl.restrict(cartella):
+        chiusa = acl.restrict(cartella)
+        if not nuovo and not (cert.exists() and chiave.exists()):  # it was a link to a file elsewhere, now removed
+            nuovo = True
+            print("Warning: the certificate files were links to other files: a new certificate is created, with a new fingerprint.")
+        if chiusa:
             _PROTECTED.add(str(cartella))
         elif nuovo:  # no key at all rather than one that other users of the PC can read
             raise ProtectError(f"The permissions of {cartella} could not be restricted: the private key was not written.")
