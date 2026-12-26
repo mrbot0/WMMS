@@ -47,7 +47,7 @@
   /* The preferences of each section, for “Reset this section”. */
   var SECTION_KEYS = {
     appearance: ["accent", "fontSize", "density", "corners", "contrast", "cbSafe", "noBlur", "wideText", "underlineLinks", "hideLiveMini", "sidebar",
-      "sidebarWidth", "shadows", "typeface", "pageWidth", "hideStatusbar", "noTips"],
+      "sidebarWidth", "shadows", "typeface", "pageWidth", "hideStatusbar", "noTips", "noGlossary"],
     behaviour: ["startPage", "dashInterval", "pageSize", "toastSpeed", "confirmSafe", "warnOnClose", "noKeyShortcuts", "paletteActions", "pageTabs", "autoScanDays", "simpleMode",
       "liveInterval", "toastLevel", "timeFormat", "dateStyle", "sizeUnits"],
     notifications: ["sound", "soundVolume", "desktopNotify", "notifyProblemsOnly", "titleProgress", "flashTitle", "speak", "scheduleNotice", "quietHours"],
@@ -123,6 +123,7 @@
             check("no-blur", store("noBlur"), "Reduce transparency", "Solid top bar, menus and dialogs: easier to read and lighter on old graphics cards.") +
             check("wide-text", store("wideText"), "Wider letter and line spacing", "Helps reading long descriptions, also with dyslexia.") +
             check("underline-links", store("underlineLinks"), "Always underline links") +
+            check("glossary", !store("noGlossary"), "Explain technical words", "Words such as DNS or TRIM are underlined with dots: rest on one, or tap it, to read what it means.") +
             check("no-tips", store("noTips"), "Turn off hover tooltips", "Titles of buttons and values stay available to screen readers.") + "</div>") +
             UI.card("Top bar and menu", '<div class="form">' +
             check("hide-statusbar", store("hideStatusbar"), "Hide the status bar at the bottom") +
@@ -138,7 +139,7 @@
             }).join("") + '</select><span class="hint">The page the console opens on.</span></label>' +
             "<label>Dashboard refresh" + group("dashInterval", [[30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"]], store("dashInterval") || 60) +
             '<span class="hint">How often the dashboard reloads by itself (when its auto-refresh switch is on).</span></label>' +
-            "<label>Scan at start when the last scan is older than" + group("autoScanDays", [[0, "Never"], [1, "1 day"], [3, "3 days"], [7, "1 week"]], store("autoScanDays") || 0) +
+            "<label>Check again by itself the areas not checked for" + group("autoScanDays", [[0, "Never"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [30, "1 month"]], store("autoScanDays") == null ? 7 : store("autoScanDays")) +
             '<span class="hint">Only when the console runs as administrator; the scan changes nothing on the PC.</span></label>' +
             "<label>Live CPU and memory in the top bar" + group("liveInterval", [[3, "Every 3 s"], [10, "Every 10 s"], [30, "Every 30 s"], [0, "Off"]], store("liveInterval") != null ? store("liveInterval") : 3) + "</label>" + "</div>") +
             UI.card("Messages and confirmations", '<div class="form">' +
@@ -299,7 +300,7 @@
           shadows: function (v) { store("shadows", v); App.applyLook(); },
           typeface: function (v) { store("typeface", v); App.applyLook(); },
           pageWidth: function (v) { store("pageWidth", v); App.applyLook(); },
-          autoScanDays: function (v) { store("autoScanDays", Number(v)); UI.toast(Number(v) ? "The console scans at start when the last scan is older than " + v + " day(s)." : "No scan at start.", "ok"); },
+          autoScanDays: function (v) { store("autoScanDays", Number(v)); UI.toast(Number(v) ? "Areas not checked for " + v + " day(s) are scanned by themselves." : "No automatic scan.", "ok"); },
           liveInterval: function (v) {
             store("liveInterval", Number(v));
             if (!Number(v)) document.getElementById("live-mini").textContent = "";
@@ -337,6 +338,7 @@
           on(p[0], function (v) { store(p[1], v); App.applyLook(); });
         });
         on("warn-close", function (v) { store("warnOnClose", v); });
+        el.querySelector("#glossary").addEventListener("change", function (e) { store("noGlossary", !e.target.checked); Clarity.underline(); });
         [["hide-statusbar", "hideStatusbar"], ["no-tips", "noTips"], ["hide-device", "hideDevice"]].forEach(function (p) {
           on(p[0], function (v) { store(p[1], v); App.applyLook(); });
         });

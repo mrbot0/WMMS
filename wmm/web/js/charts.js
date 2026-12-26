@@ -155,7 +155,7 @@
     var shortSpan = t1 - t0 < 2 * 86400e3;
     (options.xLabels === false ? [] : [t0, (t0 + t1) / 2, t1]).forEach(function (t, i) {
       var d = new Date(t);
-      var label = shortSpan ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(undefined, { day: "2-digit", month: "short" });
+      var label = shortSpan ? d.toLocaleTimeString(I18N.locale(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(I18N.locale(), { day: "2-digit", month: "short" });
       body += '<text x="' + X(t) + '" y="' + (height - 8) + '" text-anchor="' + ["start", "middle", "end"][i] + '" font-size="10" ' + TEXT + ">" + esc(label) + "</text>";
     });
     (series || []).forEach(function (s, i) {
@@ -171,7 +171,7 @@
       }
       if (options.dots === false) return;
       pts.forEach(function (p) {
-        var tip = s.name + " · " + new Date(p[2].x).toLocaleString() + ": " + fmt(p[2].y, options);
+        var tip = s.name + " · " + new Date(p[2].x).toLocaleString(I18N.locale()) + ": " + fmt(p[2].y, options);
         body += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.2" fill="' + c + '" data-tip="' + esc(tip) + '"><title>' + esc(tip) + "</title></circle>";
       });
     });
@@ -238,9 +238,9 @@
       var x = left + week * (cell + gap), y = top + dow * (cell + gap);
       if (d.getMonth() !== lastMonth && dow === 0) {
         lastMonth = d.getMonth();
-        body += '<text x="' + x + '" y="10" font-size="10" ' + TEXT + ">" + esc(d.toLocaleDateString(undefined, { month: "short" })) + "</text>";
+        body += '<text x="' + x + '" y="10" font-size="10" ' + TEXT + ">" + esc(d.toLocaleDateString(I18N.locale(), { month: "short" })) + "</text>";
       }
-      var tip = d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) + ": " + n + (n === 1 ? " run" : " runs");
+      var tip = d.toLocaleDateString(I18N.locale(), { day: "2-digit", month: "short", year: "numeric" }) + ": " + n + (n === 1 ? " run" : " runs");
       body += '<rect x="' + x + '" y="' + y + '" width="' + cell + '" height="' + cell + '" rx="2.5" style="fill:' + shades[level] + '" data-tip="' + esc(tip) + '"><title>' + esc(tip) + "</title></rect>";
     }
     ["Mon", "Wed", "Fri"].forEach(function (label, i) {

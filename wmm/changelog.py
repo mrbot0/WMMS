@@ -2,6 +2,27 @@
 
 CHANGELOG = [
     {
+        "version": "2.19.0",
+        "date": "2026-12-26",
+        "title": "Clearer: what to do now, in your language",
+        "highlights": [
+            "To do now: the dashboard opens with the one thing that matters most and its button",
+            "Undo in the message after a change, and the outcome of every run in one sentence",
+            "Technical words explained when you rest on them, dates and short texts in the language of the console",
+        ],
+        "changes": [
+            "To do now (dashboard): a pending restart, a full C:, antivirus or firewall off, an old check, then the most useful improvement. One card, one button, Later hides it until tomorrow",
+            "Boost moved near the top, next to it; the ten checks open on request",
+            "Since your last visit: what ran by itself, space freed, failures, programs installed or updated, areas that changed",
+            "Undo in the message: startup items, services, registry values, process priority and every tool that changed something it can put back",
+            "The outcome of a run in one sentence: fixed, already fine, still there, freed, not everything worked",
+            "Glossary: more than 40 technical words underlined with dots, explained in plain words when you rest on them or tap them; Settings > Appearance turns it off",
+            "Areas not checked for a week are scanned by themselves, one at a time (administrator only; Settings > Behaviour changes it)",
+            "Dates, times and decimals follow the language of the console; the Italian check now covers short texts too",
+            "The top bar no longer cuts the title on medium windows: extras give way first",
+        ],
+    },
+    {
         "version": "2.18.0",
         "date": "2026-12-26",
         "title": "An update of the console that cannot leave it broken",

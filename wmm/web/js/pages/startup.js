@@ -65,7 +65,8 @@
                 API.post("/startup/" + input.getAttribute("data-startup") + "/toggle", { enabled: input.checked }).then(function () {
                   var item = items.filter(function (i) { return i.id === input.getAttribute("data-startup"); })[0];
                   if (item) item.enabled = input.checked;
-                  UI.toast((item ? item.name : "Entry") + (input.checked ? " will start with Windows." : " will no longer start with Windows."), "ok");
+                  UI.toast((item ? item.name : "Entry") + (input.checked ? " will start with Windows." : " will no longer start with Windows."), "ok",
+                    { label: "Undo", run: function () { input.checked = !input.checked; input.dispatchEvent(new Event("change", { bubbles: true })); } });
                   Components.notifications.add("Startup entry changed", (item ? item.name : "") + (input.checked ? " turned on" : " turned off"), "ok");
                   input.disabled = false;
                 }, function (e) {

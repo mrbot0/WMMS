@@ -31,7 +31,7 @@
             var wear = x.wear != null ? '<div style="display:flex;gap:8px;align-items:center"><div class="bar-inline" style="flex:1"><div style="width:' + Math.min(100, x.wear) + "%;background:" +
               (x.wear >= 80 ? "#C42B1C" : x.wear >= 50 ? "#C27C0E" : "#107C41") + '"></div></div>' + x.wear + "%</div>" : "—";
             return ['<span class="cell-title">' + esc(x.name) + "</span>", esc(x.media), UI.statusBadge(x.health === "Healthy" ? "ok" : "error").replace(/>[^<]*</, ">" + esc(x.health || "Unknown") + "<"),
-              x.temperature != null ? esc(x.temperature) + " °C" : "—", wear, x.power_on_hours != null ? Number(x.power_on_hours).toLocaleString() : "—",
+              x.temperature != null ? esc(x.temperature) + " °C" : "—", wear, x.power_on_hours != null ? Number(x.power_on_hours).toLocaleString(I18N.locale()) : "—",
               x.read_errors != null ? esc(x.read_errors) : "—"];
           }), "No disk information. Run the console as administrator for SMART data.");
 

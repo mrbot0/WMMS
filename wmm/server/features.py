@@ -16,7 +16,7 @@ import sys
 import wmm
 
 from ..agent import (accounts, actions, advisor, apps, appsettings, assistant, boost, boot, crashes, custom_tools, diagnose, digest, drift, early_warning, fleet, goodconfig,
-                     kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, shutdown, suspicious, symptoms, trends, updater, upnp, watch)
+                     kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, shutdown, suspicious, symptoms, trends, undo, updater, upnp, watch)
 import ottimizza_pc as op  # noqa: E402  (after wmm, which puts the suite folder on the path)
 from typing import Any  # noqa: E402
 from ..agent.jobs import RunInProgress
@@ -98,6 +98,7 @@ class AgentFeatures:
             raise ApiError(409, str(service_audit.ConfirmationNeeded(mancanti)))
 
         def cambia():
+            undo.before_services(nomi)
             esito = service_audit.apply(op.Contesto(anteprima=False), scelti, nomi, confermati)
             letti = service_audit.verify(scelti)
             return {"status": esito.stato.value, "note": esito.nota, "changed": [v["name"] for v in letti if v["ok"]],

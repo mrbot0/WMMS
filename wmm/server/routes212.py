@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 
 import wmm
 
-from ..agent import actions, advisor, appsettings, central, governance, notify, plus212
+from ..agent import actions, advisor, apps, appsettings, central, governance, notify, plus212
 from .errors import ApiError
 
 
@@ -41,13 +41,29 @@ class AgentPlus:
     def plus_goals(self) -> list:
         return plus212.evaluate_goals(appsettings.load(self.data_dir)["goals"], self.plus_metrics())
 
-    def plus_changes(self) -> dict:
+    def plus_changes(self, dal: str = "", programmi: bool = True, cronologia: bool = True) -> dict:
+        """What changed since yesterday, or since `dal` (2.19: the last visit), with the programs installed meanwhile."""
         prima = (datetime.now() - timedelta(hours=20)).isoformat(timespec="seconds")
+        if dal:
+            try:
+                prima = max(datetime.fromisoformat(dal), datetime.now() - timedelta(days=365)).isoformat(timespec="seconds")
+            except (TypeError, ValueError):
+                raise ApiError(400, "Invalid 'since'.") from None
         attuali = {a: self.store.last_scan(self.machine_id, a) for a in actions.AREAS}
         precedenti = {a: self.store.scan_before(self.machine_id, a, prima) for a in actions.AREAS}
         inizio = min((p["created"] for p in precedenti.values() if p), default=prima)
-        esecuzioni = [r for r in self.store.runs(self.machine_id, limit=300) if str(r.get("started") or "") >= inizio]
-        return plus212.changes(attuali, precedenti, esecuzioni)
+        esecuzioni = [r for r in self.store.runs(self.machine_id, limit=300) if str(r.get("started") or "") >= inizio] if cronologia else []
+        esito = plus212.changes(attuali, precedenti, esecuzioni)
+        if dal:
+            esecuzioni = [r for r in esecuzioni if str(r.get("started") or "") >= prima]
+            try:
+                nuovi = sorted({p["name"] for p in apps.read_installed() if (p.get("installed") or "") > prima[:10]}) if programmi else []
+            except OSError:
+                nuovi = []
+            esito.update(since=prima, runs=len(esecuzioni), programs=nuovi[:20], scheduled=sum(1 for r in esecuzioni if r.get("origin") == "schedule"),
+                         freed=sum(int(r.get("bytes_freed") or 0) for r in esecuzioni),
+                         failed=[{"action_id": r.get("action_id"), "note": r.get("note")} for r in esecuzioni if r.get("status") == "error"][:10])
+        return esito
 
     def plus_disk_forecast(self) -> dict:
         punti = []
@@ -133,7 +149,8 @@ class HandlerPlus:
 
     # ---------- dashboard ----------
     def plus_changes(self, query):
-        self._json(200, self.agent.plus_changes())
+        vede = lambda p: self.user is None or p in self.user["permissions"]  # noqa: E731 - the programs and the runs have their own pages
+        self._json(200, self.agent.plus_changes(str(query.get("since", ""))[:40], vede("view.apps"), vede("view.history")))
 
     def plus_goals(self, query):
         self._json(200, {"goals": self.agent.plus_goals(), "metrics": list(plus212.METRICS)})

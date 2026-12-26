@@ -2,13 +2,19 @@
 wmm/server/api.py mixes into its Handler and appends to its routes. The agent side stays in features.py."""
 from __future__ import annotations
 
+from typing import Any, Optional
 
-
-
-
+from ..agent import actions
+from . import permissions
+from .errors import ApiError
 
 
 class HandlerFeatures:
+    # Set by Handler in api.py (declared for the type checker).
+    agent: Any
+    user: Optional[dict]
+    _check_role_tools: Any
+
     # 2.8
     def crashes_get(self, query):
         self._json(200, self.agent.crashes_view())
@@ -137,7 +143,24 @@ class HandlerFeatures:
     def symptoms_get(self, query):
         self._json(200, self.agent.symptom_search(query.get("q", "")))
 
+    def _may_undo(self, run_id: int) -> None:
+        """With accounts on: whoever undoes a change must be allowed to make it."""
+        if self.user is None:
+            return
+        azione = self.agent.store.run_action(run_id)
+        if azione is None:
+            return  # 404 below
+        if azione in actions.CATALOG:
+            self._check_role_tools([azione])
+            return
+        serve = permissions.UNDO_ALSO.get(azione)
+        mancanti = [p for p in ([serve] if serve else permissions.ADMIN) if p not in self.user["permissions"]]
+        if mancanti:
+            self.agent.accounts.audit(self.user["username"], "denied", "undo", f"{azione} #{run_id}", ok=False)
+            raise ApiError(403, "Your role does not allow this change, so it cannot undo it.")
+
     def run_undo_post(self, query, run_id):
+        self._may_undo(int(run_id))
         self._json(200, self.agent.undo_run(int(run_id)))
 
     def wifi_history_get(self, query):

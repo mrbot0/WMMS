@@ -24,14 +24,14 @@
     return ["This PC needs maintenance", "Several areas have significant problems."];
   }
   /* Dashboard sections the technician can hide in Settings. */
-  var SECTIONS = [["boost", "Boost"], ["categories", "All categories and their pages"], ["visit", "Today, visit checklist and notes"], ["favorites", "Favorite actions"],
+  var SECTIONS = [["next", "To do now"], ["boost", "Boost"], ["categories", "All categories and their pages"], ["visit", "Today, visit checklist and notes"], ["favorites", "Favorite actions"],
     ["tiles", "Health by area"], ["live", "Live system"],
     ["figures", "Key figures"], ["insights", "Insights"], ["operations", "System & operations"]];
   var VISIT = [["scan", "Run a full scan"], ["review", "Review high-impact improvements"], ["restore", "Create a restore point"], ["tuneup", "Run the quick tune-up"],
     ["updates", "Check pending updates and drivers"], ["report", "Export the report for the customer"]];
   /* Boost: ten checks on what slows this PC down. The analysis takes seconds, so the page is drawn first and this card
      fills itself; the last answer and the boxes the user unticked survive the automatic refresh of the page. */
-  var boostLast = null, boostOff = {};
+  var boostLast = null, boostOff = {}, boostOpen = false;
   function boostResult(b) {
     var before = Components.store("boostBefore"), m = b.metrics;
     if (!before || !b.analysed || new Date(b.analysed).getTime() <= before.at) return "";
@@ -55,10 +55,19 @@
           (x.to_confirm ? '<p><a href="#/' + esc(x.page) + (x.page === "processes" ? "?tab=analysis" : "") + '">' + esc(x.to_confirm + " to confirm one by one") + "</a></p>" : x.status === "improve" && !can && x.page ? '<p><a href="#/' + esc(x.page) + '">Open the page</a></p>' : "") + "</div></li>";
       }).join("") + "</ul>" + boostResult(b);
   }
+  /* 2.19: near the top of the page only the answer and the button; the ten checks open on request. */
+  function boostCompact(b) {
+    if (!b) return '<p class="muted" role="status">Analysing this PC: programs, services, start-up, disk and settings…</p>';
+    var todo = b.items.filter(function (x) { return x.status === "improve"; }).length;
+    return '<div class="boost-compact"><p><strong>' + esc(todo ? todo + " can be improved." : "this PC is already in order.") + "</strong> <span>" + esc(b.items.length + " checks on what slows a PC down: ").replace(/: $/, "") + "</span></p>" +
+      (b.items.some(function (x) { return x.actions.length; }) ? UI.button("Boost now", "data-boost-run", "btn-primary btn-lg", "bolt") : "") + "</div>" +
+      '<details class="boost-more"' + (boostOpen ? " open" : "") + "><summary>The ten checks</summary>" + boostBody(b) + "</details>";
+  }
   function startBoost(el, App) {
     var box = el.querySelector("#boost");
     if (!box) return;
-    function draw() { box.innerHTML = boostBody(boostLast); }
+    function draw() { box.innerHTML = boostCompact(boostLast); }
+    box.addEventListener("toggle", function (e) { if (e.target.classList.contains("boost-more")) boostOpen = e.target.open; }, true);
     function load(fresh) {
       return API.get("/boost" + (fresh ? "?fresh=1" : "")).then(function (b) { boostLast = b; draw(); },
         function (e) { if (!boostLast) box.innerHTML = '<p class="empty">' + esc(e.message) + "</p>"; else UI.toast(e.message, "error"); });
@@ -137,7 +146,7 @@
             (d.scores.overall > visitBefore.score ? '<span class="delta-up">▲ +' + (d.scores.overall - visitBefore.score) + "</span>"
               : d.scores.overall < visitBefore.score ? '<span class="delta-down">▼ ' + (d.scores.overall - visitBefore.score) + "</span>" : '<span class="delta-flat">no change</span>') + "</span> · " : "";
         if (d.scores.overall != null && (!visitBefore || Date.now() - visitBefore.at > 3600e3)) Components.store("lastVisit", { at: Date.now(), score: d.scores.overall });
-        var toolbar = '<div class="dash-toolbar"><span>' + sinceVisit + "Updated " + esc(new Date().toLocaleTimeString()) + " · oldest area scan " +
+        var toolbar = '<div class="dash-toolbar"><span>' + sinceVisit + "Updated " + esc(new Date().toLocaleTimeString(I18N.locale())) + " · oldest area scan " +
           esc(UI.relative(scanned.map(function (a) { return d.scanned[a]; }).sort()[0])) + "</span>" +
           (weakest ? '<a class="btn btn-sm" href="#/' + weakest + '" title="The area with the lowest score">' + UI.icon(weakest) + "Weakest: " + esc(UI.AREA_LABEL[weakest]) + " " + d.scores[weakest] + "</a>" : "") +
           '<button type="button" class="btn btn-sm" id="dash-copy" title="Overall health, every area and the top improvements as text">' +
@@ -257,8 +266,9 @@
         var hidden = hiddenSections(), show = function (key, html) { return hidden.indexOf(key) >= 0 ? "" : html; };
         var catScores = {};
         UI.AREAS.forEach(function (a) { catScores[a] = d.scores[a]; });
-        el.innerHTML = toolbar + pinnedRow + hero +
-          show("boost", section("bolt", "Boost", '<a href="#/performance">Open Performance</a>') + '<section class="card"><div class="card-body" id="boost"></div></section>') +
+        var now = show("next", '<div id="next-step">' + Clarity.nextCard(d.next) + "</div>") +
+          show("boost", '<section class="card boost-card"><header class="card-head"><h2>' + UI.icon("bolt") + 'Boost</h2><a class="btn btn-sm btn-ghost" href="#/performance">Open Performance</a></header><div class="card-body" id="boost"></div></section>');
+        el.innerHTML = toolbar + pinnedRow + (now ? '<div class="now-row">' + now + "</div>" : "") + "<div data-plus-host></div>" + hero +
           show("categories", section("dashboard", "All categories", 'Click a category for its page, or go straight to a page · <a href="#" data-guide-open="dashboard">How to use the console</a>') +
             Hubs.overview(catScores)) +
           show("visit", section("check", "This visit", '<a href="#/settings">Customize the dashboard</a>') + '<div class="grid grid-3">' + UI.card("Today on this PC", todayCard) +
@@ -356,7 +366,7 @@
           notesBox.addEventListener("input", function () { el.querySelector("#notes-state").textContent = "Unsaved changes"; });
           el.querySelector("#notes-save").addEventListener("click", function () {
             API.put("/settings", { notes: notesBox.value }).then(function () {
-              el.querySelector("#notes-state").textContent = "Saved " + new Date().toLocaleTimeString();
+              el.querySelector("#notes-state").textContent = "Saved " + new Date().toLocaleTimeString(I18N.locale());
               UI.toast("Notes saved.", "ok");
             }, function (err) { UI.toast(err.message, "error"); });
           });
@@ -387,6 +397,7 @@
           }
           App.copyText(lines.join("\n"), "Status");
         });
+        Clarity.bindNext(el.querySelector("#next-step"), d.next || [], App);
         startBoost(el, App);
         if (hidden.indexOf("live") < 0) startLive(el, App);
         // App.render stops this page's timers and live loop before drawing it again.

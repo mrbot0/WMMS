@@ -217,6 +217,15 @@ def load_details() -> Dict[int, dict]:
     return {int(d["pid"]): d for d in dati if isinstance(d, dict) and "pid" in d}
 
 
+def priority_name(pid: int) -> str:
+    """The priority a process has now, for the Undo of the message; empty when it cannot be read (or is not one of ours)."""
+    try:
+        letto = _powershell(f"(Get-Process -Id {int(pid)}).PriorityClass", timeout=30).stdout.decode("utf-8", "replace").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return next((k for k, v in PRIORITIES.items() if v == letto), "")
+
+
 def set_priority(pid: int, priority: str) -> str:
     if priority not in PRIORITIES:
         raise ControlError("Unknown priority.")

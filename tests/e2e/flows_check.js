@@ -23,6 +23,12 @@ async function signIn(page, who) {
   await page.waitForTimeout(400);
 }
 
+/* The text of the page once it shows what is expected (or as it is after 15 seconds). */
+async function shows(page, text) {
+  await page.waitForFunction((t) => (document.querySelector("#content") || {}).innerText.indexOf(t) >= 0, text, { timeout: 15000 }).catch(() => { /* reported by the check */ });
+  return page.innerText("#content");
+}
+
 async function nav(page) {
   return page.$$eval(".nav-label", (n) => n.map((x) => x.textContent.trim()));
 }
@@ -60,18 +66,15 @@ async function nav(page) {
   // 3. Administrator: sees and approves the request, sees the users and the clients of the central server.
   await signIn(page, DATI.admin);
   await page.evaluate(() => { location.hash = "#/enterprise?tab=approvals"; });
-  await page.waitForTimeout(1500);
-  const testo = await page.innerText("#content");
+  const testo = await shows(page, DATI.helpdesk[0]);
   check(testo.indexOf(DATI.helpdesk[0]) >= 0, "admin", "the approval request of " + DATI.helpdesk[0] + " is not listed");
   const deciso = await page.evaluate((id) => API.post("/approvals/" + id + "/approve", { note: "ok" }).then((r) => r.status || "done", (e) => "error: " + e.message),
     esito && esito.approval ? esito.approval.id : 0);
   check(!/^error/.test(deciso), "admin", "approving failed: " + deciso);
   await page.evaluate(() => { location.hash = "#/users"; });
-  await page.waitForTimeout(1500);
-  check((await page.innerText("#content")).indexOf(DATI.viewer[0]) >= 0, "admin", "the users page does not list " + DATI.viewer[0]);
+  check((await shows(page, DATI.viewer[0])).indexOf(DATI.viewer[0]) >= 0, "admin", "the users page does not list " + DATI.viewer[0]);
   await page.evaluate(() => { location.hash = "#/enterprise?tab=clients"; });
-  await page.waitForTimeout(1500);
-  check((await page.innerText("#content")).indexOf(DATI.tenant) >= 0, "admin", "the clients tab does not list " + DATI.tenant);
+  check((await shows(page, DATI.tenant)).indexOf(DATI.tenant) >= 0, "admin", "the clients tab does not list " + DATI.tenant);
   check(errors.length === 0, "scripts", "script errors: " + errors.slice(0, 3).join(" | "));
 
   await browser.close();

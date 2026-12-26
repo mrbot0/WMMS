@@ -315,6 +315,7 @@
       '<div class="progress' + (job.active ? "" : " done") + '"><div style="width:' + Math.max(2, pct) + '%"></div></div>' +
       '<div class="progress-meta"><span class="pct" data-pct>' + pct.toFixed(pct < 10 ? 1 : 0) + "%" + (job.estimated ? "<small>estimated</small>" : "") +
       '</span><span class="muted small">' + job.done + " of " + job.total + " actions</span></div>" +
+      (!job.active && job.results.length ? '<p class="job-outcome" role="status">' + esc(Clarity.outcome(job.results)) + "</p>" : "") +
       '<ul class="job-results">' + job.results.map(function (r) {
         var a = action(r.action_id);
         return "<li>" + UI.statusBadge(r.status) + "<span>" + esc(a ? a.title : r.action_id) + '</span><span class="muted small">' +
@@ -348,7 +349,7 @@
           var errors = job.results.filter(function (r) { return r.status === "error"; }).length;
           var freed = job.results.reduce(function (a, r) { return a + (r.bytes_freed || 0); }, 0);
           var text = job.results.length + " action(s)" + (freed ? ", " + UI.formatBytes(freed) + " freed" : "") + (errors ? ", " + errors + " failed" : "");
-          UI.toast((errors ? errors + " action(s) failed." : "Run completed: " + text + ".") + " Details in Activity.", errors ? "error" : "ok");
+          Clarity.runToast(job.results);
           Components.notifications.add(errors ? "Run finished with errors" : "Run completed", text, errors ? "error" : "ok");
           var problems = job.results.some(function (r) { return r.status === "error" || r.status === "warning"; });
           if (problems || !Components.store("notifyProblemsOnly")) desktopNotify(errors ? "Run finished with errors" : "Run completed", text);
@@ -359,7 +360,7 @@
               "Finished " + UI.formatDate(new Date().toISOString()) + (state.info ? " on " + state.info.hostname : ""));
           } else if (!errors) FX.confetti();
           chime(!errors);
-          speak(errors ? "Run finished with " + errors + " errors." : "Run completed.");
+          speak(Clarity.outcome(job.results));
           flashTitle(errors ? "Errors" : "Done");
           refreshAreas(areas || areasOf(job.results.map(function (r) { return r.action_id; })));
         }
@@ -702,6 +703,7 @@
     });
     list.push({ group: "Help", title: "Guide for this page", icon: "support", keywords: "help how F1", run: function () { Guides.open(current()); } });
     list.push({ group: "Help", title: "Take the guided tour", icon: "sparkle", keywords: "help tour start onboarding", run: function () { Guides.tour(0); } });
+    list.push({ group: "Help", title: "Glossary: technical words explained", icon: "support", keywords: "dictionary words meaning trim dns", run: Clarity.glossary });
     list.push({ group: "Help", title: "Show all page tips again", icon: "support", keywords: "help guides reset", run: function () {
       Guides.reset(); UI.toast("Page tips are back: each page shows its tip once.", "ok"); render(); } });
     list.push({ group: "Commands", title: "Scan all areas", icon: "refresh", run: scanAll });
@@ -837,16 +839,30 @@
 
   setInterval(pollActivity, 4000);
 
-  /* Settings › Behaviour: scan everything at start when the oldest scan is older than the chosen days (administrator only). */
+  /* Settings › Behaviour: the areas not checked for the chosen days (a week unless changed) are scanned by themselves, one
+     at a time and without covering the page. Only as administrator, never before the first scan the user asks for. */
   function autoScan() {
     var days = Components.store("autoScanDays");
-    if (!days || !state.info || !state.info.admin || state.info.preview) return;
-    var times = UI.AREAS.map(function (a) { return state.scanned[a]; });
-    var oldest = times.some(function (t) { return !t; }) ? 0 : Math.min.apply(null, times.map(function (t) { return new Date(t).getTime(); }));
-    if (Date.now() - oldest < days * 86400e3) return;
-    UI.toast("The last scan is older than " + days + " day" + (days > 1 ? "s" : "") + ": scanning every area now (Settings › Behaviour).", "info");
-    scanAll();
+    if (days == null) days = 7;
+    if (!days || state.scanning || document.hidden || !state.info || !state.info.admin || state.info.preview || !API.hasToken()) return;
+    if (state.job && state.job.active) return;
+    var never = UI.AREAS.every(function (a) { return !state.scanned[a]; });
+    var old = UI.AREAS.filter(function (a) { return !state.scanned[a] || Date.now() - new Date(state.scanned[a]).getTime() > days * 86400e3; });
+    if (never || !old.length) return;
+    state.scanning = true;
+    renderStatus();
+    updateProgress();
+    UI.toast("Checking again " + old.length + " areas not checked for more than " + days + " days.", "info");
+    old.reduce(function (p, a) {
+      return p.then(function () { return API.post("/areas/" + a + "/scan"); }).catch(function () { /* the next area all the same */ });
+    }, Promise.resolve()).then(function () {
+      state.scanning = false;
+      updateProgress();
+      refreshScores();
+      if (current() === "dashboard" || old.indexOf(current()) >= 0) render();
+    });
   }
+  setInterval(autoScan, 3600e3);
 
   /* Live CPU/RAM in the top bar (light: one request every 3 s by default, paused while the tab is hidden; Settings › Behaviour). */
   var liveSince = 0, liveTick = 0;
@@ -1092,7 +1108,7 @@
         if (r.available) Components.notifications.add("Version " + r.latest + " is available", "Settings › This agent › Program updates", "info");
       });
     }).catch(function () { /* offline or not allowed: nothing to say */ });
-    refreshScores().then(autoScan);
+    refreshScores().then(function () { setTimeout(autoScan, 8000); });
     API.get("/history?limit=8").then(function (h) { state.recentRuns = h.runs; }, function () { /* palette works without them */ });
     API.get("/health").then(function (h) { state.health = h; renderStatus(); }, function () { /* shown in Settings */ });
     // A token from a previous agent run is rejected here: the 403 opens the reconnect dialog.

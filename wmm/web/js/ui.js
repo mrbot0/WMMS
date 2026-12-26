@@ -25,10 +25,10 @@
     if (isNaN(d)) return esc(iso);
     var style = pref("dateStyle") || "short", clock = pref("timeFormat") || "system";
     var day = style === "iso" ? d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate())
-      : style === "numeric" ? d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" })
-        : d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+      : style === "numeric" ? d.toLocaleDateString(I18N.locale(), { day: "2-digit", month: "2-digit", year: "numeric" })
+        : d.toLocaleDateString(I18N.locale(), { day: "2-digit", month: "short", year: "numeric" });
     if (withTime === false) return day;
-    var time = d.toLocaleTimeString(undefined, clock === "system" ? { hour: "2-digit", minute: "2-digit" }
+    var time = d.toLocaleTimeString(I18N.locale(), clock === "system" ? { hour: "2-digit", minute: "2-digit" }
       : { hour: "2-digit", minute: "2-digit", hour12: clock === "12" });
     return day + ", " + time;
   }
@@ -255,9 +255,10 @@
   }
 
   var TOAST_ICON = { ok: "check", error: "x", warning: "alert", info: "info" };
-  function toast(message, toneName) {
+  /* `act`: { label, run, keep } adds one button to the message ("Undo"); the message then stays longer. */
+  function toast(message, toneName, act) {
     // Settings › Behaviour › Messages: "problems" keeps only warnings and errors on screen.
-    if (pref("toastLevel") === "problems" && (toneName === "ok" || toneName === "info" || !toneName)) return;
+    if (!act && pref("toastLevel") === "problems" && (toneName === "ok" || toneName === "info" || !toneName)) return;
     var root = document.getElementById("toasts");
     var el = document.createElement("div");
     el.className = "toast toast-" + (toneName || "info");
@@ -265,11 +266,24 @@
     el.querySelector(".toast-text").textContent = message;
     el.title = "Click to dismiss";
     el.addEventListener("click", function () { el.classList.add("leaving"); setTimeout(function () { el.remove(); }, 300); });
+    if (act) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-sm toast-act";
+      b.textContent = act.label;
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        b.disabled = true;
+        Promise.resolve(act.run()).then(null, function (err) { toast(err.message, "error"); }).then(function () { el.remove(); });
+      });
+      el.appendChild(b);
+      el.removeAttribute("title");
+    }
     // At most four toasts on screen: the oldest gives way to the newest.
     while (root.children.length >= 4) root.removeChild(root.firstChild);
     root.appendChild(el);
     var speed = { short: 0.6, normal: 1, long: 1.8 }[window.Components ? Components.store("toastSpeed") || "normal" : "normal"] || 1;
-    var visible = Math.max(4200, String(message).length * 60) * speed;  // long errors need time to be read
+    var visible = act ? act.keep || Math.max(12000, String(message).length * 120) * speed : Math.max(4200, String(message).length * 60) * speed;  // long errors need time to be read
     // A thin bar shows the time left; hovering pauses it so a long message can be read calmly.
     el.style.setProperty("--life", visible + "ms");
     var timers = [];

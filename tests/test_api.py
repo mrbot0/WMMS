@@ -3,6 +3,7 @@ import http.client
 import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -65,6 +66,10 @@ class ApiTests(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def tearDown(self):
+        # A run a test started may still be closing: its lock file is in the folder deleted below.
+        scadenza = time.monotonic() + 15
+        while time.monotonic() < scadenza and any(j["active"] for j in self.agent.jobs.list()):
+            time.sleep(0.05)
         self.server.shutdown()
         self.server.server_close()
         for patch in self.patches:

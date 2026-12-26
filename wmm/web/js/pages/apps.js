@@ -479,7 +479,7 @@
   }
 
   function summary(apps, store, d) {
-    var lines = ["Applications on this PC (" + new Date().toLocaleString() + ")", apps.length + " programs, " + store.length + " Store apps", ""];
+    var lines = ["Applications on this PC (" + new Date().toLocaleString(I18N.locale()) + ")", apps.length + " programs, " + store.length + " Store apps", ""];
     (d.suggestions || []).forEach(function (s) { lines.push("- " + s.title + ": " + s.text); });
     var risky = apps.filter(function (a) { return a.status !== "ok"; });
     if (risky.length) {

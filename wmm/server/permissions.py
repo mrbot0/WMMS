@@ -12,6 +12,12 @@ PUBLIC = {"info", "proof", "pair", "changelog", "auth_state", "auth_login", "aut
 LIMITED_OK = {"info", "proof", "changelog", "auth_state", "auth_me", "auth_logout", "auth_password", "auth_2fa_begin", "auth_2fa_confirm", "token_check", "actions_list_noop"}
 ADMIN = ("users.manage", "roles.manage")
 
+# 2.19: undoing a manual change is that change made again the other way round, so it needs the same permission besides
+# history.undo. Tools of the catalog need the right to run them; an action not listed here needs an administrator.
+UNDO_ALSO = {"integrity.registry": "registry.edit", "services.audit": "services.control", "services.control": "services.control",
+             "performance.process_priority": "processes.control", "performance.end_process": "processes.control", "performance.start_process": "processes.control",
+             "agent.update": "agent.control"}
+
 Rule = Union[str, Sequence[str], Callable[[tuple], Union[str, Sequence[str]]]]
 
 
