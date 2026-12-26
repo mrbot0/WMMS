@@ -104,6 +104,30 @@ class Changes(test_api.ApiTests):
         self.assertNotIn("runs_", self.request("GET", "/api/v1/plus/changes")[1])
 
 
+    def test_undo_needs_the_permission_of_the_change(self):
+        """With accounts on, "undo" alone does not give back what a role may not do: registry, services, tools."""
+        admin = {"X-WMM-Session": self.request("POST", "/api/v1/auth/setup", {"username": "admin", "password": "Adm1n!Undo2026"})[1]["token"]}
+        conti, macchina, voce = self.agent.accounts, self.agent.machine_id, [{"root": undo.HKCU, "key": "Software\\WMM-Test-219", "name": "x", "existed": False}]
+        ruolo = conti.create_role({"name": "Undo only", "permissions": ["view.dashboard", "history.undo"]})
+        conti.create_user({"username": "luca", "role_id": ruolo["id"], "password": "H3lpdesk!Undo2026"})
+        luca = {"X-WMM-Session": self.request("POST", "/api/v1/auth/login", {"username": "luca", "password": "H3lpdesk!Undo2026"})[1]["token"]}
+        with mock.patch.object(undo, "restore", return_value=(1, [])) as rimetti:
+            for azione in ("integrity.registry", "services.audit", "performance.free_memory", "something.new"):
+                numero = self.agent.store.open_run(macchina, azione, "manual")
+                self.agent.store.close_run(numero, "ok", "", 0, "", undo=voce)
+                self.assertEqual(self.request("POST", f"/api/v1/history/runs/{numero}/undo", {}, headers=luca)[0], 403, azione)
+            rimetti.assert_not_called()
+            self.assertEqual(self.request("POST", f"/api/v1/history/runs/{numero}/undo", {}, headers=admin)[0], 200)
+        # ...and the news on the dashboard say nothing of the pages this role cannot open.
+        errore = self.agent.store.open_run(macchina, "network.flush_dns", "schedule")
+        self.agent.store.close_run(errore, "error", "secret note", 0, "")
+        with mock.patch("wmm.server.routes212.apps.read_installed", return_value=[{"name": "New one", "installed": "2099-01-01"}]):
+            for dopo in ("?since=2020-01-01", ""):
+                visto = self.request("GET", "/api/v1/plus/changes" + dopo, headers=luca)[1]
+                self.assertEqual((visto["runs"], visto["failed"], visto.get("programs", [])), (0, [], []))
+            self.assertEqual(self.request("GET", "/api/v1/plus/changes?since=2020-01-01", headers=admin)[1]["programs"], ["New one"])
+
+
 # Only the tests written here: the ones inherited from ApiTests already run in tests/test_api.py.
 for _nome in [n for n in dir(test_api.ApiTests) if n.startswith("test_") and n not in Changes.__dict__]:
     setattr(Changes, _nome, None)

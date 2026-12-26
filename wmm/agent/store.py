@@ -178,6 +178,12 @@ class Store:
             cursore = db.execute("DELETE FROM runs WHERE machine_id = ? AND finished IS NOT NULL AND started < ?", (machine_id, limite))
             return cursore.rowcount
 
+    def run_action(self, run_id: int) -> Optional[str]:
+        """The tool or the manual change a run is about."""
+        with self._db() as db:
+            riga = db.execute("SELECT action_id FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return riga[0] if riga else None
+
     def runs(self, machine_id: str, area: Optional[str] = None, limit: int = 100) -> List[dict]:
         query = f"SELECT {RUN_FIELDS} FROM runs WHERE machine_id = ?"
         parametri: list = [machine_id]

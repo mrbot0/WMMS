@@ -15,6 +15,8 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   changed (`GET /plus/changes?since=`).
 - **Undo in the message** after a change: startup items, services, registry values, process priority, and every tool that
   changed values it can put back. The same undo stays in History.
+- With accounts on, undoing a change needs the permission to make it, besides "Undo the changes of a run"; the news show
+  programs and runs only to who may open those pages.
 - **The outcome in one sentence** in the message, in Activity and in History.
 - **Glossary**: more than 40 technical words are underlined with dots; resting on one, or tapping it, explains it. The full
   list is in the command palette and in every page guide. Settings › Appearance turns it off.
