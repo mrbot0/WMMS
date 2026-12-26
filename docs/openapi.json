@@ -204,6 +204,31 @@
     "security": []
    }
   },
+  "/api/v1/agent/proof": {
+   "get": {
+    "operationId": "proof",
+    "summary": "Proof",
+    "tags": [
+     "agent"
+    ],
+    "x-permissions": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "security": []
+   }
+  },
   "/api/v1/agent/protect": {
    "post": {
     "operationId": "protect",

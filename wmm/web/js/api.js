@@ -26,7 +26,32 @@
     try { if (TOKEN) sessionStorage.setItem("wmm.token", TOKEN); else sessionStorage.removeItem("wmm.token"); } catch (e) { /* storage unavailable */ }
   }
 
+  /* While the console is replaced nobody is behind the port, and another program could take it: nothing secret is sent,
+     and nothing secret stays where a page served by that program could read it. */
+  var HELD = false;
+  function hold() {
+    HELD = true;
+    try { sessionStorage.removeItem("wmm.token"); sessionStorage.removeItem("wmm.session"); } catch (e) { /* storage unavailable */ }
+  }
+  function release(token) {
+    HELD = false;
+    setToken(token);
+    setSession(token ? SESSION : "");
+  }
+  /* Does the console on this address know the key? It answers a random question that only the key can solve. */
+  function proves(key) {
+    var hex = function (bytes) { return Array.prototype.map.call(new Uint8Array(bytes), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); };
+    var nonce = hex(crypto.getRandomValues(new Uint8Array(16))), text = new TextEncoder();
+    return fetch(BASE + "/agent/proof?nonce=" + nonce, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) return false;
+      return Promise.all([r.json(), crypto.subtle.importKey("raw", text.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]).then(function (k) {
+        return crypto.subtle.sign("HMAC", k, text.encode("wmm-proof:" + nonce));
+      })]).then(function (x) { return x[0].proof === hex(x[1]); });
+    });
+  }
+
   function request(method, path, body) {
+    if (HELD) return Promise.reject(new Error("The console is being updated."));
     var options = { method: method, headers: { "Accept": "application/json" }, credentials: "same-origin" };
     if (method !== "GET") options.headers["X-WMM-Token"] = TOKEN;
     if (SESSION) options.headers["X-WMM-Session"] = SESSION;
@@ -90,6 +115,7 @@
     window.API.download(path, "wmm" + path.replace(/[^\w.]+/g, "-")).catch(function (err) { if (window.UI) UI.toast(err.message, "error"); });
   });
   window.API = {
+    hold: hold, release: release, proves: proves, held: function () { return HELD; },
     get: function (path) { return request("GET", path); },
     post: function (path, body) { return request("POST", path, body === undefined ? {} : body); },
     patch: function (path, body) { return request("PATCH", path, body); },

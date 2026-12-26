@@ -9,7 +9,8 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
 
 - **Update now** (Settings › This agent): downloads the version, checks its SHA-256, loads it with the Python of this PC,
   then the console closes, the databases are copied, the program is replaced and the new version starts on the same port.
-  The page stays connected.
+  The page stays connected: the new console has a new key, and the page uses it only after the console has proved to
+  know it (`GET /agent/proof`), so a program that takes the port in the meantime gets nothing.
 - **It must answer.** If the new version closes, stays silent or is not the announced one, the previous program and its
   databases come back, the old version starts again and the console says why.
 - **Go back to version …** returns to the version before, also days later.
@@ -18,7 +19,8 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
 - The background agent is started again from its task, as SYSTEM; an update waits for runs and schedules to end.
 - **Releases**: `release.yml` can be started by hand (Actions › Release) or by itself when a new version reaches `main` with
   the repository variable `AUTO_RELEASE` set to `true`. No release had ever been published.
-- API: `GET /update/status`, `POST /update/back`.
+- The console listens on its port exclusively: before, Windows let another program share it.
+- API: `GET /update/status`, `POST /update/back`, `GET /agent/proof`.
 
 ## 2.17.0 — 2026-12-26
 

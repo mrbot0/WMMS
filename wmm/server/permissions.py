@@ -7,9 +7,9 @@ from __future__ import annotations
 from typing import Callable, Dict, List, Sequence, Union
 
 # Reachable without a session: what the sign-in screen needs.
-PUBLIC = {"info", "pair", "changelog", "auth_state", "auth_login", "auth_setup"}
+PUBLIC = {"info", "proof", "pair", "changelog", "auth_state", "auth_login", "auth_setup"}
 # Reachable with a limited session (password to change, two-step to set up).
-LIMITED_OK = {"info", "changelog", "auth_state", "auth_me", "auth_logout", "auth_password", "auth_2fa_begin", "auth_2fa_confirm", "token_check", "actions_list_noop"}
+LIMITED_OK = {"info", "proof", "changelog", "auth_state", "auth_me", "auth_logout", "auth_password", "auth_2fa_begin", "auth_2fa_confirm", "token_check", "actions_list_noop"}
 ADMIN = ("users.manage", "roles.manage")
 
 Rule = Union[str, Sequence[str], Callable[[tuple], Union[str, Sequence[str]]]]

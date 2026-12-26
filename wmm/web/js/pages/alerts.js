@@ -86,20 +86,31 @@
   }
 
   /* The console is replaced and restarted: the page waits for the new one, then loads it. Never silent about a return to the old version. */
-  function waitForVersion(target) {
+  function waitForVersion(target, key) {
+    API.hold();
     var cover = document.createElement("div"), started = Date.now();
     cover.className = "offline updating";
     cover.innerHTML = '<section class="card" role="status"><span class="spinner" style="width:28px;height:28px"></span><h2 style="margin:14px 0 6px">' + esc("Installing version " + target) + "</h2>" +
       '<p class="muted">The console closes, the files are replaced and the new version starts. If it does not start, the previous one comes back by itself. It takes about a minute.</p></section>';
     document.body.appendChild(cover);
     var timer = setInterval(function () {
-      API.get("/update/status").then(function (s) {
-        // An MSI writes no outcome of its own: there the new version answering is the outcome.
-        if (!s.last && s.current !== target) return;
+      // With a key, only the console that proves to know it. Without one (MSI, background agent, a version before 2.18)
+      // nothing is sent and nothing is kept: the page connects again as the first time.
+      var ready = key ? API.proves(key).then(function (ok) {
+        if (!ok) return Promise.reject(new Error("not yet"));
+        API.release(key);
+        return API.get("/update/status").then(function (s) {
+          if (!s.last) { API.hold(); return Promise.reject(new Error("not yet")); }
+          return s.last;
+        });
+      }) : fetch("/api/v1/agent/info", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (i) {
+        return i.version === target ? { status: "done", to: i.version } : Promise.reject(new Error("not yet"));
+      });
+      ready.then(function (last) {
         clearInterval(timer);
-        try { sessionStorage.setItem("wmm.updated", JSON.stringify(s.last || { status: "done", to: s.current })); } catch (e) { /* shown in Settings anyway */ }
+        try { sessionStorage.setItem("wmm.updated", JSON.stringify(last)); } catch (e) { /* shown in Settings anyway */ }
         location.reload();
-      }, function () {
+      }).catch(function () {
         if (Date.now() - started < 300000) return;
         clearInterval(timer);
         cover.querySelector(".card").innerHTML = "<h2>The console did not come back</h2><p class=\"muted\">Start it again from the Start menu or with start_wmm.bat: your data is safe, and Settings › This agent says what happened.</p>";
@@ -141,7 +152,7 @@
         b.classList.add("busy");
         API.post(path).then(function (r) {
           if (r.preview) { UI.toast("Preview mode: the update was simulated, nothing changed.", "info"); check(); return; }
-          waitForVersion(r.installed);
+          waitForVersion(r.installed, r.next_key || "");
         }, function (err) { UI.toast(err.message, "error"); b.disabled = false; b.classList.remove("busy"); });
       });
     }

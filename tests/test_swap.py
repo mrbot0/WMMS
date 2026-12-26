@@ -148,6 +148,26 @@ class RealUpdate(Base):
         self.assertIn("version 1.5.0 answered instead", self.esegui(altra, "2.0.0", 5)[0]["reason"])
         self.assertEqual(versione_in(self.target)[0], "1.0.0")
 
+    def test_another_program_on_the_port_is_not_the_new_version(self):
+        impostore = programma(self.base / "impostor", "2.0.0")
+        piano = self.piano(programma(self.base / "new", "2.0.0", prima="import time; time.sleep(60)"), "2.0.0")
+        altro = subprocess.Popen([sys.executable, "wmm.py", "--port", str(piano["port"])], cwd=impostore, creationflags=swap.CREATE_NO_WINDOW)
+        self.addCleanup(altro.wait)
+        self.addCleanup(altro.kill)
+        console = swap.Console(piano)
+        self.addCleanup(console.stop)
+        esito = swap.run(piano, console, seconds=30)
+        self.assertEqual((esito["status"], "another program answered" in esito["reason"]), ("rolled_back", True))
+
+    def test_permissions_are_restored_or_the_update_is_undone(self):
+        piano = dict(self.piano(programma(self.base / "new", "2.0.0"), "2.0.0"), protect=True)
+        console = swap.Console(piano)
+        self.addCleanup(console.stop)
+        with mock.patch.object(swap, "protect", return_value=False) as protegge:
+            esito = swap.run(piano, console, seconds=10)
+        self.assertEqual((esito["status"], versione_in(self.target)[0]), ("rolled_back", "1.0.0"))
+        self.assertEqual(protegge.call_count, 2)  # on the new version, and again on the one that came back
+
     def test_a_console_that_does_not_close_changes_nothing(self):
         piano = self.piano(programma(self.base / "new", "2.0.0"), "2.0.0")
         self.assertEqual(swap.run(piano, closed=lambda pid: False)["status"], "not_started")
@@ -172,14 +192,20 @@ class Launch(Base):
         self.assertEqual(updater.restart_arguments(["--auto-install", "--hidden", "--port", "9000", "--no-browser"], 8765),
                          ["--hidden", "--port", "8765", "--no-browser", "--wait-port"])
         lanciati = []
-        updater.launch(self.base / "new", "9.9.9", self.dati, 8765, "f" * 32, ["--background"], self.target, lambda c, **k: lanciati.append((c, k)))
+        avvia = lambda *argv: updater.launch(self.base / "new", "9.9.9", self.dati, 8765, argv, self.target, lambda c, **k: lanciati.append((c, k)))  # noqa: E731
+        self.assertEqual(avvia("--background")["next_key"], "")  # its task cannot receive a key: the page connects again
+        self.assertTrue(json.loads((self.dati / "updates" / "run" / "plan.json").read_text(encoding="utf-8"))["task"])
+        lanciati.clear()
+        chiave = avvia("--hidden")["next_key"]
+        self.assertRegex(chiave, r"^[0-9a-f]{32}$")
+        self.assertNotEqual(chiave, avvia("--hidden")["next_key"])  # a new key every time
         comando, opzioni = lanciati[0]
         self.assertEqual(Path(comando[2]).name, "swap.py")  # a copy outside the package that is about to be replaced
         self.assertNotIn(self.target / "wmm", Path(comando[2]).parents)
-        self.assertEqual(opzioni["env"]["WMM_SESSION_TOKEN"], "f" * 32)
+        self.assertEqual(opzioni["env"]["WMM_NEXT_KEY"], chiave)
         testo = (self.dati / "updates" / "run" / "plan.json").read_text(encoding="utf-8")
-        self.assertNotIn("f" * 32, testo)
-        self.assertTrue(json.loads(testo)["task"])  # the background agent starts again from its task, as SYSTEM
+        self.assertNotIn(lanciati[1][1]["env"]["WMM_NEXT_KEY"], testo)
+        self.assertFalse(json.loads(testo)["protect"])  # only the copy in Program Files
 
     def test_the_trial_loads_the_new_version_first(self):
         radice = Path(swap.__file__).resolve().parent.parent

@@ -12,8 +12,10 @@ and nothing from the package: this file must run while the package is being repl
 from __future__ import annotations
 
 import ctypes
+import hmac
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -107,6 +109,14 @@ def forget(target: Path) -> None:
     shutil.rmtree(Path(target) / OLD, ignore_errors=True)
 
 
+def protect(target: Path) -> bool:
+    """Ownership to Administrators and the inherited permissions of Program Files (only administrators can write): what
+    lives there runs as SYSTEM."""
+    esiti = [subprocess.run(["icacls", str(target), *opzioni, "/T", "/C", "/Q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW).returncode for opzioni in (("/setowner", "*S-1-5-32-544"), ("/reset",))]
+    return not any(esiti)
+
+
 def keep_previous(target: Path, folder: Path, version: str) -> None:
     """Moves the replaced program to `folder`, laid out like a package, to go back to it later."""
     vecchio = Path(target) / OLD
@@ -178,6 +188,32 @@ def answering(port: int) -> Optional[str]:
         return None
 
 
+def proves(port: int, key: str) -> bool:
+    """Does the console on the port know the key it was given? (see Agent.proof)"""
+    nonce = secrets.token_hex(16)
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/agent/proof?nonce={nonce}", timeout=5) as risposta:
+            prova = str(json.loads(risposta.read(4096).decode("utf-8")).get("proof") or "")
+    except (OSError, ValueError):
+        return False
+    return hmac.compare_digest(prova, hmac.new(key.encode(), b"wmm-proof:" + nonce.encode(), "sha256").hexdigest())
+
+
+OWNER_SCRIPT = ("$c = Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Where-Object LocalAddress -in '127.0.0.1','0.0.0.0' | "
+                "Select-Object -First 1; if ($c) {{ $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$($c.OwningProcess)\"; "
+                "\"$($p.ProcessId) $($p.ParentProcessId) $((Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid).Sid)\" }}")
+
+
+def listener(port: int) -> List[str]:
+    """[process, its parent, SID of its user] of the program that listens on the port."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", OWNER_SCRIPT.format(port=int(port))], capture_output=True, text=True,
+                           timeout=60, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return r.stdout.split()
+
+
 class Console:
     """The console being started: directly, or through the task of the background agent."""
 
@@ -207,13 +243,23 @@ class Console:
         fine = time.monotonic() + seconds
         vista: Optional[str] = None
         while time.monotonic() < fine:
-            vista = answering(self.plan["port"])
-            if vista == version:
-                return ""
             if self.process is not None and self.process.poll() is not None:
                 return f"it closed right after starting (code {self.process.returncode})"
+            vista = answering(self.plan["port"])
+            if vista == version:
+                return "" if self.is_ours() else "another program answered on its port"
             time.sleep(1)
         return f"version {vista} answered instead" if vista else "it did not answer in time"
+
+    def is_ours(self) -> bool:
+        """Anyone can answer with a version number: the console proves that it knows the key only it was given. Versions
+        before 2.18 cannot, and the background agent has no key: there Windows says which process is listening."""
+        if self.process is None:
+            return listener(self.plan["port"])[2:] == ["S-1-5-18"]  # its task runs as SYSTEM
+        chiave = os.environ.get("WMM_NEXT_KEY", "")
+        if chiave and proves(self.plan["port"], chiave):
+            return True
+        return str(self.process.pid) in listener(self.plan["port"])[:2]
 
 
 def run(plan: dict, console: Optional[Console] = None, closed: Callable[[int], bool] = wait_closed, seconds: float = START_SECONDS) -> dict:
@@ -234,6 +280,8 @@ def run(plan: dict, console: Optional[Console] = None, closed: Callable[[int], b
         return esito
     problema = ""
     try:
+        if plan.get("protect") and not protect(target):
+            raise OSError("the permissions of the program folder could not be restored")
         console.start()
         problema = console.ready(plan["version"], seconds)
     except (OSError, subprocess.SubprocessError) as errore:
@@ -249,6 +297,8 @@ def run(plan: dict, console: Optional[Console] = None, closed: Callable[[int], b
     esito["reason"] = f"version {plan['version']} did not start: {problema}"
     undo(target)
     restore_databases(dati, copie)
+    if plan.get("protect"):
+        protect(target)
     esito["status"] = "rolled_back"
     console.start()
     return esito

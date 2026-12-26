@@ -729,7 +729,7 @@ class AgentFeatures:
         if agente.jobs.busy or shutdown.scheduled_run_active(os.getpid()):
             raise updater.UpdateError("a run is in progress: wait for its end")
         updater.trial(radice, versione)
-        esito = updater.launch(radice, versione, agente.data_dir, agente.port, agente.token, sys.argv[1:])
+        esito = updater.launch(radice, versione, agente.data_dir, agente.port, sys.argv[1:])
         agente._schedule_shutdown()
         return esito
 

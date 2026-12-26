@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -247,9 +248,11 @@ def restart_arguments(argv: Sequence[str], port: int) -> List[str]:
     return tenuti + ["--port", str(port), "--no-browser", "--wait-port"]
 
 
-def launch(radice: Path, versione: str, data_dir: Path, port: int, token: str, argv: Sequence[str], root: Path = wmm.ROOT,
-           launcher=subprocess.Popen) -> dict:
-    """Starts the separate program that waits for this console to close and swaps the files (wmm/swap.py)."""
+def launch(radice: Path, versione: str, data_dir: Path, port: int, argv: Sequence[str], root: Path = wmm.ROOT, launcher=subprocess.Popen) -> dict:
+    """Starts the separate program that waits for this console to close and swaps the files (wmm/swap.py).
+    The key of the new console is new. It travels in two ways only: to the page, in this answer, and to the console
+    through its environment; never on disk. The page uses it after the console has proved to know it. The background
+    agent starts from its task and cannot receive it: there the page connects again as the first time."""
     base = folder(data_dir)
     lavoro = base / "run"
     lavoro.mkdir(parents=True, exist_ok=True)
@@ -258,14 +261,15 @@ def launch(radice: Path, versione: str, data_dir: Path, port: int, token: str, a
     from . import service
     piano = {"target": str(root), "source": str(radice), "data_dir": str(data_dir), "work": str(lavoro), "previous": str(base / "previous"),
              "result": str(base / "result.json"), "from": wmm.VERSION, "version": versione, "pid": os.getpid(), "port": port, "python": sys.executable,
-             "args": restart_arguments(argv, port), "task": service.TASK if "--background" in argv else ""}
+             "args": restart_arguments(argv, port), "task": service.TASK if "--background" in argv else "",
+             "protect": Path(root).resolve() == installer.default_target(os.environ).resolve()}
     (lavoro / "plan.json").write_text(json.dumps(piano, indent=1), encoding="utf-8")
     (base / "result.json").unlink(missing_ok=True)
-    # The session key goes to the new console through its environment, so this page stays connected; never on disk.
-    ambiente = dict(os.environ, WMM_SESSION_TOKEN=token)
+    chiave = secrets.token_hex(16)
+    ambiente = dict(os.environ, WMM_NEXT_KEY=chiave)
     launcher([sys.executable, "-I", str(aiuto), str(lavoro / "plan.json")], cwd=str(lavoro), env=ambiente, close_fds=True, stdin=subprocess.DEVNULL,
              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    return {"restart": True, "from": wmm.VERSION, "installed": versione}
+    return {"restart": True, "from": wmm.VERSION, "installed": versione, "next_key": "" if piano["task"] else chiave}
 
 
 def go_back(data_dir: Path) -> Tuple[Path, str]:

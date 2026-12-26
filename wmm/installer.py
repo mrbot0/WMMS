@@ -3,7 +3,6 @@ must live where standard users cannot change it (e.g. C:\\Program Files)."""
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Dict, Mapping
 
@@ -13,7 +12,6 @@ PROGRAM_FILES = swap.FILES
 PACKAGE = swap.PACKAGE
 DATA = "dati"
 DATA_SKIP = (".lock", ".tmp")
-ADMINISTRATORS_SID = "*S-1-5-32-544"
 
 
 def default_target(environ: Mapping[str, str]) -> Path:
@@ -41,12 +39,6 @@ def copy_program(source: Path, target: Path) -> Dict[str, object]:
 
 def harden(target: Path) -> bool:
     """Gives ownership to Administrators and restores the inherited (admin-only write) ACL."""
-    esiti = [
-        subprocess.run(["icacls", str(target), "/setowner", ADMINISTRATORS_SID, "/T", "/C", "/Q"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL).returncode,
-        subprocess.run(["icacls", str(target), "/reset", "/T", "/C", "/Q"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL).returncode,
-    ]
-    return all(codice == 0 for codice in esiti)
+    return swap.protect(Path(target))
 
 

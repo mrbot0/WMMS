@@ -2856,5 +2856,7 @@ window.I18N_PAGES = {
 "The console closes and opens again with the version you had before. History, settings and schedules stay.": "La console si chiude e si riapre con la versione che avevi prima. Cronologia, impostazioni e pianificazioni restano.",
 "Preview mode: the update was simulated, nothing changed.": "Modalità anteprima: l'aggiornamento è stato simulato, non è cambiato nulla.",
 "This copy is the project folder: update it with git, then start start_wmm.bat to update the installed copy.": "Questa copia è la cartella del progetto: aggiornala con git, poi avvia start_wmm.bat per aggiornare la copia installata.",
-"There is no previous version to go back to.": "Non c'è una versione precedente a cui tornare."
+"There is no previous version to go back to.": "Non c'è una versione precedente a cui tornare.",
+"The console is being updated.": "La console si sta aggiornando.",
+"another program answered on its port": "un altro programma ha risposto sulla sua porta"
 };

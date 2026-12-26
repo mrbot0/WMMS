@@ -2,6 +2,8 @@
 import hashlib
 import io
 import json
+import os
+import socket
 import tempfile
 import unittest
 import urllib.error
@@ -11,7 +13,9 @@ from unittest import mock
 
 from tests import test_api
 from tools import build_release
+from wmm import swap
 from wmm.agent import shutdown, updater
+from wmm.server import api
 
 RELEASE = {"tag_name": "v9.9.9", "body": "notes", "html_url": "https://github.com/mrbot0/WMMS/releases/tag/v9.9.9",
            "assets": [{"name": "WindowsMaintenanceManager-9.9.9.zip", "browser_download_url": "https://github.com/x/zip"},
@@ -95,6 +99,27 @@ class UpdateApi(unittest.TestCase):
     tearDown = test_api.ApiTests.tearDown
     request = test_api.ApiTests.request
     admin = True
+
+    def test_the_console_proves_that_it_knows_the_key(self):
+        stato, dati, _ = self.request("GET", "/api/v1/agent/proof?nonce=" + "a" * 32, token=False)
+        self.assertEqual(stato, 200)
+        self.assertNotIn(self.agent.token, json.dumps(dati))
+        self.assertTrue(swap.proves(self.port, self.agent.token))
+        self.assertFalse(swap.proves(self.port, "0" * 32))
+        self.assertEqual(self.request("GET", "/api/v1/agent/proof?nonce=x")[0], 400)
+
+    def test_nobody_else_can_listen_on_the_port(self):
+        with socket.socket() as altro:
+            altro.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with self.assertRaises(OSError):
+                altro.bind(("127.0.0.1", self.port))
+
+    def test_a_new_console_takes_only_a_well_formed_key(self):
+        for valore, atteso in (("c" * 32, True), ("short", False)):
+            with mock.patch.dict("os.environ", {"WMM_NEXT_KEY": valore}):
+                nuovo = api.Agent(Path(self.tmp.name), preview=True, admin=False)
+                self.assertEqual(nuovo.token == valore, atteso)
+                self.assertNotIn("WMM_NEXT_KEY", os.environ)  # programs started by the console never see it
 
     def test_check_and_install(self):
         with mock.patch.object(updater, "check", return_value={"available": False, "current": "2.2.0", "latest": "2.2.0", "reason": ""}):
