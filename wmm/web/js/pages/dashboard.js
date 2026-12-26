@@ -1,4 +1,4 @@
-/* Dashboard: overall health, quick actions, the nine areas, live system, key figures and insights. */
+/* Dashboard: overall health, quick actions, Boost, the nine areas, live system, key figures and insights. */
 (function () {
   "use strict";
   window.Pages = window.Pages || {};
@@ -24,11 +24,65 @@
     return ["This PC needs maintenance", "Several areas have significant problems."];
   }
   /* Dashboard sections the technician can hide in Settings. */
-  var SECTIONS = [["categories", "All categories and their pages"], ["visit", "Today, visit checklist and notes"], ["favorites", "Favorite actions"],
+  var SECTIONS = [["boost", "Boost"], ["categories", "All categories and their pages"], ["visit", "Today, visit checklist and notes"], ["favorites", "Favorite actions"],
     ["tiles", "Health by area"], ["live", "Live system"],
     ["figures", "Key figures"], ["insights", "Insights"], ["operations", "System & operations"]];
   var VISIT = [["scan", "Run a full scan"], ["review", "Review high-impact improvements"], ["restore", "Create a restore point"], ["tuneup", "Run the quick tune-up"],
     ["updates", "Check pending updates and drivers"], ["report", "Export the report for the customer"]];
+  /* Boost: ten checks on what slows this PC down. The analysis takes seconds, so the page is drawn first and this card
+     fills itself; the last answer and the boxes the user unticked survive the automatic refresh of the page. */
+  var boostLast = null, boostOff = {};
+  function boostResult(b) {
+    var before = Components.store("boostBefore"), m = b.metrics;
+    if (!before || !b.analysed || new Date(b.analysed).getTime() <= before.at) return "";
+    var rows = [["Processes", "processes", ""], ["Free memory", "memory_free_gb", " GB"], ["Free disk", "disk_free_gb", " GB"], ["Startup programs", "startup", ""]].filter(function (r) {
+      return before.metrics[r[1]] != null && m[r[1]] != null;
+    });
+    return '<div class="boost-result"><strong>Before and after the last Boost</strong>' + rows.map(function (r) {
+      return "<span><span>" + esc(r[0]) + "</span> " + esc(before.metrics[r[1]] + r[2] + " → " + m[r[1]] + r[2]) + "</span>";
+    }).join("") + "</div>";
+  }
+  function boostBody(b) {
+    if (!b) return '<p class="muted" role="status">Analysing this PC: programs, services, start-up, disk and settings…</p>';
+    var todo = b.items.filter(function (x) { return x.status === "improve"; }).length;
+    var mark = { ok: "check", unknown: "info", improve: "alert" };
+    return '<div class="boost-head"><p><span>' + esc(b.items.length + " checks on what slows a PC down: ") + "</span><strong>" + esc(todo ? todo + " can be improved." : "this PC is already in order.") + "</strong></p>" +
+      UI.button("Analyse again", "data-boost-again", "btn-ghost", "refresh") + (b.items.some(function (x) { return x.actions.length; }) ? UI.button("Boost now", "data-boost-run", "btn-primary btn-lg", "bolt") : "") + "</div>" +
+      '<ul class="boost-list">' + b.items.map(function (x) {
+        var can = x.actions.length > 0, on = can && (x.id in boostOff ? !boostOff[x.id] : x.selected);
+        return '<li class="boost-' + x.status + '"><span class="boost-mark">' + (can ? '<input type="checkbox" data-boost="' + esc(x.id) + '"' + (on ? " checked" : "") + ' aria-label="' + esc(x.title) + '">' : UI.icon(mark[x.status])) +
+          '</span><div title="' + esc(x.why) + '"><strong>' + esc(x.title) + '</strong> <span class="badge">' + esc(x.aspect) + "</span><p>" + esc(x.detail) + "</p>" +
+          (x.to_confirm ? '<p><a href="#/' + esc(x.page) + (x.page === "processes" ? "?tab=analysis" : "") + '">' + esc(x.to_confirm + " to confirm one by one") + "</a></p>" : x.status === "improve" && !can && x.page ? '<p><a href="#/' + esc(x.page) + '">Open the page</a></p>' : "") + "</div></li>";
+      }).join("") + "</ul>" + boostResult(b);
+  }
+  function startBoost(el, App) {
+    var box = el.querySelector("#boost");
+    if (!box) return;
+    function draw() { box.innerHTML = boostBody(boostLast); }
+    function load(fresh) {
+      return API.get("/boost" + (fresh ? "?fresh=1" : "")).then(function (b) { boostLast = b; draw(); },
+        function (e) { if (!boostLast) box.innerHTML = '<p class="empty">' + esc(e.message) + "</p>"; else UI.toast(e.message, "error"); });
+    }
+    box.addEventListener("change", function (e) {
+      var id = e.target.getAttribute("data-boost");
+      if (id) boostOff[id] = !e.target.checked;
+    });
+    box.addEventListener("click", function (e) {
+      var again = e.target.closest("[data-boost-again]");
+      if (again) { again.disabled = true; again.classList.add("busy"); load(true); return; }
+      if (!e.target.closest("[data-boost-run]")) return;
+      var ids = [];
+      box.querySelectorAll("[data-boost]:checked").forEach(function (c) {
+        var item = boostLast.items.filter(function (x) { return x.id === c.getAttribute("data-boost"); })[0];
+        ids = ids.concat(item.actions);
+      });
+      if (!ids.length) { UI.toast("Tick at least one improvement.", "info"); return; }
+      var before = { at: Date.now(), metrics: boostLast.metrics };
+      App.runActions(ids).then(function (run) { if (run) Components.store("boostBefore", before); });
+    });
+    draw();
+    load(false);
+  }
   function hiddenSections() { return Components.store("dashHidden") || []; }
   function today() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   /* The checklist belongs to one visit: it starts empty again the next day. */
@@ -204,6 +258,7 @@
         var catScores = {};
         UI.AREAS.forEach(function (a) { catScores[a] = d.scores[a]; });
         el.innerHTML = toolbar + pinnedRow + hero +
+          show("boost", section("bolt", "Boost", '<a href="#/performance">Open Performance</a>') + '<section class="card"><div class="card-body" id="boost"></div></section>') +
           show("categories", section("dashboard", "All categories", 'Click a category for its page, or go straight to a page · <a href="#" data-guide-open="dashboard">How to use the console</a>') +
             Hubs.overview(catScores)) +
           show("visit", section("check", "This visit", '<a href="#/settings">Customize the dashboard</a>') + '<div class="grid grid-3">' + UI.card("Today on this PC", todayCard) +
@@ -332,6 +387,7 @@
           }
           App.copyText(lines.join("\n"), "Status");
         });
+        startBoost(el, App);
         if (hidden.indexOf("live") < 0) startLive(el, App);
         // App.render stops this page's timers and live loop before drawing it again.
         var timer = setTimeout(function () {

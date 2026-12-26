@@ -3,6 +3,48 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.17.0 — 2026-12-26
+
+**Boost, programs that can be closed, and services that ask first.**
+
+- **Boost** (dashboard, `wmm/agent/boost.py`): ten checks on what slows a PC down. Each one reads the state of the PC and
+  proposes a fix only when something is not right; what cannot be read is "unknown".
+
+  | Check | What it looks at |
+  |---|---|
+  | Programs not in use | processes without a window (below) |
+  | Useless services | the service analysis |
+  | Start of Windows | non-essential programs that start with Windows (never ticked: the user decides) |
+  | Space on the system disk | free space and temporary files |
+  | TRIM | whether the SSD receives it |
+  | Processor speed | power plan and its processor limit |
+  | Game recording | Game DVR and background capture |
+  | Edge | preload at sign-in and background mode |
+  | Uploads | updates sent to other PCs on the internet |
+  | Page file | missing or fixed size |
+
+  **Boost now** runs the ticked fixes as normal actions (confirmation, restore point, History) and the card then shows
+  processes, free memory, free disk and startup programs before and after.
+- **Task Manager › Can be closed** (`wmm/agent/process_audit.py`): programs are judged with their whole family (who started
+  them, what they started, any window). Low impact: Widgets, Game Bar, Edge kept in memory without a window. Everything
+  else (updaters, helpers, makers' utilities, launchers, chat and music near the clock, browsers without a window, console
+  tools left behind, programs that do not respond) needs a confirmation. New tool `performance.close_unused` closes only
+  the low-impact ones.
+- **Services** (`wmm/agent/service_audit.py`):
+  - two levels of impact. Low: Windows services known by name. High: updaters, helpers, makers' utilities, remote control,
+    other makers' telemetry, heavy services and anything another active service needs. High-impact services are confirmed
+    **one by one**; `apply()` and the API refuse otherwise, and the action and the schedules only list them;
+  - each says what you lose, what needs it, its processor use, and whether its program has an update task. Tasks hidden for
+    lack of administrator rights are "not known";
+  - services that came back after a change are marked (Google Updater changes name at every version);
+  - as SYSTEM (schedules) Windows shows no apps: the Xbox and phone services are no longer taken for unused;
+  - after a change the start type is read back, and what did not change is reported.
+- **Fixed**:
+  - on a Windows in Italian (`TIPO_AVVIO`, `STATO`) every service looked missing and nothing was turned off;
+  - *Restore modified services* failed for ever on services that no longer exist;
+  - live tables went back to the top at every refresh.
+- API: `GET /boost`, `GET /processes/audit`, `POST /processes/audit/end`; `POST /services/audit/apply` wants `confirmed`.
+
 ## 2.16.0 — 2026-11-29
 
 **Remote desktop through the central server** (`wmm/agent/central.py`).

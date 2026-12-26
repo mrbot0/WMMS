@@ -7,7 +7,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import wmm  # noqa: F401
 import ottimizza_pc as op
 
-from . import backups, baselines, boot, canary, crashes, digest, drift, early_warning, kev, plus212, service_audit, suspicious, tools, tools_extra, tools_extra2, tools_extra3, trends, updatepolicy, watch
+from . import backups, baselines, boot, canary, crashes, digest, drift, early_warning, kev, plus212, process_audit, service_audit, suspicious, tools, tools_extra, tools_extra2, tools_extra3, trends, updatepolicy, watch
 
 AREAS = ("cleanup", "integrity", "services", "performance", "storage", "network", "startup", "security", "updates")
 RISKS = ("safe", "moderate", "high")
@@ -73,8 +73,8 @@ _ACTIONS: Tuple[Action, ...] = (
            "high", 0.5, op.ripara_disco,
            "The next boot will take longer while the disk is repaired."),
     Action("services.safe", "services", "Disable unnecessary services",
-           "Analyses the services of this PC and turns off telemetry, updaters always running, risky services and those for hardware "
-           "or apps this PC does not have. Security, drivers, backup and licences are never touched. The original state is backed up.",
+           "Analyses the services of this PC and turns off Microsoft telemetry, risky services and those for hardware or apps this PC does not have. "
+           "Updaters, helpers and other programs' services are only listed: they need your confirmation in Services. The original state is backed up.",
            "moderate", 1, lambda ctx: service_audit.apply_recommended(ctx),
            "The services found are stopped and disabled or set to Manual. They can be restored from the backup."),
     Action("services.xbox", "services", "Disable Xbox and Game Pass services",
@@ -90,6 +90,11 @@ _ACTIONS: Tuple[Action, ...] = (
            "moderate", 1, op.ripristina_servizi,
            "Every service changed by this suite returns to its original configuration."),
     # ---------- performance ----------
+    Action("performance.close_unused", "performance", "Close programs you are not using",
+           "Analyses the running programs and closes the extras nobody is looking at: Widgets, Game Bar and Edge kept in memory without a window. "
+           "Updaters, helpers, launchers and programs left behind are only listed: they need your confirmation in Task Manager.",
+           "moderate", 0.2, lambda ctx: process_audit.close_unused(ctx),
+           "The programs closed open again when you use them."),
     Action("performance.power_high", "performance", "High performance power plan",
            "Activates the High performance power plan: the CPU stays at full clock.", "moderate", 0.2,
            lambda ctx: tools.set_power_plan(ctx, "high"), "Higher power consumption; on laptops the battery drains faster."),

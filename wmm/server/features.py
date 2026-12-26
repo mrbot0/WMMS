@@ -15,12 +15,22 @@ import sys
 
 import wmm
 
-from ..agent import (accounts, actions, advisor, apps, appsettings, assistant, boot, crashes, custom_tools, diagnose, digest, drift, early_warning, fleet, goodconfig,
-                     kev, netscan, notify, phone, radio, registry, restore, service_audit, suspicious, symptoms, trends, updater, upnp, watch)
+from ..agent import (accounts, actions, advisor, apps, appsettings, assistant, boost, boot, crashes, custom_tools, diagnose, digest, drift, early_warning, fleet, goodconfig,
+                     kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, suspicious, symptoms, trends, updater, upnp, watch)
 import ottimizza_pc as op  # noqa: E402  (after wmm, which puts the suite folder on the path)
 from typing import Any  # noqa: E402
 from ..agent.jobs import RunInProgress
 from .errors import ApiError
+
+
+def _chosen(corpo: dict, chiave: str, messaggio: str):
+    """The names in the request and the ones the user confirmed one by one: lists of short texts, nothing else."""
+    def testi(valore) -> bool:
+        return isinstance(valore, list) and len(valore) <= 200 and all(isinstance(n, str) and 0 < len(n) <= 256 for n in valore)
+    nomi, confermati = corpo.get(chiave), corpo.get("confirmed") or []
+    if not nomi or not testi(nomi) or not testi(confermati):
+        raise ApiError(400, messaggio)
+    return nomi, confermati
 
 
 class AgentFeatures:
@@ -75,9 +85,7 @@ class AgentFeatures:
     def services_audit_apply(self, corpo: dict) -> dict:
         """Applies the chosen findings. Only services the analysis proposes right now can be changed, each to its own
         target, through the service backup; a restore point comes first, as for every manual change."""
-        nomi = corpo.get("services")
-        if not isinstance(nomi, list) or not nomi or len(nomi) > 200 or not all(isinstance(n, str) and 0 < len(n) <= 256 for n in nomi):
-            raise ApiError(400, "Choose the services to change.")
+        nomi, confermati = _chosen(corpo, "services", "Choose the services to change.")
         agente: Any = self  # a mixin of Agent, which has _context and _logged_change
         analisi = service_audit.collect(agente._context())
         proposti = {f["name"]: f for f in analisi["findings"]}
@@ -85,12 +93,63 @@ class AgentFeatures:
         if estranei:
             raise ApiError(400, f"Not proposed by the analysis of this PC (already changed, or not safe to change): {', '.join(estranei[:5])}.")
         scelti = [proposti[n] for n in dict.fromkeys(nomi)]
+        mancanti = [f for f in scelti if f["impact"] != "low" and f["name"] not in confermati]
+        if mancanti:  # updaters, helpers...: refused before anything happens, whoever sent the request
+            raise ApiError(409, str(service_audit.ConfirmationNeeded(mancanti)))
 
         def cambia():
-            esito = service_audit.apply(op.Contesto(anteprima=False), scelti)
-            return {"status": esito.stato.value, "note": esito.nota, "changed": [f["name"] for f in scelti]}
+            esito = service_audit.apply(op.Contesto(anteprima=False), scelti, nomi, confermati)
+            letti = service_audit.verify(scelti)
+            return {"status": esito.stato.value, "note": esito.nota, "changed": [v["name"] for v in letti if v["ok"]],
+                    "failed": [v["display"] for v in letti if not v["ok"]]}
         descrizione = f"Services: {len(scelti)} changed after the analysis ({', '.join(f['display'] for f in scelti[:4])}{'...' if len(scelti) > 4 else ''})"
         return agente._logged_change("services.audit", descrizione, cambia, punto=True, senza_punto=corpo.get("no_restore_point") is True)
+
+    # ---------- process analysis and Boost ----------
+
+    def processes_audit(self) -> dict:
+        """Which running programs can be closed, and what is lost (read-only)."""
+        agente: Any = self
+        return process_audit.collect(agente.procs.processes()["processes"])
+
+    def processes_audit_end(self, corpo: dict) -> dict:
+        """Closes the chosen programs. Only what the analysis proposes right now; high-impact ones only if confirmed."""
+        ids, confermati = _chosen(corpo, "programs", "Choose the programs to close.")
+        agente: Any = self
+        proposti = {f["id"]: f for f in self.processes_audit()["findings"]}
+        estranei = [i for i in ids if i not in proposti]
+        if estranei:
+            raise ApiError(400, f"Not proposed by the analysis any more (closed, or in use now): {', '.join(i.split(':')[-1] for i in estranei[:5])}.")
+        scelti = [proposti[i] for i in dict.fromkeys(ids)]
+        mancanti = [f for f in scelti if f["impact"] != "low" and f["id"] not in confermati]
+        if mancanti:
+            raise ApiError(409, str(process_audit.ConfirmationNeeded(mancanti)))
+        descrizione = f"Close {len(scelti)} unused programs ({', '.join(f['name'] for f in scelti[:4])}{'...' if len(scelti) > 4 else ''})"
+        return agente._logged_change("performance.end_process", descrizione, lambda: process_audit.end(scelti, ids, confermati))
+
+    def boost(self, fresh: bool = False) -> dict:
+        """The ten checks of the homepage. The service analysis takes seconds: the answer is kept for half an hour, or
+        until something is run or changed on this PC."""
+        agente: Any = self
+        with agente._boost_lock:
+            ultime = agente.store.runs(agente.machine_id, limit=1)
+            ultima = ultime[0]["id"] if ultime else None
+            pronta = agente._boost_cache
+            if not fresh and pronta and pronta["run"] == ultima and time.monotonic() - pronta["at"] < 1800:
+                return pronta["data"]
+
+            def prova(leggi):
+                try:
+                    return leggi()
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    return None  # that check says it is unknown, the others still answer
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                servizi, processi = pool.submit(prova, self.services_audit), pool.submit(prova, self.processes_audit)
+                pulizia = agente.store.last_scan(agente.machine_id, "cleanup")
+                dati = boost.analyze(processi.result(), servizi.result(), ((pulizia or {}).get("data") or {}).get("recoverable_bytes"))
+            dati["analysed"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            agente._boost_cache = {"run": ultima, "at": time.monotonic(), "data": dati}
+            return dati
 
     def network_scan(self, alias=None) -> dict:
         """Scans the local network of one adapter (the active one by default); read-only, so it also runs in preview mode."""

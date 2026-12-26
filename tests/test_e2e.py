@@ -65,14 +65,44 @@ def from_the_app(testo: str) -> bool:
     return any(p in _SOURCE for p in pezzi)
 
 
+def analyses():
+    """Services and programs of every kind, so every text of the analyses is on screen: the same on every PC, and quick."""
+    from wmm.agent import process_audit, service_audit
+    pf = "C:\\Program Files\\"
+
+    def svc(nome, cartella, azienda="Foo", **altro):
+        return dict({"name": nome, "display": nome, "start": "Auto", "state": "Running", "company": azienda, "path": pf + cartella, "memory_mb": 20, "shared": 1}, **altro)
+    servizi = [svc(n, "x.exe", "Microsoft Corporation") for n in ("DiagTrack", "RemoteRegistry", "Spooler", "SysMain", "SharedAccess", "GamingServices", "bthserv", "edgeupdate")] + [
+        svc("FooUpdate", "Foo\\u.exe"), svc("FooHelper", "Foo\\h.exe", dependents=["Other"]), svc("Razer", "Razer\\r.exe"), svc("AnyDesk", "AnyDesk\\a.exe"),
+        svc("FooTelemetry", "Foo\\t.exe"), svc("FooBig", "Foo\\b.exe", memory_mb=900), svc("Odd", "", path="C:\\Users\\x\\AppData\\odd.exe")]
+    contesto = {"printers": 0, "bluetooth": 0, "xbox": False, "phone_link": True, "ssd": True, "admin": False}
+
+    def proc(pid, nome, **altro):
+        return dict({"pid": pid, "name": nome, "path": pf + "X\\" + nome, "memory_mb": 50, "cpu": 0, "uptime_s": 9000, "services": [], "critical": False}, **altro)
+    nomi = ["explorer.exe", "msedge.exe", "Widgets.exe", "GameBar.exe", "FooUpdate.exe", "FooHelper.exe", "Razer.exe", "steam.exe", "Discord.exe", "chrome.exe", "node.exe", "Editor.exe"]
+    righe = [proc(100 + i, n) for i, n in enumerate(nomi)]
+    genitori = {r["pid"]: 0 if r["name"] == "node.exe" else 100 for r in righe}
+    return (service_audit.analyze({"services": servizi, "context": contesto}, ["FooUpdate"]),
+            process_audit.analyze(righe, genitori, {100, 111}, {111}))
+
+
 SAMPLE = [test_apps.app("VLC media player", "3.0.18", installed="2023-01-01"), test_apps.app("Some Game", last_used="2026-10-30"),
           test_apps.app("OneLaunch"), test_apps.app("TeamViewer")]
 
 
 @unittest.skipUnless(MODULES, "Node.js with Playwright is not installed")
 class Console(unittest.TestCase):
-    setUp = test_api.ApiTests.setUp
     tearDown = test_api.ApiTests.tearDown
+
+    def setUp(self):
+        from wmm.agent import process_audit, service_audit
+        servizi, processi = analyses()
+        for modulo, dati in ((service_audit, servizi), (process_audit, processi)):
+            finto = mock.patch.object(modulo, "collect", return_value=dati)
+            finto.start()
+            self.addCleanup(finto.stop)
+        test_api.ApiTests.setUp(self)
+
     admin = True
 
     def test_every_page_loads_without_errors(self):

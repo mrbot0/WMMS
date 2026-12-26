@@ -120,6 +120,8 @@ class Agent(AgentPlus, AgentEnterprise, AgentFeatures):
         apps.RULES_OVERRIDE = self.data_dir / "app_rules.json"
         apps.load_rules()
         self._uninstalls: Dict[str, dict] = {}
+        self._boost_lock = threading.Lock()
+        self._boost_cache: Optional[dict] = None  # the last Boost analysis: the homepage asks for it every minute
         self._netscan_lock = threading.Lock()  # app id -> the program and its uninstaller, until the page has seen the end
 
     # ---------- data ----------

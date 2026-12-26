@@ -1,5 +1,5 @@
 /* Task Manager: every running process with live CPU, memory and I/O, filters, column choice, end / priority / start,
-   and the live list of services with start, stop and restart. */
+   the analysis of the programs that can be closed, and the live list of services with start, stop and restart. */
 (function () {
   "use strict";
   window.Pages = window.Pages || {};
@@ -87,6 +87,8 @@
     title: "Task Manager",
     render: function (el, App) {
       var view = saved(), timer = null, table = null, picked = {}, rows = [], me = "";
+      var linked = /[?&]tab=(processes|analysis|services)/.exec(location.hash);  // the dashboard opens the analysis directly
+      if (linked) view.tab = linked[1];
       App.setSubtitle("Live processes and services · end, prioritize, start");
 
       function save() { Components.store("taskmgr", view); }
@@ -131,7 +133,8 @@
         UI.button("Copy top 10", 'id="tm-top" title="The 10 processes using the most CPU and memory, as text for a ticket"', "", "copy") +
         UI.button("Start new process", 'id="tm-start"', "btn-primary", "play")) +
         '<div class="tabs" role="tablist"><button type="button" role="tab" class="tab" data-tab="processes" aria-selected="' + (view.tab === "processes") + '">' + UI.icon("cpu") +
-        '<span>Processes</span><span class="tab-count" id="tm-pcount">…</span></button><button type="button" role="tab" class="tab" data-tab="services" aria-selected="' +
+        '<span>Processes</span><span class="tab-count" id="tm-pcount">…</span></button><button type="button" role="tab" class="tab" data-tab="analysis" aria-selected="' +
+        (view.tab === "analysis") + '">' + UI.icon("sparkle") + '<span>Can be closed</span></button><button type="button" role="tab" class="tab" data-tab="services" aria-selected="' +
         (view.tab === "services") + '">' + UI.icon("services") + '<span>Services</span><span class="tab-count" id="tm-scount">…</span></button></div>' +
         '<div id="tm-body">' + UI.loading("Reading processes…") + "</div>";
       var bodyEl = el.querySelector("#tm-body");
@@ -234,6 +237,8 @@
           if (th) { view.sort = th.getAttribute("data-sort"); view.desc = th.getAttribute("aria-sort") === "descending"; save(); }
           return;
         }
+        if (e.target.closest("#tm-close")) { closeUnused(); return; }
+        if (e.target.closest("#tm-again")) { bodyEl.innerHTML = UI.loading("Analysing the running programs…"); refresh(); return; }
         var sid = e.target.closest("[data-svc]");
         if (sid) { serviceOp(sid.getAttribute("data-svc"), sid.getAttribute("data-op")); return; }
         var sd = e.target.closest("[data-svc-detail]");
@@ -253,6 +258,57 @@
         if (e.target.id === "tm-user") { view.user = e.target.value; save(); table.setRows(filtered()); kpis(); }
         if (e.target.id === "tm-prio") { view.prio = e.target.value; save(); table.setRows(filtered()); kpis(); }
       });
+
+      /* ---------- programs that can be closed ---------- */
+      var unused = [];
+      function unusedRows(list) {
+        return '<div class="table-wrap"><table class="table"><thead><tr><th></th><th>Program</th><th>Kind</th><th>Why, and what you lose</th><th class="num">Memory</th><th>Running for</th></tr></thead><tbody>' +
+          list.map(function (f) {
+            return '<tr><td><input type="checkbox" data-unused="' + esc(f.id) + '"' + (f.selected ? " checked" : "") + ' aria-label="' + esc(f.name) + '"></td>' +
+              '<td><div class="cell-title">' + esc(f.name) + '</div><div class="cell-sub cell-mono tm-clip" title="' + esc(f.path) + '">' + esc(f.path) + "</div></td>" +
+              '<td><span class="badge badge-status-' + (f.category === "hung" ? "error" : f.impact === "low" ? "ok" : "info") + '">' + esc(f.label) + "</span></td>" +
+              '<td class="wrap">' + esc(f.reason) + '<div class="cell-sub">' + esc(f.consequence) + "</div></td>" +
+              '<td class="num">' + esc(f.memory_mb + " MB") + '<div class="cell-sub">' + esc(f.count === 1 ? "1 process" : f.count + " processes") + "</div></td><td>" + esc(duration(f.uptime_s)) + "</td></tr>";
+          }).join("") + "</tbody></table></div>";
+      }
+      function drawUnused(a) {
+        unused = a.findings || [];
+        var low = unused.filter(function (f) { return f.impact === "low"; }), high = unused.filter(function (f) { return f.impact !== "low"; });
+        var mb = function (l) { return l.reduce(function (s, f) { return s + f.memory_mb; }, 0); };
+        bodyEl.innerHTML = '<div class="grid grid-4">' + UI.kpi("Processes", String(a.processes), "Running now", "info") + UI.kpi("Can be closed", String(low.length), mb(low) + " MB of memory", low.length ? "warning" : "ok") +
+          UI.kpi("Only you can judge", String(high.length), mb(high) + " MB of memory", "info") + UI.kpi("Private memory", (a.memory_mb / 1024).toFixed(1) + " <small>GB</small>", "All processes", "info") + "</div>" +
+          UI.card("Programs that can be closed", '<p class="muted" style="margin-top:0">Every program is judged with everything it started. What has a window open, Windows, services, antivirus, drivers, VPNs and this console are never proposed.</p>' +
+            (a.readable === false ? '<p class="empty">The desktop cannot be read from here, so nothing is judged.</p>' : !unused.length ? '<p class="empty">Nothing useless is running.</p>' : "") +
+            (low.length ? '<h3 class="audit-title">Can be closed</h3>' + unusedRows(low) : "") +
+            (high.length ? '<h3 class="audit-title">Only you can judge</h3><p class="muted small">Tick the ones you do not need: each one is confirmed before it is closed.</p>' + unusedRows(high) : ""),
+            UI.button("Analyse again", 'id="tm-again"', "btn-ghost", "refresh") + " " + (unused.length ? UI.button("Close selected", 'id="tm-close"', "btn-primary", "x") : ""));
+      }
+      function loadUnused() {
+        return API.get("/processes/audit").then(function (a) { if (App.isCurrent("processes") && view.tab === "analysis") drawUnused(a); });
+      }
+      function closeUnused() {
+        var ids = Array.prototype.map.call(bodyEl.querySelectorAll("[data-unused]:checked"), function (c) { return c.getAttribute("data-unused"); });
+        var chosen = unused.filter(function (f) { return ids.indexOf(f.id) >= 0; });
+        if (!chosen.length) { UI.toast("Tick the programs to close first.", "info"); return; }
+        var high = chosen.filter(function (f) { return f.impact !== "low"; }), low = chosen.filter(function (f) { return f.impact === "low"; });
+        var ask = high.length ? Components.confirmEach("Confirm one by one", "These programs may be doing something for you. Tick only the ones you want to close; the others stay open.",
+          high.map(function (f) { return { id: f.id, title: f.name, sub: f.label, text: f.consequence }; }), "Close the ticked ones")
+          : UI.confirm("Close " + low.length + " program(s)", "They have no window open. They open again when you use them.", { ok: "Close them" }).then(function (ok) { return ok ? [] : null; });
+        ask.then(function (confirmed) {
+          if (!confirmed) return;
+          var final = low.map(function (f) { return f.id; }).concat(confirmed);
+          if (!final.length) { UI.toast("No program confirmed: nothing was closed.", "info"); return; }
+          var b = bodyEl.querySelector("#tm-close");
+          b.disabled = true;
+          API.post("/processes/audit/end", { programs: final, confirmed: confirmed }).then(function (r) {
+            if (r.preview) UI.toast("Preview mode: nothing was ended.", "info");
+            else {
+              if (r.processes) UI.toast(r.processes + " processes closed, " + r.freed_mb + " MB freed.", "ok");
+              if (r.failed.length) UI.toast("Still running: " + r.failed.join(", "), "warning");
+            }
+          }, function (e) { UI.toast(e.message, "error"); }).then(loadUnused);
+        });
+      }
 
       /* ---------- services ---------- */
       var services = [], stable = null;
@@ -318,6 +374,7 @@
 
       /* ---------- refresh loop ---------- */
       function refresh() {
+        if (view.tab === "analysis") return loadUnused().catch(function (e) { bodyEl.innerHTML = UI.errorBox(e); });
         if (view.tab === "services") return loadServices(false).catch(function (e) { bodyEl.innerHTML = UI.errorBox(e); });
         return API.get("/processes?full=1").then(function (r) {
           if (!App.isCurrent("processes") || view.tab !== "processes") return;
@@ -336,6 +393,7 @@
       }
       function loop() {
         clearInterval(timer);
+        if (view.tab === "analysis") return;  // a list to read and tick: it changes only when asked
         if (!view.paused) timer = setInterval(function () { if (!document.hidden) refresh(); }, view.tab === "services" ? Math.max(5000, view.interval) : view.interval);
       }
 
@@ -346,7 +404,7 @@
         save();
         el.querySelectorAll("[data-tab]").forEach(function (x) { x.setAttribute("aria-selected", String(x === t)); });
         table = stable = null;
-        bodyEl.innerHTML = UI.loading(view.tab === "services" ? "Reading services…" : "Reading processes…");
+        bodyEl.innerHTML = UI.loading(view.tab === "services" ? "Reading services…" : view.tab === "analysis" ? "Analysing the running programs…" : "Reading processes…");
         refresh();
         loop();
       });

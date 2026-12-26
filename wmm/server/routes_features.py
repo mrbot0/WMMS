@@ -173,6 +173,15 @@ class HandlerFeatures:
     def services_audit_apply_post(self, query):
         self._json(200, self.agent.services_audit_apply(self._body()))
 
+    def processes_audit_get(self, query):
+        self._json(200, self.agent.processes_audit())
+
+    def processes_audit_end_post(self, query):
+        self._json(200, self.agent.processes_audit_end(self._body()))
+
+    def boost_get(self, query):
+        self._json(200, self.agent.boost(query.get("fresh") == "1"))
+
     def fleet_get(self, query):
         self._json(200, self.agent.fleet_view())
 
@@ -251,6 +260,9 @@ class HandlerFeatures:
 FEATURE_ROUTES = [
     ("GET", "/services/audit", HandlerFeatures.services_audit_get),
     ("POST", "/services/audit/apply", HandlerFeatures.services_audit_apply_post),
+    ("GET", "/processes/audit", HandlerFeatures.processes_audit_get),
+    ("POST", "/processes/audit/end", HandlerFeatures.processes_audit_end_post),
+    ("GET", "/boost", HandlerFeatures.boost_get),
     ("GET", "/integrity/crashes", HandlerFeatures.crashes_get),
     ("GET", "/startup/boot", HandlerFeatures.boot_get),
     ("GET", "/integrity/early-warning", HandlerFeatures.early_warning_get),

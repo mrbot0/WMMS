@@ -381,6 +381,25 @@
     [/^: (\d+) programs with none of these problems\. Keep them updated from the Updates tab\.$/, ": $1 programmi senza nessuno di questi problemi. Tienili aggiornati dalla scheda Aggiornamenti."],
     [/^(\d+) non-essential services are enabled: (.+)\.$/, "$1 servizi non essenziali sono attivi: $2."],
     [/^(\d+) services can be turned off or set to Manual without losing anything: (.+)\.$/, "$1 servizi si possono spegnere o mettere su Manuale senza perdere nulla: $2."],
+    [/^(\d+) updaters, helpers or other programs' services start with Windows\. Open Services and confirm the ones you do not need\.$/,
+      "$1 servizi di aggiornamento, helper o altri programmi partono con Windows. Apri Servizi e conferma quelli che non ti servono."],
+    [/^(\d+) can be turned off without losing anything; (\d+) need your confirmation, one by one\.$/, "$1 si possono spegnere senza perdere nulla; per $2 serve la tua conferma, uno per uno."],
+    [/^(\d+) more need your confirmation$/, "per altri $1 serve la tua conferma"], [/^(\d+) to confirm one by one$/, "$1 da confermare uno per uno"],
+    [/^(.+) Needed by: (.+)\.$/, function (m, testo, chi) { return (translate(testo) || testo) + " Serve a: " + chi + "."; }], [/^Needed by: (.+)$/, "Serve a: $1"],
+    [/^Not changed, their program protects them: (.+)$/, "Non modificati, il loro programma li protegge: $1"], [/^Still running: (.+)$/, "Ancora in esecuzione: $1"],
+    [/^(\d+) processes closed, (\d+) MB freed\.$/, "$1 processi chiusi, $2 MB liberati."], [/^Close (\d+) program\(s\)$/, "Chiudi $1 programmi"],
+    [/^(\d+) MB of memory$/, "$1 MB di memoria"], [/^(\d+) processes$/, "$1 processi"],
+    [/^(\d+) checks on what slows a PC down:\s*$/, "$1 controlli su ciò che rallenta un PC:"], [/^(\d+) can be improved\.$/, "$1 si possono migliorare."],
+    [/^1 program without a window, (\d+) MB of memory\.$/, "1 programma senza finestre, $1 MB di memoria."],
+    [/^(\d+) programs without a window, (\d+) MB of memory\.$/, "$1 programmi senza finestre, $2 MB di memoria."],
+    [/^1 service does nothing useful here\.$/, "1 servizio non fa nulla di utile qui."], [/^1 service only you can judge\.$/, "1 servizio che puoi giudicare solo tu."],
+    [/^(\d+) MB in programs only you can judge\.$/, "$1 MB in programmi che puoi giudicare solo tu."],
+    [/^(\d+) services do nothing useful here\.$/, "$1 servizi non fanno nulla di utile qui."], [/^(\d+) services only you can judge\.$/, "$1 servizi che puoi giudicare solo tu."],
+    [/^(\d+) programs that are not essential start with Windows\.$/, "Con Windows partono $1 programmi non essenziali."],
+    [/^(\d+) GB free\. Scan Cleanup to know how much can be freed\.$/, "$1 GB liberi. Analizza Pulizia per sapere quanto se ne può liberare."],
+    [/^Only (\d+) GB free \((\d+)%\)\.$/, "Solo $1 GB liberi ($2%)."], [/^(\d+) GB free: enough\.$/, "$1 GB liberi: bastano."],
+    [/^(\d+) GB free, ([\d.]+) GB of temporary files to remove\.$/, "$1 GB liberi, $2 GB di file temporanei da rimuovere."],
+    [/^The power plan stops the processor at (\d+)% of its speed\.$/, "Il profilo energetico ferma il processore al $1% della velocità."],
     [/^(\d+) found by the analysis of this PC$/, "$1 trovati dall'analisi di questo PC"],
     [/^(\d+) services analysed, (\d+) from other makers\.\s*$/, "$1 servizi analizzati, $2 di altri produttori. "],
     [/^(\d+) can be changed without losing anything \(ticked\); (\d+) are worth a look before changing them\.$/, "$1 si possono modificare senza perdere nulla (spuntati); $2 meritano un controllo prima di cambiarli."],
@@ -552,6 +571,7 @@
     [/^(.+?) \(([\d.,]+(?: [KMGT]?B)?)\)$/, function (m, label, n) { return IT[label] ? IT[label] + " (" + n + ")" : m; }],
     // "Label:" and "Label…": the same phrase with punctuation.
     [/^(.+?)([:…])$/, function (m, label, p) { return IT[label] ? IT[label] + p : m; }],
+    [/^([^:]+): (\d+)$/, function (m, label, n) { return IT[label] ? IT[label] + ": " + n : m; }],  // bars of a chart
     // Dates written by UI.formatDate ("Nov 03, 2026, 19:24").
     [/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})(.*)$/, function (m, mon, d, y, rest) { return d + " " + MONTHS[mon] + " " + y + rest; }]
   ];

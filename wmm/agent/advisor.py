@@ -201,6 +201,11 @@ def assess_services(data: dict) -> Assessment:
         racc.append(Recommendation("services.safe", "services", "Disable unnecessary services",
                                    f"{testo}{', '.join(attivi[:5])}{'...' if len(attivi) > 5 else ''}.",
                                    "medium", "moderate", "services.safe"))
+    decidere = sum(1 for f in (audit.get("findings") or []) if f.get("impact") == "high") if isinstance(audit, dict) else 0
+    if decidere:  # nothing is wrong: no points lost, and no action that could change them without asking
+        racc.append(Recommendation("services.confirm", "services", "Services only you can judge",
+                                   f"{decidere} updaters, helpers or other programs' services start with Windows. Open Services and confirm the ones you do not need.",
+                                   "low", "safe", None))
     avvio = len(data.get("startup") or [])
     if avvio > 15:
         punteggio -= 20 if avvio > 25 else 10

@@ -263,7 +263,7 @@ def collect_services(ctx) -> dict:
     raw = raw if isinstance(raw, dict) else {}
     dati = summarize_services(op.come_lista(raw.get("services")), [str(s) for s in op.come_lista(raw.get("startup"))])
     try:
-        dati["audit"] = service_audit.analyze(ctx.powershell_json(service_audit.SCRIPT, 180))
+        dati["audit"] = service_audit.collect(ctx)
     except (subprocess.TimeoutExpired, ValueError, OSError) as errore:
         dati["audit"] = service_audit.analyze(None)
         errori.append(f"Service analysis: {errore}")

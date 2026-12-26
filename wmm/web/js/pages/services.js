@@ -4,34 +4,53 @@
   window.Pages = window.Pages || {};
   var esc = UI.esc;
   var START = { "auto": "Automatic", "delayed-auto": "Automatic (delayed)", demand: "Manual", disabled: "Disabled", boot: "Boot", system: "System" };
-  var KIND_TONE = { telemetry: "warning", updater: "info", insecure: "error", unused: "info", remote: "warning", suspicious: "error", heavy: "warning" };
+  var KIND_TONE = { telemetry: "warning", updater: "info", helper: "info", vendor: "info", insecure: "error", unused: "info", remote: "warning", suspicious: "error", heavy: "warning" };
+
+  function auditRows(list) {
+    return '<div class="table-wrap"><table class="table"><thead><tr><th></th><th>Service</th><th>Kind</th><th>Why, and what you lose</th><th class="num">Memory</th><th>Start type</th></tr></thead><tbody>' +
+      list.map(function (f) {
+        var use = f.running && !f.shared && f.memory_mb ? esc(f.memory_mb + " MB") + (f.cpu_pct >= 0.5 ? '<div class="cell-sub">' + esc("CPU " + f.cpu_pct + "%") + "</div>" : "") : f.running ? "Running" : "—";
+        return "<tr>" +
+          '<td><input type="checkbox" data-audit="' + esc(f.name) + '"' + (f.selected ? " checked" : "") + ' aria-label="' + esc(f.display) + '"></td>' +
+          '<td><div class="cell-title" title="' + esc(f.about || "") + '">' + esc(f.display) + '</div><div class="cell-sub cell-mono">' + esc(f.name) + (f.company ? " · " + esc(f.company) : "") + "</div></td>" +
+          '<td><span class="badge badge-status-' + (KIND_TONE[f.category] || "info") + '">' + esc(f.label) + "</span></td>" +
+          '<td class="wrap">' + esc(f.reason) + '<div class="cell-sub">' + esc(f.consequence || "") + "</div>" +
+          ((f.dependents || []).length ? '<div class="cell-sub text-warning">' + esc("Needed by: " + f.dependents.join(", ")) + "</div>" : "") +
+          (f.came_back ? '<div class="cell-sub text-warning">It came back after you changed it: its program turned it on again.</div>' : "") + "</td>" +
+          '<td class="num">' + use + "</td>" +
+          "<td><span>" + esc(START[f.start] || f.start) + "</span> → <strong>" + esc(START[f.target] || f.target) + "</strong></td></tr>";
+      }).join("") + "</tbody></table></div>";
+  }
 
   function auditTable(audit) {
     var list = (audit && audit.findings) || [];
-    if (!list.length) {
-      return '<p class="empty">Nothing to turn off: every service left on is used by Windows, by your hardware or by your programs.</p>';
-    }
-    var rows = list.map(function (f) {
-      return "<tr>" +
-        '<td><input type="checkbox" data-audit="' + esc(f.name) + '"' + (f.selected ? " checked" : "") + ' aria-label="' + esc(f.display) + '"></td>' +
-        '<td><div class="cell-title">' + esc(f.display) + '</div><div class="cell-sub cell-mono">' + esc(f.name) + (f.company ? " · " + esc(f.company) : "") + "</div></td>" +
-        '<td><span class="badge badge-status-' + (KIND_TONE[f.category] || "info") + '">' + esc(f.label) + "</span>" +
-        (f.selected ? "" : '<div class="cell-sub">To review</div>') + "</td>" +
-        '<td class="wrap">' + esc(f.reason) + "</td>" +
-        '<td class="num">' + (f.running && !f.shared && f.memory_mb ? esc(f.memory_mb + " MB") : f.running ? "Running" : "—") + "</td>" +
-        "<td>" + esc(START[f.start] || f.start) + " → <strong>" + esc(START[f.target] || f.target) + "</strong></td></tr>";
-    }).join("");
-    return '<div class="table-wrap"><table class="table"><thead><tr><th></th><th>Service</th><th>Why</th><th>What it does</th><th class="num">Memory</th>' +
-      "<th>Start type</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
+    var low = list.filter(function (f) { return f.impact === "low"; }), high = list.filter(function (f) { return f.impact !== "low"; });
+    if (!list.length) return '<p class="empty">Nothing to turn off: every service left on is used by Windows, by your hardware or by your programs.</p>';
+    return (low.length ? '<h3 class="audit-title">Can be turned off</h3><p class="muted small">Known Windows services: nothing you use changes.</p>' + auditRows(low) : "") +
+      (high.length ? '<h3 class="audit-title">Only you can judge</h3><p class="muted small">Updaters, helpers and other programs\' services. Tick the ones you do not need: each one is confirmed before it changes.</p>' + auditRows(high) : "");
   }
 
   function auditIntro(audit) {
     var a = audit || {}, list = a.findings || [];
-    var scelti = list.filter(function (f) { return f.selected; }).length;
-    return '<p class="muted" style="margin-top:0">' + esc((a.services || 0) + " services analysed, " + (a.third_party || 0) + " from other makers. ") +
-      esc(scelti + " can be changed without losing anything (ticked); " + (list.length - scelti) + " are worth a look before changing them.") +
-      " Antivirus, drivers and hardware tools, backup and sync, licences, VPNs and virtual machines are never proposed.</p>" +
-      (a.managed ? '<div class="callout callout-info">' + UI.icon("info") + "<div>This PC is managed by a company: updaters and remote management are left for IT to decide.</div></div>" : "");
+    var low = list.filter(function (f) { return f.impact === "low"; }).length;
+    return '<p class="muted" style="margin-top:0"><span>' + esc((a.services || 0) + " services analysed, " + (a.third_party || 0) + " from other makers. ") + "</span><span>" +
+      esc(low + " can be turned off without losing anything; " + (list.length - low) + " need your confirmation, one by one.") + "</span> " +
+      "<span>Antivirus, drivers, backup and sync, licences, VPNs and virtual machines are never proposed.</span></p>" +
+      (a.managed ? '<div class="callout callout-info">' + UI.icon("info") + "<div>This PC is managed by a company: ask IT before changing updaters and remote management.</div></div>" : "") +
+      (a.admin === false && list.some(function (f) { return f.category === "updater"; }) ? '<div class="callout callout-info">' + UI.icon("info") +
+        "<div>Without administrator rights Windows hides some update tasks: whether those programs can update themselves is not known.</div></div>" : "");
+  }
+
+  // The figures of the analysis: drawn again with it, so they never contradict the list below them.
+  function auditKpi(findings) {
+    var low = findings.filter(function (f) { return f.impact === "low"; }).length;
+    return UI.kpi("To turn off", String(low), (findings.length - low) + " more need your confirmation", low ? "warning" : "ok");
+  }
+  function auditKinds(findings) {
+    var kinds = {};
+    findings.forEach(function (f) { kinds[f.label] = (kinds[f.label] || 0) + 1; });
+    return findings.length ? Charts.hbars(Object.keys(kinds).map(function (k) { return { label: k, value: kinds[k] }; }), { title: "Found by the analysis" })
+      : '<p class="empty">Nothing to turn off.</p>';
   }
 
   window.Pages.services = {
@@ -42,13 +61,13 @@
         var d = v.data, parts = UI.areaParts(v, "services"), t = d.totals || {};
         var audit = d.audit || { findings: [] };
         var findings = audit.findings || [];
-        var daCambiare = findings.filter(function (f) { return f.selected; }).length;
+        var findingsNow = findings;  // what the table shows: a new analysis replaces it
         App.setSubtitle("Windows services and startup programs");
 
         var kpis = '<div class="grid grid-4">' +
           UI.kpi("Services score", String(v.score), v.recommendations.length + " improvement(s)", UI.tone(v.score)) +
           UI.kpi("Running services", String(t.running || 0), "of " + (t.total || 0) + " installed", "info") +
-          UI.kpi("To turn off", String(daCambiare), findings.length + " found by the analysis of this PC", daCambiare ? "warning" : "ok") +
+          '<div id="audit-kpi" style="display:contents">' + auditKpi(findings) + "</div>" +
           UI.kpi("Startup programs", String((d.startup || []).length), (d.backup_count || 0) + " service(s) in the restore backup", (d.startup || []).length > 15 ? "warning" : "ok") +
           "</div>";
 
@@ -62,10 +81,6 @@
         var startTypes = '<div class="chart-row">' + Charts.donut(startSeries, { center: t.total || 0, sub: "services" }) + Charts.legend(startSeries) + "</div>";
         var stateSeries = [{ label: "Running", value: t.running || 0, color: "#107C41" }, { label: "Stopped", value: t.stopped || 0, color: "#C8CDD2" }];
         var states = '<div class="chart-row">' + Charts.donut(stateSeries, { center: t.running || 0, sub: "running" }) + Charts.legend(stateSeries) + "</div>";
-        var kinds = {};
-        findings.forEach(function (f) { kinds[f.label] = (kinds[f.label] || 0) + 1; });
-        var kindChart = findings.length ? Charts.hbars(Object.keys(kinds).map(function (k) { return { label: k, value: kinds[k] }; }), { title: "Found by the analysis" })
-          : '<p class="empty">Nothing to turn off.</p>';
 
         var startup = (d.startup || []).length
           ? '<div class="tag-list">' + d.startup.map(function (n) { return '<span class="badge">' + esc(n) + "</span>"; }).join("") + "</div>" +
@@ -78,9 +93,9 @@
           UI.button("Apply selected", 'data-audit-apply', "btn-primary", "check");
 
         el.innerHTML = parts.header + parts.errors + kpis +
-          '<div class="grid grid-3">' + UI.card("Start types", startTypes) + UI.card("Service state", states) + UI.card("Found by kind", kindChart) + "</div>" +
-          '<div class="grid">' + parts.recommendations + "</div>" + '<div class="grid">' + parts.actions + "</div>" +
           '<div class="grid">' + UI.card("Service analysis", '<div id="audit-intro">' + auditIntro(audit) + '</div><div id="audit-table">' + auditTable(audit) + "</div>", tools) + "</div>" +
+          '<div class="grid grid-3">' + UI.card("Start types", startTypes) + UI.card("Service state", states) + UI.card("Found by kind", '<div id="audit-kinds">' + auditKinds(findings) + "</div>") + "</div>" +
+          '<div class="grid">' + parts.recommendations + "</div>" + '<div class="grid">' + parts.actions + "</div>" +
           '<div class="grid grid-2">' + UI.card("Restore backup", backup) + UI.card("Startup programs", startup) + "</div>" +
           '<div class="grid">' + UI.card("All services", '<div id="all-services"></div>', '<span class="muted small">' + (d.all || []).length + " installed</span>", "card-flush") + "</div>" +
           '<div class="grid grid-2">' + parts.trend + parts.runs + "</div>";
@@ -98,27 +113,45 @@
         });
 
         function busy(b, on) { b.disabled = on; b.classList.toggle("busy", on); }
-        el.querySelector("[data-audit-refresh]").addEventListener("click", function (e) {
-          var b = e.currentTarget;
+        function analyse(quiet) {
+          var b = el.querySelector("[data-audit-refresh]");
           busy(b, true);
-          API.get("/services/audit").then(function (a) {
+          return API.get("/services/audit").then(function (a) {
+            findingsNow = a.findings || [];
+            el.querySelector("#audit-kpi").innerHTML = auditKpi(findingsNow);
+            el.querySelector("#audit-kinds").innerHTML = auditKinds(findingsNow);
             el.querySelector("#audit-intro").innerHTML = auditIntro(a);
             el.querySelector("#audit-table").innerHTML = auditTable(a);
-            UI.toast("Analysis updated.", "ok");
+            if (!quiet) UI.toast("Analysis updated.", "ok");
           }, function (err) { UI.toast(err.message, "error"); }).then(function () { busy(b, false); });
-        });
+        }
+        el.querySelector("[data-audit-refresh]").addEventListener("click", function () { analyse(false); });
+        // A scan made before 2.17 has no impact level: analyse again instead of showing a list without it.
+        if (!d.audit || findings.some(function (f) { return !f.impact; })) analyse(true);
         el.querySelector("[data-audit-apply]").addEventListener("click", function (e) {
           var b = e.currentTarget;
           var nomi = Array.prototype.map.call(el.querySelectorAll("input[data-audit]:checked"), function (c) { return c.getAttribute("data-audit"); });
           if (!nomi.length) { UI.toast("Tick the services to change first.", "info"); return; }
-          UI.confirm("Change " + nomi.length + " service(s)", "The ticked services are stopped and disabled or set to Manual. Their original start type goes into the backup: " +
-            "Restore modified services puts them back.", { ok: "Change them" }).then(function (ok) {
-            if (!ok) return;
+          var scelti = findingsNow.filter(function (f) { return nomi.indexOf(f.name) >= 0; });
+          var alti = scelti.filter(function (f) { return f.impact !== "low"; }), bassi = scelti.filter(function (f) { return f.impact === "low"; });
+          // Updaters, helpers…: always one box each, never a single yes for all of them.
+          var ask = alti.length ? Components.confirmEach("Confirm one by one", "These services belong to programs you may use. Tick only the ones you want to change; the others stay as they are.",
+            alti.map(function (f) { return { id: f.name, title: f.display, sub: f.label, text: f.consequence + (f.dependents.length ? " Needed by: " + f.dependents.join(", ") + "." : "") }; }), "Change the ticked ones")
+            : UI.confirm("Change " + bassi.length + " service(s)", "The ticked services are stopped and disabled or set to Manual. Their original start type goes into the backup: " +
+              "Restore modified services puts them back.", { ok: "Change them" }).then(function (ok) { return ok ? [] : null; });
+          ask.then(function (confermati) {
+            if (!confermati) return;
+            var finali = bassi.map(function (f) { return f.name; }).concat(confermati);
+            if (!finali.length) { UI.toast("No service confirmed: nothing was changed.", "info"); return; }
             busy(b, true);
-            UI.withRestorePoint("/services/audit/apply", { services: nomi }).then(function (r) {
-              UI.toast(r && r.preview ? "Preview mode: nothing was changed." : nomi.length + " service(s) changed.", "ok");
-              self.render(el, App);
-            }, function (err) { if (!err.cancelled) UI.toast(err.message, "error"); busy(b, false); });
+            UI.withRestorePoint("/services/audit/apply", { services: finali, confirmed: confermati }).then(function (r) {
+              if (r && r.preview) UI.toast("Preview mode: nothing was changed.", "info");
+              else {
+                if (r.changed.length) UI.toast(r.changed.length + " service(s) changed.", "ok");
+                if (r.failed.length) UI.toast("Not changed, their program protects them: " + r.failed.join(", "), "warning");
+              }
+              return analyse(true);
+            }, function (err) { if (!err.cancelled) UI.toast(err.message, "error"); }).then(function () { busy(b, false); });
           });
         });
         UI.bindArea(el, "services", function () { self.render(el, App); });
