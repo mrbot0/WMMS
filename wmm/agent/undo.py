@@ -11,7 +11,7 @@ import base64
 import re
 import subprocess
 import threading
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 HKLM, HKCU = "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER"
 ROOTS = (HKLM, HKCU)
@@ -167,7 +167,7 @@ def read_service(voce: dict) -> Optional[str]:
     return op.leggi_avvio_servizio(RUN(["sc", "qc", voce["name"]]))
 
 
-OTHER_READERS = {"power": read_power, "plan": read_plan, "service": read_service}
+OTHER_READERS: Dict[str, Callable[[dict], Any]] = {"power": read_power, "plan": read_plan, "service": read_service}
 
 
 def _journal() -> Optional[Journal]:
@@ -269,6 +269,8 @@ def describe(voce: dict) -> str:
     if voce.get("kind") in OTHER_READERS:
         nome = {"power": lambda v: f"Power setting {v['sub']}/{v['setting']} (AC, DC)", "plan": lambda v: "Active power plan",
                 "service": lambda v: f"Service {v['name']} start type",
+                "firewall": lambda v: f"Internet blocked for {v.get('path')}", "dns": lambda v: f"DNS servers (IPv{6 if v.get('v6') else 4})",
+                "wake": lambda v: f"Turning on from the network ({v.get('name')})",
                 "script": lambda v: f"Undo script of custom tool {v.get('tool')}"}.get(voce["kind"], lambda v: voce["kind"])(voce)
         if voce["kind"] == "script":
             return nome

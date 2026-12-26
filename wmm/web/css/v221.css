@@ -1,0 +1,55 @@
+/* 2.21: the tabs Programs, Connection and At home of Network. */
+.net-share { width: 22%; min-width: 90px; }
+.net-bar { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.net-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+
+/* the way to a site: one line that goes through every router */
+.net-path { list-style: none; margin: 16px 0 10px; padding: 0; }
+.net-path li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1.4fr) 84px minmax(60px, 1fr) 64px; align-items: center; gap: 12px; padding: 8px 0; }
+.net-path li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 50%; height: 100%; border-left: 2px solid var(--border-strong); }
+.net-path li > div:nth-child(2) { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.net-n { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--surface); font: 600 12px var(--font); font-variant-numeric: tabular-nums; }
+.net-path .num { text-align: right; font-variant-numeric: tabular-nums; }
+.net-path .quiet { color: var(--text-3); }
+.net-path .quiet strong { font-weight: 400; }
+.net-path .here .net-n { border-color: var(--warning); background: var(--warning-soft, var(--surface-2)); }
+.net-path .here .net-bar > span { background: var(--warning); }
+.net-path .badge { justify-self: start; }
+
+.net-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin: 16px 0 12px; }
+.net-choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.net-choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.net-choice div { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; color: var(--text-2); }
+.net-choice strong { color: var(--text); font-size: 14px; }
+
+.net-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 32px; }
+.net-two h3 { margin-top: 6px !important; }
+.net-two section { min-width: 0; }
+.net-two td .cell-mono { white-space: nowrap; }
+.net-two td .cell-sub { max-width: 240px; }
+.net-two .callout { margin: 10px 0; }
+.net-two .sp-ask { margin-top: 0; }
+.net-code { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: baseline; margin: 10px 0; }
+.net-code dt { color: var(--text-3); }
+.net-code dd { margin: 0; font: 600 20px/1.35 var(--font-mono, monospace); letter-spacing: .02em; user-select: all; }
+.net-doing { display: flex; align-items: center; gap: 12px; }
+
+.net-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 8px 0; }
+.net-card h1, .net-card h2, .net-card p { margin: 0; overflow-wrap: anywhere; }
+.net-qr { background: #fff; border-radius: 12px; padding: 8px; }
+.net-qr svg { display: block; width: min(260px, 64vw); height: auto; }
+.net-paper { display: none; }
+
+@media (max-width: 640px) {
+  .net-path li { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .net-path .badge, .net-path .net-none, .net-path .quiet .net-bar { display: none; }
+  .net-path .net-bar { grid-column: 2 / -1; grid-row: 2; }
+  .net-share { display: none; }
+}
+@media print {
+  body.printing-card > :not(.net-paper) { display: none !important; }
+  body.printing-card .net-paper { display: block; color: #000; padding-top: 12vh; }
+  body.printing-card .net-qr svg { width: 9cm; }
+  body.printing-card .net-card h1 { font-size: 30pt; }
+  body.printing-card .net-card p { font-size: 16pt; }
+}

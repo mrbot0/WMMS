@@ -18,6 +18,7 @@ SCRIPT = Path(__file__).parent / "e2e" / "console_check.js"
 I18N_SCRIPT = Path(__file__).parent / "e2e" / "i18n_check.js"
 FLOWS_SCRIPT = Path(__file__).parent / "e2e" / "flows_check.js"
 SPEED_SCRIPT = Path(__file__).parent / "e2e" / "speed_check.js"
+NETWORK_SCRIPT = Path(__file__).parent / "e2e" / "network_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -69,7 +70,7 @@ def from_the_app(testo: str) -> bool:
 # Names, units and codes that are the same in both languages.
 SAME = {"Windows", "Dashboard", "Boost", "Backup", "Computer", "Hardware", "Software", "Driver", "Server", "Client", "Router", "Password", "Online", "Offline", "Email", "Script",
         "Browser", "Firewall", "Playbook", "Defender", "Microsoft", "Antivirus", "Audio", "BitLocker", "Cloudflare 1.1.1.1", "Desktop", "English", "Firmware", "Google 8.8.8.8", "Italiano",
-        "Microsoft Defender", "Provider", "Secure Boot", "Segoe UI", "Slot", "Windows Firewall", "Windows Maintenance Manager", "Windows Update"}
+        "Microsoft Defender", "Provider", "Secure Boot", "Segoe UI", "Slot", "Standard", "Windows Firewall", "Windows Maintenance Manager", "Windows Update"}
 
 
 def short_literals():
@@ -221,6 +222,50 @@ class Console(unittest.TestCase):
             esito = json.loads(risultato.stdout or "{}")
         except ValueError:
             self.fail(f"no result from the speed check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertEqual(left_in_english(esito["misses"]), [])
+        self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
+
+    def test_network(self):
+        """2.21: the new tabs of Network with a house of test data, in Italian, also at the width of a phone."""
+        from wmm.agent import doh, lanspeed, netblock, netpath, traffic, wake, wifiqr
+        self.agent.preview = True
+        gioco, bloccato = "C:\\Games\\gioco.exe", "C:\\Tools\\spia.exe"
+        programmi = [{"id": "a", "name": "Gioco Pesante", "exe": "gioco.exe", "path": gioco, "kind": "program", "exists": True, "down": 40 << 30, "up": 1 << 30},
+                     {"id": "b", "name": "Spia", "exe": "spia.exe", "path": bloccato, "kind": "program", "exists": True, "down": 1 << 30, "up": 1 << 20},
+                     {"id": "system", "name": "Windows", "exe": "", "path": "", "kind": "system", "down": 1 << 30, "up": 0}]
+        passi = [{"n": n + 1, "ip": ip, "name": "", "best": ms, "worst": ms, "lost": 0 if ip else 4, "arrived": ip == "8.8.8.8"}
+                 for n, (ip, ms) in enumerate([("192.168.1.1", 1), ("100.64.0.1", 80), ("", None), ("8.8.8.8", 90)])]
+        cavo, aria = {"kind": "cable", "mbps": 1000}, {"kind": "wifi", "mbps": 433}
+        misura = {"name": "STUDIO", "ip": "192.168.1.20", "ms": 2.4, "worst": 9.0, "down": 140.0, "up": 120.5, "here": cavo, "there": aria, "verdict": lanspeed.judge(140.0, 120.5, cavo, aria)}
+        finti = [(test_api.inventory, "collect_network", lambda *a, **k: {"adapters": [], "targets": [], "errors": []}),
+                 (traffic.Usage, "get", lambda s, giorni, fresco=False: {"days": giorni, "programs": programmi, "network": "Casa", "down": 42 << 30, "up": 1 << 30, "error": "", "reading": False, "at": 1}),
+                 (traffic.Now, "read", lambda s: {"admin": True, "ready": True, "down": 5_000_000, "up": 1000, "programs": [{"name": "Gioco Pesante", "path": gioco, "down": 5_000_000, "up": 1000, "connections": 4}]}),
+                 (netblock, "blocked", lambda: [{"path": bloccato, "name": "spia.exe", "on": True, "exists": True}]), (netblock, "firewall_off", lambda: ["Public"]), (netblock, "check", lambda p: p),
+                 (netpath, "trace", lambda host: dict(netpath.judge([dict(p) for p in passi], True), host=host, ip="8.8.8.8", steps=[dict(p, zone=z, delay=d) for p, z, d in zip(
+                     passi, ("home", "provider", "internet", "internet"), (1, 80, 90, 90))], arrived=True)),
+                 (doh, "state", lambda: {"supported": True, "company": False, "adapters": [{"guid": "x", "name": "Wi-Fi", "encrypted": False, "v4": doh._describe({"servers": [], "doh": {}}, False),
+                                                                                       "v6": doh._describe({"servers": [], "doh": {}}, True)}],
+                                         "services": [{"id": k, "name": v["name"], "about": v["about"], "servers": v["v4"]} for k, v in doh.SERVERS.items()]}),
+                 (lanspeed.Waiting, "status", lambda s: {"active": True, "code": "48219930", "port": 8792, "tests": 1, "left": 540}), (lanspeed.Measuring, "start", lambda s, *a: {"active": True}),
+                 (lanspeed.Measuring, "status", lambda s: {"active": False, "result": misura}), (wake, "own_addresses", lambda: ["192.168.1.10"]),
+                 (wake.Waker, "start", lambda s, *a: {"active": True}), (wake.Waker, "status", lambda s: {"active": False, "mac": "1C-69-7A-12-34-56", "ip": "192.168.1.20", "name": "STUDIO", "answered": True, "seconds": 31}),
+                 (wake, "this_pc", lambda: {"fast": True, "adapters": [{"name": "Ethernet", "description": "Intel I225", "mac": "1C-69-7A-12-34-57", "possible": True, "unknown": False, "ready": False}]}),
+                 (type(self.agent), "wake_view", lambda s: {"devices": [{"name": "STUDIO", "ip": "192.168.1.20", "mac": "1C:69:7A:12:34:56", "type": "Windows PC", "off": True}], "scanned": None,
+                                                            "state": s.waker.status(), "addresses": ["192.168.1.10"]}),
+                 (wifiqr, "saved", lambda: [{"profile": "Casa", "ssid": "Casa", "security": "WPA2", "hidden": False, "shareable": True, "current": True}]),
+                 (wifiqr, "card", lambda p: {"ssid": "Casa", "security": "WPA2", "password": "pa:ss1234", "svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9H0z"/></svg>'})]
+        for oggetto, nome, finto in finti:
+            p = mock.patch.object(oggetto, nome, finto)
+            p.start()
+            self.addCleanup(p.stop)
+        self.agent.admin = True  # nothing changes: preview mode
+        risultato = subprocess.run(["node", str(NETWORK_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+                                   env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the network check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
         self.assertEqual(left_in_english(esito["misses"]), [])
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])

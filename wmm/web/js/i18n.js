@@ -295,7 +295,24 @@
 
   // Dynamic text: [pattern, replacement or function]. Applied when the exact phrase is not in the dictionary.
   var MONTHS = { Jan: "gen", Feb: "feb", Mar: "mar", Apr: "apr", May: "mag", Jun: "giu", Jul: "lug", Aug: "ago", Sep: "set", Oct: "ott", Nov: "nov", Dec: "dic" };
+  function HOUSE(who, of) {  // one of the two PCs of the speed test, or both
+    return who.split(/ and (?:of )?/).map(function (x) { return x === "this PC" ? (of ? "di " : "") + "questo PC" : of ? "dell'altro PC" : "l'altro PC"; }).join(" e ");
+  }
   var RULES = [
+    // 2.21: the network
+    [/^Show all (\d+)$/, "Mostra tutti e $1"], [/^No internet for (.+)$/, "Niente internet per $1"], [/^Internet again for (.+)$/, "Di nuovo internet per $1"],
+    [/^A good connection: (\d+) ms\.$/, "Una buona connessione: $1 ms."], [/^The path is good up to the last step that answers \((\d+) ms\); this site does not answer\.$/, "La strada è buona fino all'ultimo passo che risponde ($1 ms); questo sito non risponde."],
+    [/^The delay starts at home: (\d+) ms before your router\. Use a cable, or move closer to the Wi-Fi\.$/, "Il ritardo inizia in casa: $1 ms prima del tuo router. Usa un cavo, o avvicinati al Wi-Fi."],
+    [/^The delay starts at your provider: (\d+) ms on its first steps\. Restart the router; if it stays, call them\.$/, "Il ritardo inizia dal tuo operatore: $1 ms nei suoi primi passi. Riavvia il router; se resta, chiamalo."],
+    [/^The delay is far from you \((\d+) ms at step (\d+)\): the site is distant or its network is slow\. Nothing to change on this PC\.$/, "Il ritardo è lontano da te ($1 ms al passo $2): il sito è distante o la sua rete è lenta. Niente da cambiare su questo PC."],
+    [/^Waiting for (\d+) more minutes$/, function (m, n) { return n === "1" ? "Aspetto ancora un minuto" : "Aspetto ancora " + n + " minuti"; }], [/^(\d+) measure\(s\) made$/, function (m, n) { return n === "1" ? "1 misura fatta" : n + " misure fatte"; }],
+    [/^The cable of (.+) is working at 100 Mbit: try another cable \(all eight wires are needed\) or another port of the router\.$/, function (m, a) { return "Il cavo " + HOUSE(a, true) + " lavora a 100 Mbit: prova un altro cavo (servono tutti e otto i fili) o un'altra porta del router."; }],
+    [/^Good for Wi-Fi \((.+)\)\. With a cable it would be about 940 Mbit\.$/, function (m, a) { return "Bene per un Wi-Fi (" + HOUSE(a) + "). Con un cavo sarebbe circa 940 Mbit."; }],
+    [/^The Wi-Fi of (.+) holds it back: enough for films, slow for large copies\. Move closer to the router, use the 5 GHz network, or a cable\.$/, function (m, a) { return "La frena il Wi-Fi " + HOUSE(a, true) + ": basta per i film, è lento per le copie grandi. Avvicinati al router, usa la rete a 5 GHz, o un cavo."; }],
+    [/^The Wi-Fi of (.+) is weak: move closer to the router, use the 5 GHz network, or a cable\.$/, function (m, a) { return "Il Wi-Fi " + HOUSE(a, true) + " è debole: avvicinati al router, usa la rete a 5 GHz, o un cavo."; }],
+    [/^Waiting for it to answer \((\d+) s\)$/, "Aspetto che risponda ($1 s)"], [/^It answered after (\d+) s$/, "Ha risposto dopo $1 s"],
+    [/^This network does not let (.+) answer over HTTPS: nothing was changed\.$/, "Questa rete non lascia rispondere $1 in HTTPS: non è stato modificato nulla."], [/^Encrypted DNS with (.+)$/, "DNS cifrato con $1"],
+    [/^This PC (can|cannot) be turned on from the network \((.+)\)$/, function (m, a, n) { return "Questo PC " + (a === "can" ? "si può" : "non si può") + " accendere dalla rete (" + n + ")"; }],
     [/^(.+) was not made by this console: rename it, then try again\.$/, "$1 non è stata creata da questa console: rinominala, poi riprova."],
     [/^Every user of this PC can change the folders of (.+): a program moved there would no longer be safe\. Move a folder of yours instead\.$/, "Ogni utente di questo PC può modificare le cartelle di $1: un programma spostato lì non sarebbe più sicuro. Sposta invece una tua cartella."],
     [/^Windows did not say who can change this folder: (.+)$/, "Windows non ha detto chi può modificare questa cartella: $1"],

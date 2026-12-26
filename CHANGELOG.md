@@ -3,6 +3,21 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.21.0 — 2026-12-26
+
+**The network of the house: who uses the internet, where the delay starts, the other PCs.**
+
+- **Programs** (Network, `wmm/agent/traffic.py`): what each program received and sent in a day, a week or a month, from the
+  figures Windows already keeps, and right now. **No internet for one program** (`netblock.py`): two rules of Windows
+  Firewall, refused for the programs of Windows and for this console, with Undo, and a warning when the firewall is off.
+- **Connection** (`netpath.py`): the way to a site, router by router, in about six seconds; it says whether the delay or the
+  loss starts at home, at the provider or far away. **Encrypted DNS** (`doh.py`, Windows 11): Cloudflare, Quad9 or Google,
+  tried before the change and checked after it; when the names no longer resolve, everything goes back.
+- **At home**: the speed between two PCs (`lanspeed.py`), with a code of eight figures, a port open for ten minutes to the
+  local network only, and what holds it back; **Wake on LAN** (`wake.py`), for another PC and for this one; the **Wi-Fi as a
+  QR code** (`wifiqr.py`), on the screen or on paper. Who showed a password stays in the audit log.
+- Changing page while the one before is still loading no longer brings the old one back.
+
 ## 2.20.0 — 2026-12-26
 
 **Faster and roomier: what slowed the PC, one-click profiles, move and find files.**

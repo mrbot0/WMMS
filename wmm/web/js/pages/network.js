@@ -57,8 +57,9 @@
           '<div class="grid grid-2-1">' + UI.card("Test results", table, "", "card-flush") + UI.card("DNS", dns) + "</div>" +
           '<div class="grid">' + UI.card("Adapters", adapters, "", "card-flush") + "</div>" +
           '<div class="grid">' + parts.recommendations + "</div>" + '<div class="grid">' + parts.actions + "</div>" +
-          '<div class="grid grid-3">' + parts.trend + UI.card("Score", parts.score) + parts.runs + "</div>";
-        UI.bindArea(el, "network", function () { self.render(el, App); });
+          '<div class="grid grid-3">' + parts.trend + UI.card("Score", parts.score) + parts.runs + "</div>" + Net221.html;
+        UI.bindArea(el, "network", function () { self.render(el, App); }, Net221.TABS);
+        Net221.render(el);
       });
     }
   };

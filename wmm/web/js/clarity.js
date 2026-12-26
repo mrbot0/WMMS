@@ -300,7 +300,7 @@
   }
   var wait = null;
   new MutationObserver(function () { clearTimeout(wait); wait = setTimeout(underline, 700); })
-    .observe(document.getElementById("content"), { childList: true, subtree: true });
+    .observe(document.getElementById("scroller"), { childList: true, subtree: true });
 
   /* All the words in one window: for the keyboard and for screen readers. */
   function glossary() {
