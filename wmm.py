@@ -327,7 +327,7 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
         try:
             print(service.install(sys.executable, str(Path(__file__).resolve()), appsettings.load(DATA_DIR)["console_port"] or 8765))
             return 0
-        except OSError as errore:
+        except (OSError, RuntimeError) as errore:
             print(f"The background agent could not be installed: {errore}")
             return 1
     elif hasattr(sys.stdout, "reconfigure"):

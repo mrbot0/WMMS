@@ -256,6 +256,20 @@ def _held(percorso: str):
     return os.fdopen(msvcrt.open_osfhandle(maniglia, os.O_RDONLY), "rb")
 
 
+def _real_path(file) -> str:
+    """Where an open file really is. Its folders cannot be renamed while it is open; a link on the way to it could be changed."""
+    import msvcrt
+    leggi = ctypes.WinDLL("kernel32", use_last_error=True).GetFinalPathNameByHandleW
+    leggi.argtypes, leggi.restype = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32], ctypes.c_uint32
+    testo = ctypes.create_unicode_buffer(32768)
+    if not leggi(msvcrt.get_osfhandle(file.fileno()), testo, len(testo), 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+    percorso = testo.value
+    if percorso.startswith("\\\\?\\UNC\\"):
+        raise RuntimeError("The temporary folder is on another PC: the task was not registered.")
+    return percorso[4:] if percorso.startswith("\\\\?\\") else percorso
+
+
 @contextlib.contextmanager
 def task_file(xml: str) -> Iterator[str]:
     """The definition of a task as the file schtasks reads. The temporary folder belongs to the user, and a program without
@@ -268,7 +282,7 @@ def task_file(xml: str) -> Iterator[str]:
         with _held(percorso) as file:
             if file.read() != dati:
                 raise RuntimeError("Another program changed the task while it was being registered: nothing was registered.")
-            yield percorso
+            yield _real_path(file)
     finally:
         os.remove(percorso)
 

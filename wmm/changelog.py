@@ -17,6 +17,7 @@ CHANGELOG = [
             "Opening the console when it is already open shows it instead of an error, and when another program uses its port it takes a free one",
             "The shortcuts have an icon and open the console without a black window; if something stops the start, a message says what",
             "Uninstalling removes tasks, firewall rules and shortcuts, and asks whether to delete history and settings too: without an answer they stay",
+            "The definition of a scheduled task is protected while Windows reads it: no other program can put a different one in its place",
         ],
     },
     {

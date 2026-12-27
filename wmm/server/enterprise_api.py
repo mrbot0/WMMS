@@ -17,7 +17,7 @@ from html import escape as html_escape
 
 import wmm
 
-from ..agent import (accounts, appsettings, baselines, canary, central, centralmove, deploy, governance, incidents, pdfreport, securestore, service, sso,
+from ..agent import (accounts, appsettings, baselines, canary, central, centralmove, deploy, governance, incidents, pdfreport, scheduler, securestore, service, sso,
                      tickets, tlsutil, updatepolicy)
 from .errors import ApiError
 
@@ -302,7 +302,10 @@ class HandlerEnterprise:
         self.agent._guard_changes()
         if self.agent.preview:
             raise ApiError(409, "Nothing changes in preview mode.")
-        self._json(200, self._wrap(service.install, self.agent.python, self.agent.script, self.agent.port))
+        try:
+            self._json(200, self._wrap(service.install, self.agent.python, self.agent.script, self.agent.port))
+        except scheduler.UnprotectedProgram as errore:
+            raise ApiError(409, str(errore)) from None
 
     def service_remove(self, query):
         self.agent._guard_changes()

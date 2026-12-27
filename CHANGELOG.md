@@ -25,6 +25,9 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   go on says why in a message.
 - **Uninstallation** ends the consoles and removes tasks, firewall rules, decoy files and shortcuts. History and settings
   stay unless you say otherwise; Python stays too.
+- **Safer tasks**: the file with the definition of a task is held and read again while Task Scheduler reads it, for the
+  schedules, the start at sign-in, the scripts and the background agent. A console that is already open is recognised by its
+  process, written in the protected folder, not by what answers on the port.
 - A new job on GitHub removes Python from a Windows, then installs, starts, updates, repairs and uninstalls for real
   (`tests/setup/try_setup.ps1`).
 

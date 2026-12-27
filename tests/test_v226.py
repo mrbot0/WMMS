@@ -148,6 +148,25 @@ class Tasks(unittest.TestCase):
                 self.assertRaises(PermissionError, prova)
         self.assertFalse(Path(percorso).exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_a_link_to_the_temporary_folder_cannot_be_turned_elsewhere(self):
+        import _winapi
+        with tempfile.TemporaryDirectory() as nome:
+            vera, collegata = Path(nome) / "real", Path(nome) / "link"
+            vera.mkdir()
+            _winapi.CreateJunction(str(vera), str(collegata))
+            with mock.patch.object(tempfile, "tempdir", str(collegata)), scheduler.task_file("<Task/>") as percorso:
+                self.assertEqual(Path(percorso).parent.name, "real")
+                self.assertFalse(percorso.startswith("\\\\?"))
+                self.assertRaises(PermissionError, os.rename, vera, Path(nome) / "moved")
+            os.rmdir(collegata)
+
+    def test_the_background_agent_too_needs_a_protected_program(self):
+        with mock.patch.object(scheduler, "unprotected_paths", return_value=[PY]), mock.patch.object(service, "_schtasks") as comando, \
+                self.assertRaises(scheduler.UnprotectedProgram):
+            service.install(PY, SCRIPT, 8765)
+        comando.assert_not_called()
+
     def test_a_task_changed_before_is_refused(self):
         def cambiato(percorso):
             Path(percorso).write_text("<Task>evil</Task>", encoding="utf-16")

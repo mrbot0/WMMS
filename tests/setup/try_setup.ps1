@@ -33,13 +33,18 @@ function Remove-Python {
     $exe, $rest = [regex]::Match($one.QuietUninstallString, '^"([^"]+)"\s*(.*)$').Groups[1, 2].Value
     if (Test-Path $exe) { Start-Process $exe -ArgumentList $rest -Wait }
   }
-  # The runner keeps its Python in a folder of its own and only the parts are registered: the installer of the same version
-  # would find them, say that all is well and install nothing.
-  foreach ($one in & $installed | Where-Object { $_.PSChildName -match "^\{[0-9A-Fa-f-]{36}\}$" }) {
-    Write-Host "Removing $($one.DisplayName)"
-    Start-Process msiexec -ArgumentList "/x", $one.PSChildName, "/qn", "/norestart" -Wait
+  # The runner keeps its Python in a folder of its own, with only the parts registered and their packages gone: they cannot be
+  # removed, and the installer of the same version finds them, says that all is well and installs nothing. They are forgotten
+  # instead, like actions/python-versions does before it installs another one.
+  $products = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products"
+  foreach ($key in @(Get-ChildItem $products -ErrorAction SilentlyContinue)) {
+    $name = (Get-ItemProperty (Join-Path $key.PSPath "InstallProperties") -ErrorAction SilentlyContinue).DisplayName
+    if ($name -match "^Python 3\.12\.\d+ ") { Write-Host "Forgetting $name"; Remove-Item $key.PSPath -Recurse -Force }
   }
-  Write-Host "Left: $((& $installed | ForEach-Object DisplayName) -join ', ')"
+  foreach ($key in @(Get-ChildItem "HKLM:\SOFTWARE\Classes\Installer\Products" -ErrorAction SilentlyContinue)) {
+    if ((Get-ItemProperty $key.PSPath).ProductName -match "^Python 3\.12\.\d+ ") { Remove-Item $key.PSPath -Recurse -Force }
+  }
+  & $installed | ForEach-Object { Remove-Item $_.PSPath -Recurse -Force }
   Remove-Item "HKLM:\SOFTWARE\Python", "HKLM:\SOFTWARE\WOW6432Node\Python" -Recurse -Force -ErrorAction SilentlyContinue
 }
 function Get-TaskXml { (schtasks /Query /TN $task /XML 2>$null) -join "`n" }
@@ -52,7 +57,10 @@ Check (-not (Test-Path "$env:ProgramFiles\Python312")) "there is no Python for a
 
 Write-Host "`n1. First installation, in Italian, without Python"
 Invoke-Setup "1-first" "/LANG=italian", "/TASKS=desktopicon,autostart"
-if ($script:run.ExitCode) { throw "Nothing was installed: the log says why." }
+if ($script:run.ExitCode) {
+  Copy-Item "$env:TEMP\Python 3.12*.log" $Logs -ErrorAction SilentlyContinue
+  throw "Nothing was installed: the logs say why."
+}
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python was downloaded and installed for all users"
 Check ((Get-Content "$app\python.path" -ErrorAction SilentlyContinue) -eq "$env:ProgramFiles\Python312\python.exe") "the Python of every start is recorded"
 $settings = Get-Content "$app\dati\app_settings.json" -Raw -ErrorAction SilentlyContinue

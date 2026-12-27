@@ -31,7 +31,7 @@ Quasi tutti i pezzi esistono già. Manca chi li usa insieme.
 
 **Un numero da conoscere.** Delle 212 correzioni, 30 sono classificate sicure. Di queste, 17 hanno già una verifica
 automatica. Con la tua regola gli agenti all'inizio faranno da soli quelle 17 e proporranno le altre. Gli agenti Servizi
-e Avvio non hanno nessuna azione sicura: possono solo proporre.
+e Avvio non hanno nessuna azione sicura: possono solo proporre. Pulizia, Prestazioni e Integrità ne hanno una a testa.
 
 ## Le strade possibili
 
@@ -85,7 +85,7 @@ queste cose sono vere:
 1. è classificata sicura nel catalogo;
 2. ha una verifica prima/dopo;
 3. si può annullare, oppure non c'è niente da annullare (file temporanei);
-4. non riguarda updater, helper o programmi di terzi;
+4. non riguarda updater, helper o programmi di terzi, e non installa aggiornamenti di Windows, app o driver;
 5. il suo agente è impostato su "Fa le cose sicure";
 6. nessuna condizione "evita quando" è vera adesso;
 7. le tue regole la permettono (approvazioni, finestra di manutenzione).
@@ -148,7 +148,7 @@ numeri di serie, e ti mostra un esempio esatto di quello che partirà. Un tetto 
  ▸ Servizi      Fermare un programma di aggiornamento  Toglie qualcosa · chiede sempre
 
  AGENTI                               Spento  |  Propone  |  Fa le cose sicure
- Pulizia            91                                        ●
+ Archiviazione      91                                        ●
  Servizi            78                             ●     (nessuna azione sicura)
 ```
 
@@ -183,8 +183,8 @@ decidono, finiscono. Dopo l'aggiornamento sono tutti spenti finché non premi **
 
 ## In quanti passi
 
-1. **2.27** – motore, coordinatore, supervisore, pagina Agenti; playbook di Pulizia, Rete e Sicurezza (le aree con più azioni
-   sicure già verificabili).
+1. **2.27** – motore, coordinatore, supervisore, pagina Agenti; playbook di Archiviazione, Rete e Sicurezza: hanno 14 delle 17
+   azioni sicure già verificabili.
 2. **2.28** – gli altri sei playbook, e le verifiche che mancano alle 13 azioni sicure che oggi non ne hanno.
 3. **2.29** – consigliere: modelli locali, poi esterni.
 4. **2.30** – livello per più PC.

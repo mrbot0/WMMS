@@ -64,6 +64,7 @@ def status() -> dict:
 
 def install(python: str, script: str, port: int) -> dict:
     """Needs administrator rights and the protected installation (Program Files), like the schedules."""
+    scheduler.ensure_protected(python, script)
     with scheduler.task_file(task_xml(python, script, port)) as percorso:
         r = _schtasks("/Create", "/TN", TASK, "/XML", percorso, "/F")
     if r.returncode != 0:
