@@ -161,6 +161,19 @@ class Tasks(unittest.TestCase):
                 self.assertRaises(PermissionError, os.rename, vera, Path(nome) / "moved")
             os.rmdir(collegata)
 
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_a_folder_that_windows_would_read_as_another(self):
+        """A folder called "Temp." can be made on purpose; without its dot it is a different one, chosen by somebody else."""
+        with tempfile.TemporaryDirectory() as nome:
+            strana = "\\\\?\\" + os.path.join(os.path.realpath(nome), "Temp.")
+            os.mkdir(strana)
+            try:
+                with open(strana + "\\task.xml", "wb") as file:
+                    self.assertRaises(RuntimeError, scheduler._real_path, file)
+            finally:
+                os.remove(strana + "\\task.xml")
+                os.rmdir(strana)
+
     def test_the_background_agent_too_needs_a_protected_program(self):
         with mock.patch.object(scheduler, "unprotected_paths", return_value=[PY]), mock.patch.object(service, "_schtasks") as comando, \
                 self.assertRaises(scheduler.UnprotectedProgram):
@@ -388,6 +401,12 @@ class Start(unittest.TestCase):
                     mock.patch.object(self.cli.subprocess, "call", return_value=0) as chiama:
                 self.assertEqual(self.cli.main(["--no-browser"]), 0)
             self.assertEqual(chiama.call_count, chiamate)
+
+    def test_the_modules_of_powershell_7_stay_out(self):
+        buone = [r"C:\Users\a\Documents\WindowsPowerShell\Modules", r"C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules", r"D:\Tools\Modules"]
+        sette = [r"C:\Users\a\Documents\PowerShell\Modules", r"C:\Program Files\PowerShell\Modules", r"c:\program files\powershell\7\Modules"]
+        self.assertEqual(self.cli.windows_powershell_modules(";".join(sette + buone)), ";".join(buone))
+        self.assertIn("PSModulePath", Package.PS1)
 
     def test_words_exist_in_both_languages(self):
         self.assertEqual(set(setup.WORDS["it"]), set(setup.WORDS["en"]))

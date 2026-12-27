@@ -9,6 +9,9 @@
 #>
 param([string]$Out = "", [string]$Lang = "", [switch]$Find, [switch]$Pause)
 
+# Started from PowerShell 7, its modules would come before the ones of Windows PowerShell and would not load here.
+$env:PSModulePath = ($env:PSModulePath -split ";" | Where-Object { "$_\" -notlike "*\PowerShell\*" }) -join ";"
+
 $Version = "3.12.10"
 $Url = "https://www.python.org/ftp/python/$Version/python-$Version-amd64.exe"
 $Sha256 = "67b5635e80ea51072b87941312d00ec8927c4db9ba18938f7ad2d27b328b95fb"

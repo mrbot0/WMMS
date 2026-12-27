@@ -4,6 +4,8 @@
 #>
 param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Logs)
 $ErrorActionPreference = "Stop"
+$Logs = [IO.Path]::GetFullPath($Logs, $PWD.Path)  # the uninstaller works from another folder
+$Setup = [IO.Path]::GetFullPath($Setup, $PWD.Path)
 if ($env:GITHUB_ACTIONS -ne "true") { throw "Only on a GitHub runner: this script uninstalls Python and the console of the PC it runs on." }
 New-Item -ItemType Directory $Logs -Force | Out-Null
 $app = "$env:ProgramFiles\WindowsMaintenanceManager"
@@ -62,6 +64,10 @@ if ($script:run.ExitCode) {
   throw "Nothing was installed: the logs say why."
 }
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python was downloaded and installed for all users"
+# How Windows PowerShell reads the permissions when its parent was started by PowerShell 7, like this script is.
+$read = 'import os, subprocess; run = lambda e: subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Acl $env:windir).Owner"], capture_output=True, text=True, env=e); r = run(dict(os.environ)); print("   with the modules of PowerShell 7:", r.stdout.strip(), r.stderr.strip()[:200].replace(chr(10), " ")); e = dict(os.environ); e.pop("PSModulePath", None); r = run(e); print("   without:", r.stdout.strip(), r.stderr.strip()[:200])'
+Set-Content "$Logs\read.py" $read
+& "$env:ProgramFiles\Python312\python.exe" "$Logs\read.py"
 Check ((Get-Content "$app\python.path" -ErrorAction SilentlyContinue) -eq "$env:ProgramFiles\Python312\python.exe") "the Python of every start is recorded"
 $settings = Get-Content "$app\dati\app_settings.json" -Raw -ErrorAction SilentlyContinue
 Check ($settings -match '"console_lang": "it"') "the language of the setup is the one of the console"
@@ -111,7 +117,7 @@ Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python is back"
 Write-Host "`n5. Uninstallation with the console open"
 $uninstall = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$Logs\5-uninstall.log`"" -PassThru -Wait
 Start-Sleep 3
-Check ($uninstall.ExitCode -eq 0) "the uninstaller ends well"
+Check ($uninstall.ExitCode -eq 0) "the uninstaller ends well ($($uninstall.ExitCode))"
 Check ($null -eq (Get-Info)) "the console is closed"
 Check (-not (Test-Path "$app\wmm") -and -not (Test-Path "$app\wmm.py") -and -not (Test-Path "$app\python.path")) "the program is gone"
 Check (Test-Path "$app\dati\wmm.db") "the data stays, nobody asked to delete it"

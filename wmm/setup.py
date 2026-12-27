@@ -199,7 +199,7 @@ def repair(python: str, script: str, log: Callable[[str], None] = print) -> int:
     if not rotte:
         return 0
     if scheduler.unprotected_paths(scheduler.protected_targets(python, script)):
-        log(f"{len(rotte)} scheduled tasks point to a Python or a folder that is gone: use Settings › This agent › Fix automatically.")
+        log(f"{len(rotte)} scheduled tasks point to a Python or a folder that is gone: use Settings > This agent > Fix automatically.")
         return 0
     fatte = 0
     for nome, xml in rotte:
@@ -226,7 +226,7 @@ def after(root: Path, lang: str = "", autostart: bool = False, log: Callable[[st
         log("Warning: the permissions of the installation folder could not be fully reset.")
     codice = READY
     if scheduler.unprotected_paths(scheduler.python_paths(sys.executable)):
-        log(f"Warning: {sys.executable} can be changed by standard users: schedules stay off until Settings › This agent › Fix automatically.")
+        log(f"Warning: {sys.executable} can be changed by standard users: schedules stay off until Settings > This agent > Fix automatically.")
         codice = 1
     else:
         runtime.record(root, sys.executable)

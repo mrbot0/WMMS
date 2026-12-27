@@ -264,10 +264,10 @@ def _real_path(file) -> str:
     testo = ctypes.create_unicode_buffer(32768)
     if not leggi(msvcrt.get_osfhandle(file.fileno()), testo, len(testo), 0):
         raise ctypes.WinError(ctypes.get_last_error())
-    percorso = testo.value
-    if percorso.startswith("\\\\?\\UNC\\"):
-        raise RuntimeError("The temporary folder is on another PC: the task was not registered.")
-    return percorso[4:] if percorso.startswith("\\\\?\\") else percorso
+    percorso = testo.value[4:] if testo.value.startswith("\\\\?\\") else testo.value
+    if os.path.abspath(percorso) != percorso or percorso.startswith("UNC\\"):  # "Temp." is another folder for who reads it: Windows drops the dot
+        raise RuntimeError("The temporary folder cannot be used safely: the task was not registered.")
+    return percorso
 
 
 @contextlib.contextmanager

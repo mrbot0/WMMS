@@ -105,6 +105,12 @@ def go_hidden() -> None:
         subprocess.Popen.__init__ = senza_finestra
 
 
+def windows_powershell_modules(percorsi: str) -> str:
+    """PSModulePath without the folders of PowerShell 7. Whoever starts the console from there passes them on, and Windows
+    PowerShell then loads the wrong copy of its own modules: the permissions, for example, can no longer be read."""
+    return os.pathsep.join(p for p in percorsi.split(os.pathsep) if "\\powershell\\" not in p.lower() + "\\")
+
+
 def tell(testo: str) -> None:
     """What stops a start: on the console, and in a dialog when there is no console to read."""
     print(testo)
@@ -308,6 +314,8 @@ def socket_hostname() -> str:
 def main(argomenti: Optional[Sequence[str]] = None) -> int:
     global FIXED_PORT
     opzioni = build_parser().parse_args(argomenti)
+    if os.environ.get("PSModulePath"):
+        os.environ["PSModulePath"] = windows_powershell_modules(os.environ["PSModulePath"])
     if opzioni.before_setup or opzioni.after_setup or opzioni.before_uninstall:  # the setup reads their exit code
         from wmm import setup
         if hasattr(sys.stdout, "reconfigure"):
