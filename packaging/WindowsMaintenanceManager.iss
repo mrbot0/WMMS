@@ -272,6 +272,15 @@ begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
 end;
 
+{ An update keeps the language in use (wmm/setup.py), whatever the language of this setup is. }
+function LanguageInUse(): Boolean;
+var
+  Settings: AnsiString;
+begin
+  Result := LoadStringFromFile(ExpandConstant('{app}\dati\app_settings.json'), Settings) and
+    ((Pos('"console_lang": "it"', String(Settings)) > 0) or (Pos('"console_lang": "en"', String(Settings)) > 0));
+end;
+
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
   if Python = '' then
@@ -281,7 +290,8 @@ begin
     Result := Result + FmtMessage(CustomMessage('PythonOk'), [Python])
   else
     Result := Result + CustomMessage('PythonMissing');
-  Result := Result + NewLine + NewLine + CustomMessage('LanguageOk');
+  if not LanguageInUse() then
+    Result := Result + NewLine + NewLine + CustomMessage('LanguageOk');
   if MemoTasksInfo <> '' then
     Result := Result + NewLine + NewLine + MemoTasksInfo;
 end;

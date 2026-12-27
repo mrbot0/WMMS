@@ -185,8 +185,9 @@ def mended(xml: str, python: str, script: str, exists: Callable[[str], bool] = o
     if exists(interprete) and os.path.normcase(vecchio.group(1)) == os.path.normcase(script):
         return None
     # Always the Python that was checked, even when the other one is still there: nobody looked at who can change that.
-    senza = os.path.join(os.path.dirname(python), "pythonw.exe")
-    interprete = senza if os.path.basename(interprete).lower() == "pythonw.exe" and exists(senza) else python
+    # With or without a window as before, whichever of the two is running now.
+    gemello = os.path.join(os.path.dirname(python), "pythonw.exe" if os.path.basename(interprete).lower() == "pythonw.exe" else "python.exe")
+    interprete = gemello if exists(gemello) else python
     nuovi = unescape(argomenti.group(1), {"&quot;": '"'}).replace(vecchio.group(1), script)
     xml = xml.replace(comando.group(0), f"<Command>{escape(interprete)}</Command>").replace(argomenti.group(0), f"<Arguments>{escape(nuovi)}</Arguments>")
     return re.sub(r"<WorkingDirectory>.*?</WorkingDirectory>", lambda m: f"<WorkingDirectory>{escape(os.path.dirname(script))}</WorkingDirectory>", xml, flags=re.S)

@@ -141,7 +141,7 @@ def free_port(port: int) -> int:
     return altra
 
 
-def put_in_order(port: int) -> None:
+def put_in_order() -> None:
     """At the start of the installed copy: its tasks and its version in Windows, in the background (wmm/setup.py)."""
     import threading
 
@@ -266,7 +266,7 @@ def serve(port: int, preview: bool, open_browser: bool) -> int:
     agent.start_speed()  # the slowdown recorder and the programs linked to a profile (2.20)
     agent.start_net()  # shuts a port left open by the speed test between two PCs (2.21)
     if agent.admin and not preview and same_folder(installed_target(), ROOT):
-        put_in_order(agent.port)
+        put_in_order()
     agent.start_help()  # goes on counting the time of use, only if somebody turned it on (2.23)
     if open_browser:
         webbrowser.open(indirizzo)

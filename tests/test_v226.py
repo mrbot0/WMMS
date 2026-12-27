@@ -129,7 +129,8 @@ class Tasks(unittest.TestCase):
         nuovo = setup.mended(self.xml(OLD), PY, SCRIPT, self.exists)
         self.assertIn(f"<Command>{PYW}</Command>", nuovo)
         self.assertEqual(nuovo, self.xml(PYW))  # nothing else changes
-        self.assertIn(f"<Command>{PY}</Command>", setup.mended(self.xml(OLD.replace("pythonw", "python")), PY, SCRIPT, self.exists))
+        for adesso in (PY, PYW):  # a hidden start runs with pythonw.exe
+            self.assertIn(f"<Command>{PY}</Command>", setup.mended(self.xml(OLD.replace("pythonw", "python")), adesso, SCRIPT, self.exists))
 
     def test_a_program_that_moved(self):
         nuovo = setup.mended(self.xml(PYW, r"D:\Tools & co\WMM\wmm.py"), PY, SCRIPT, self.exists)
