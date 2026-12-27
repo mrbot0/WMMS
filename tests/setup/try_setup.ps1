@@ -64,10 +64,6 @@ if ($script:run.ExitCode) {
   throw "Nothing was installed: the logs say why."
 }
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python was downloaded and installed for all users"
-# How Windows PowerShell reads the permissions when its parent was started by PowerShell 7, like this script is.
-$read = 'import os, subprocess; run = lambda e: subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Acl $env:windir).Owner"], capture_output=True, text=True, env=e); r = run(dict(os.environ)); print("   with the modules of PowerShell 7:", r.stdout.strip(), r.stderr.strip()[:200].replace(chr(10), " ")); e = dict(os.environ); e.pop("PSModulePath", None); r = run(e); print("   without:", r.stdout.strip(), r.stderr.strip()[:200])'
-Set-Content "$Logs\read.py" $read
-& "$env:ProgramFiles\Python312\python.exe" "$Logs\read.py"
 Check ((Get-Content "$app\python.path" -ErrorAction SilentlyContinue) -eq "$env:ProgramFiles\Python312\python.exe") "the Python of every start is recorded"
 $settings = Get-Content "$app\dati\app_settings.json" -Raw -ErrorAction SilentlyContinue
 Check ($settings -match '"console_lang": "it"') "the language of the setup is the one of the console"
@@ -125,6 +121,23 @@ Check (-not (Get-TaskXml)) "the tasks are gone"
 Check (-not (Test-Path "$env:PUBLIC\Desktop\Windows Maintenance Manager.lnk")) "the shortcuts are gone"
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python stays: other programs may use it"
 
+Write-Host "`n6. Pictures of the setup, for who reads the result"
+function Save-Screen([string]$Name) {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = [Drawing.Bitmap]::new($area.Width, $area.Height)
+  [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+  $picture.Save("$Logs\$Name.png")
+}
+function Close-Setup { Get-Process | Where-Object { $_.Path -eq $Setup -or $_.Name -like "WindowsMaintenanceManager-Setup*" } | Stop-Process -Force; Start-Sleep 1 }
+try {
+  Remove-Python
+  Start-Process $Setup; Start-Sleep 5; Save-Screen "a-language"; Close-Setup
+  Start-Process $Setup -ArgumentList "/LANG=italian"; Start-Sleep 5; Save-Screen "b-choices"
+  [Windows.Forms.SendKeys]::SendWait("%a"); Start-Sleep 3; Save-Screen "c-ready"; Close-Setup
+} catch { Write-Host "No pictures: $_" }
+
 if (Test-Path "$app\dati\wmm-console.log") { Copy-Item "$app\dati\wmm-console.log" $Logs }
 if ($script:bad) { Write-Host "`n$($script:bad) checks failed"; exit 1 }
 Write-Host "`nEverything works."
+exit 0  # not the code of the last program asked
