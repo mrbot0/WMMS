@@ -239,7 +239,8 @@ def phone_server(telefoni: Phones, porta: int, riassunto: Callable[[], dict], pr
                 self._json(403, {"error": "Only the local network."})
                 return
             if self.path in ("/", "/index.html"):
-                self._send(200, (WEB / "phone.html").read_bytes(), "text/html; charset=utf-8")
+                from ..server.routes226 import dress
+                self._send(200, dress((WEB / "phone.html").read_text(encoding="utf-8"), telefoni.path.parent).encode("utf-8"), "text/html; charset=utf-8")
                 return
             if self.path in SCRIPTS:
                 self._send(200, SCRIPTS[self.path].read_bytes(), "application/javascript; charset=utf-8")

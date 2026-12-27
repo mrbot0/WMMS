@@ -145,6 +145,7 @@ window.SEARCH_INDEX = { tabs: [
   ["channels", "Also alert the users of these roles (at their own e-mail and Telegram)"],
   ["app", "Organization name"],
   ["app", "Name of this PC in alerts"],
+  ["app", "Language of this PC"],
   ["app", "Language of new users"],
   ["app", "Port of the console (0 = 8765)"],
   ["app", "Check for a new version when the console opens"],

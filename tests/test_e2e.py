@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests import test_api, test_apps
-from wmm.agent import apps, updater
+from wmm.agent import apps, appsettings, updater
 
 SCRIPT = Path(__file__).parent / "e2e" / "console_check.js"
 I18N_SCRIPT = Path(__file__).parent / "e2e" / "i18n_check.js"
@@ -24,6 +24,7 @@ PRIVACY_SCRIPT = Path(__file__).parent / "e2e" / "privacy_check.js"
 SUPPORT_SCRIPT = Path(__file__).parent / "e2e" / "support_check.js"
 NAVIGATION_SCRIPT = Path(__file__).parent / "e2e" / "navigation_check.js"
 EVERYONE_SCRIPT = Path(__file__).parent / "e2e" / "everyone_check.js"
+LANGUAGE_SCRIPT = Path(__file__).parent / "e2e" / "language_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -135,6 +136,7 @@ class Console(unittest.TestCase):
             finto.start()
             self.addCleanup(finto.stop)
         test_api.ApiTests.setUp(self)
+        appsettings.save(self.agent.data_dir, {"console_lang": "en"})  # or every page would wait for the answer of the first start (2.26)
         # GitHub answers few questions per hour: the pages of these tests do not ask it.
         finto = mock.patch.object(updater, "check", return_value={"available": False, "current": "0", "latest": None, "reason": "The project has no release yet."})
         finto.start()
@@ -167,7 +169,7 @@ class Console(unittest.TestCase):
 
     def test_critical_flows(self):
         """2.11: sign-in, what a role sees, a run that needs approval, the decision, users and clients (accounts on)."""
-        from wmm.agent import accounts as A, actions as azioni, appsettings
+        from wmm.agent import accounts as A, actions as azioni
         self.agent.preview = True
         conti = self.agent.accounts
         conti.setup("admin", "Adm1n!Flows2026")
@@ -460,6 +462,22 @@ class Console(unittest.TestCase):
         server, codice, corse = phone_console(self)
         self.everyone("phone", f"http://127.0.0.1:{server.server_address[1]}", codice)
         self.assertEqual(corse, [(["network.flush_dns"], "ticket 12")])
+
+    def language(self, parte):
+        appsettings.save(self.agent.data_dir, {"console_lang": ""})
+        r = subprocess.run(["node", str(LANGUAGE_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token, parte], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+
+    def test_language_first_start(self):
+        """2.26: the language is asked once, before anything else, and holds for every browser."""
+        self.agent.preview = True
+        self.programs()
+        self.language("first")
+
+    def test_language_before_the_sign_in(self):
+        self.agent.accounts.setup("admin", "Adm1n!Lingua2026")
+        self.language("signin")
 
     def test_italian_is_complete(self):
         """2.11: every page and tab in Italian; English sentences on screen must be in the baseline (which only shrinks)."""

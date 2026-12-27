@@ -236,7 +236,9 @@ class AccountsHandler:
                          "roles": [{"id": r["id"], "name": r["name"]} for r in self._acc.roles()], "hostname": self.agent.hostname})
 
     def app_settings_put(self, query):
-        self._json(200, {"values": self._call(appsettings.save, self.agent.data_dir, self._body(), self._acc)})
+        valori = self._call(appsettings.save, self.agent.data_dir, self._body(), self._acc)
+        self.agent.speak()
+        self._json(200, {"values": valori})
 
     def app_settings_reset(self, query):
         self._json(200, {"values": self._call(appsettings.reset, self.agent.data_dir, str(self._body().get("section", "")))})

@@ -12,6 +12,14 @@ SPEC.loader.exec_module(cli)
 
 
 class Startup(unittest.TestCase):
+    def setUp(self):
+        # Never the console installed on this PC: these would ask it, close it, or change its tasks.
+        from wmm import setup
+        for nome, risposta in (("ask", None), ("before", 0), ("after", 0), ("remove", 0), ("repair", 0), ("show_version", False)):
+            finto = mock.patch.object(setup, nome, return_value=risposta)
+            finto.start()
+            self.addCleanup(finto.stop)
+
     def test_declined_uac_opens_read_only_console(self):
         with mock.patch.object(cli.core, "is_admin", return_value=False), \
                 mock.patch.object(cli, "restart_as_admin", return_value=False), \

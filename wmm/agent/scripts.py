@@ -10,7 +10,6 @@ import os
 import re
 import secrets
 import subprocess
-import tempfile
 import threading
 import time
 from datetime import datetime
@@ -314,13 +313,8 @@ class ScriptLibrary:
             if self.unprotected([str(self.folder), str(self.path(voce))]):
                 raise ScriptError("Scheduled scripts run as SYSTEM, so the scripts folder must not be writable by standard users. "
                                   "Use Settings › This agent › Fix automatically (protected installation) first.")
-            descrittore, file = tempfile.mkstemp(suffix=".xml", prefix="wmm-script-")
-            try:
-                with os.fdopen(descrittore, "w", encoding="utf-16") as uscita:
-                    uscita.write(task_xml(script_id, str(self.path(voce)), piano))
+            with scheduler.task_file(task_xml(script_id, str(self.path(voce)), piano)) as file:
                 risultato = _schtasks("/Create", "/F", "/TN", TASK_PREFIX + script_id, "/XML", file)
-            finally:
-                os.remove(file)
             if risultato.returncode != 0:
                 raise ScriptError("Task Scheduler refused the schedule: " + risultato.stdout.decode("oem", "replace").strip())
             voce["schedule"] = piano

@@ -8,6 +8,7 @@ next to the program so that every start of the console uses it."""
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ MIN_VERSION = (3, 9)
 WINGET_ID = "Python.Python.3.12"
 INSTALLER_VERSION = "3.12.10"
 INSTALLER_URL = f"https://www.python.org/ftp/python/{INSTALLER_VERSION}/python-{INSTALLER_VERSION}-amd64.exe"
+INSTALLER_SHA256 = "67b5635e80ea51072b87941312d00ec8927c4db9ba18938f7ad2d27b328b95fb"  # also in wmm/prepare.ps1 and in the setup
 INSTALLER_SIGNER = "Python Software Foundation"
 INSTALLER_ARGS = ("/quiet", "InstallAllUsers=1", "PrependPath=0", "Include_test=0", "Include_launcher=0", "Shortcuts=0")
 PER_USER_MARKERS = ("\\appdata\\", "\\windowsapps\\")
@@ -145,6 +147,11 @@ def signature_ok(path: str, log: Log) -> bool:
     return stato == "Valid" and INSTALLER_SIGNER in firmatario
 
 
+def hash_ok(path: str) -> bool:
+    with open(path, "rb") as file:
+        return hashlib.sha256(file.read()).hexdigest() == INSTALLER_SHA256
+
+
 def install_from_python_org(log: Log, environ: Mapping[str, str] = os.environ) -> bool:
     cartella = tempfile.mkdtemp(prefix="wmm-python-")
     file = os.path.join(cartella, os.path.basename(INSTALLER_URL))
@@ -155,6 +162,9 @@ def install_from_python_org(log: Log, environ: Mapping[str, str] = os.environ) -
                 shutil.copyfileobj(risposta, uscita)
         except OSError as errore:
             log(f"  Download failed: {errore}")
+            return False
+        if not hash_ok(file):
+            log("  The installer is not the one published by python.org: it is not run.")
             return False
         if not signature_ok(file, log):
             log("  The installer signature is not valid: it is not run.")

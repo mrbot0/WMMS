@@ -40,12 +40,20 @@ def _path(data_dir: Path) -> Path:
     return Path(data_dir) / "digest.json"
 
 
-def settings(data_dir: Path) -> dict:
+def _saved(data_dir: Path) -> dict:
     try:
         dati = json.loads(securestore.read_text(_path(data_dir)))
     except (OSError, ValueError):
-        dati = {}
-    return {"lang": dati.get("lang") if dati.get("lang") in TEXT else "it", "last_sent": dati.get("last_sent")}
+        return {}
+    return dati if isinstance(dati, dict) else {}
+
+
+def settings(data_dir: Path) -> dict:
+    """The language of the report: its own when somebody picked one, else the language of this PC (2.26)."""
+    from . import appsettings
+    dati = _saved(data_dir)
+    lingua = dati.get("lang") if dati.get("lang") in TEXT else appsettings.load(data_dir)["console_lang"] or "it"
+    return {"lang": lingua, "last_sent": dati.get("last_sent")}
 
 
 def save_settings(data_dir: Path, lang) -> dict:
@@ -162,8 +170,7 @@ def send(data_dir: Path, store=None, machine_id: Optional[str] = None, host: str
     notificatore = notify.for_data_dir(data_dir)
     esiti = (sender or notificatore.send)(titolo, testo)
     if any(v == "ok" for v in esiti.values()):
-        impostazioni["last_sent"] = dati["end"]
-        securestore.write_text(_path(data_dir), json.dumps(impostazioni), encoding="utf-8")
+        securestore.write_text(_path(data_dir), json.dumps(dict(_saved(data_dir), last_sent=dati["end"])), encoding="utf-8")
     return {"title": titolo, "text": testo, "channels": esiti, "sent": any(v == "ok" for v in esiti.values())}
 
 

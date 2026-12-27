@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
-from pathlib import Path
 from xml.sax.saxutils import escape
+
+from . import scheduler
 
 TASK = r"\Windows Maintenance Manager\Background agent"
 
@@ -64,16 +64,12 @@ def status() -> dict:
 
 def install(python: str, script: str, port: int) -> dict:
     """Needs administrator rights and the protected installation (Program Files), like the schedules."""
-    with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False, encoding="utf-16") as f:
-        f.write(task_xml(python, script, port))
-        percorso = f.name
-    try:
+    scheduler.ensure_protected(python, script)
+    with scheduler.task_file(task_xml(python, script, port)) as percorso:
         r = _schtasks("/Create", "/TN", TASK, "/XML", percorso, "/F")
-        if r.returncode != 0:
-            raise OSError((r.stderr or r.stdout).strip()[-300:] or "Task Scheduler refused the task")
-        _schtasks("/Run", "/TN", TASK)
-    finally:
-        Path(percorso).unlink(missing_ok=True)
+    if r.returncode != 0:
+        raise OSError((r.stderr or r.stdout).strip()[-300:] or "Task Scheduler refused the task")
+    _schtasks("/Run", "/TN", TASK)
     return status()
 
 

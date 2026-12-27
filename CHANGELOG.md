@@ -3,6 +3,34 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.26.0 — 2026-12-27
+
+**The language at the first start, and a setup that takes care of everything.**
+
+- **Language** (`language226.js`, `routes226.py`): the first page asks English or Italian, with the language of Windows
+  already selected. The answer is the language of this PC: pages, phone, alerts, scheduled report, icon next to the clock and
+  new users follow it, unless they have a language of their own. Settings › App › Language of this PC changes it.
+- **Setup** (`packaging/WindowsMaintenanceManager.iss`, `wmm/setup.py`), in English and Italian. It lists what the PC needs,
+  finds a Python installed for all users or downloads it from python.org, tries the new version aside, closes the open
+  console, installs, mends the scheduled tasks and opens the console. A maintenance in progress, a Python that cannot be
+  installed or a version that does not work here stop it before anything changes. The language chosen in it is the one of
+  the console.
+- **Every start** (`start_wmm.bat`, `wmm/prepare.ps1`): when the recorded Python no longer works it looks for another one, or
+  installs it. The installer runs only with the checksum written in the program and the signature of the Python Software
+  Foundation. The installed copy then registers again the tasks that point to a Python or a folder that is gone, only when
+  standard users can change neither.
+- A second start shows the console that is already open. When another program holds the port, the console takes a free one;
+  the check after an update still waits for its own port.
+- The shortcuts have an icon (`wmm/wmm.ico`, drawn by `tools/make_icon.py`) and no black window. A hidden start that cannot
+  go on says why in a message.
+- **Uninstallation** ends the consoles and removes tasks, firewall rules, decoy files and shortcuts. History and settings
+  stay unless you say otherwise; Python stays too.
+- **Safer tasks**: the file with the definition of a task is held and read again while Task Scheduler reads it, for the
+  schedules, the start at sign-in, the scripts and the background agent. A console that is already open is recognised by its
+  process, written in the protected folder, not by what answers on the port.
+- A new job on GitHub removes Python from a Windows, then installs, starts, updates, repairs and uninstalls for real
+  (`tests/setup/try_setup.ps1`).
+
 ## 2.25.1 — 2026-12-26
 
 **The cards of a page, fixed: they move and resize without breaking it.**

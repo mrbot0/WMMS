@@ -225,7 +225,8 @@
       var s = r.values, ro = readOnly();
       box.innerHTML = UI.card("Organization", '<div class="form"><div class="form-row"><label>Organization name<input data-s="org_name" maxlength="60" value="' + esc(s.org_name) + '"><span class="hint">On the sign-in screen and in alerts.</span></label>' +
           '<label>Name of this PC in alerts<input data-s="pc_label" maxlength="60" value="' + esc(s.pc_label) + '" placeholder="' + esc(r.hostname) + '"></label></div>' +
-          '<label>Language of new users<select data-s="default_user_lang"><option value="it"' + (s.default_user_lang === "it" ? " selected" : "") + '>Italiano</option><option value="en"' + (s.default_user_lang === "en" ? " selected" : "") + ">English</option></select></label></div>") +
+          '<div class="form-row"><label>Language of this PC<select data-s="console_lang"><option value="">Ask at the next start</option><option value="it"' + (s.console_lang === "it" ? " selected" : "") + '>Italiano</option><option value="en"' + (s.console_lang === "en" ? " selected" : "") + '>English</option></select><span class="hint">The console in every browser, the phone and the icon next to the clock.</span></label>' +
+          '<label>Language of new users<select data-s="default_user_lang"><option value="it"' + (s.default_user_lang === "it" ? " selected" : "") + '>Italiano</option><option value="en"' + (s.default_user_lang === "en" ? " selected" : "") + ">English</option></select></label></div></div>") +
         UI.card("Console", '<div class="form">' + num("console_port", s.console_port, "Port of the console (0 = 8765)", 0, 65535, "Used at the next start, unless --port is given.") +
           check("update_check_on_start", s.update_check_on_start, "Check for a new version when the console opens") + "</div>") +
         UI.card("Proxy", '<div class="form"><label>Proxy for internet connections<input data-s="proxy_url" value="' + esc(s.proxy_url) + '" placeholder="http://proxy.company.local:8080"><span class="hint">Updates, catalogs, Telegram, webhooks, VirusTotal and the assistant use it. E-mail connects directly.</span></label>' +
@@ -242,7 +243,9 @@
         box.querySelectorAll("[data-s]").forEach(function (i) { v[i.getAttribute("data-s")] = i.value; });
         box.querySelectorAll("[data-k]").forEach(function (i) { v[i.getAttribute("data-k")] = i.checked; });
         v.console_port = Number(box.querySelector('[data-n="console_port"]').value) || 0;
-        saveApp(v).then(function () { app(box); }, function () {});
+        saveApp(v).then(function () {
+          if (v.console_lang && I18N.choice() === "auto" && v.console_lang !== I18N.lang()) API.reload(); else app(box);
+        }, function () {});
       };
       box.onchange = function (e) { if (e.target.getAttribute("data-k") === "offline") box.querySelectorAll('[data-k^="allow_"]').forEach(function (i) { i.disabled = e.target.checked; }); };
     }, function (e) { box.innerHTML = UI.errorBox(e); });

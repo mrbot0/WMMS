@@ -103,7 +103,7 @@
 
           appearance: UI.card("Language and theme", '<div class="form">' +
             "<label>Language" + group("lang", [["auto", "Automatic"], ["en", "English"], ["it", "Italiano"]], window.I18N ? I18N.choice() : "auto") +
-            '<span class="hint">Automatic follows the browser language. Data, paths and program names stay as Windows writes them.</span></label>' +
+            '<span class="hint">For this browser only. Automatic follows the language of this PC, chosen in the App tab. Data, paths and program names stay as Windows writes them.</span></label>' +
             check("tech-words", !Words.on(), "Show technical names", "The tools go by simple names: the technical one shows when you point at the name, in the details and in the search. Turn this on to see it everywhere.") +
             "<label>Theme" + group("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], theme) + "</label>" +
             "<label>Animations" + group("fx", [["fun", "Fun"], ["subtle", "Subtle"], ["off", "Off"]], FX.level()) +

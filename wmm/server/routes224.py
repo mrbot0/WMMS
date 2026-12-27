@@ -83,8 +83,9 @@ class AgentNav:
 
     def start_tray(self, crea: Callable[..., tray.Tray] = tray.Tray) -> None:
         """Called by wmm.py for a console that a person has on the desktop, not by the tests."""
+        agente: Any = self
         if not as_system():
-            self._tray = crea(self.tray_status, self.tray_do)
+            self._tray = crea(self.tray_status, self.tray_do, appsettings.load(agente.data_dir)["console_lang"] or None)
             self.tray_sync()
 
     def tray_status(self) -> dict:

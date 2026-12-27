@@ -113,20 +113,26 @@ There are **209 fixes**, which change something, and **160 reports**, which only
 | Requirement | Notes |
 |---|---|
 | Windows 10 or 11 | PowerShell 5.1, included in Windows |
-| Python 3.9 or newer | Standard library only. Install it **for all users** if you want schedules |
+| Python 3.9 or newer | Standard library only. The setup and the launcher install it for all users when it is missing |
 | Administrator rights | Needed to apply fixes; without them the console is read-only |
 | A modern browser | Edge or Chrome |
 
-1. Copy the folder to the PC, or clone this repository.
-2. Double-click **`start_wmm.bat`**.
+**With the setup**, `WindowsMaintenanceManager-Setup-<version>.exe` (built for every release; `tools/build_installer.ps1`
+makes one by hand):
 
-The launcher:
-1. checks Python;
-2. installs or updates the protected copy in `C:\Program Files\WindowsMaintenanceManager` (UAC prompt);
-3. runs the health check;
-4. opens the console.
+1. choose the language, which is also the one of the console;
+2. the setup shows what the PC needs and downloads Python from python.org if it is missing;
+3. it closes an open console, installs in `C:\Program Files\WindowsMaintenanceManager` and opens the console.
 
-A signed `WindowsMaintenanceManager-Setup-<version>.exe` is also in every release.
+Nothing changes when a maintenance is in progress or the new version does not work on this PC. For a silent installation:
+`/VERYSILENT /LANG=italian /TASKS="desktopicon,autostart" /LOG=setup.log`. Without `/LANG` the console asks the language at
+its first start.
+
+**From the folder**: copy it to the PC, or clone this repository, and double-click **`start_wmm.bat`**. It finds or installs
+Python, installs or updates the protected copy in Program Files (UAC prompt), runs the health check and opens the console.
+
+Every start repeats these checks: if Python was removed it is installed again, and scheduled tasks that pointed to it are
+mended.
 
 To look around without changing anything:
 
@@ -283,10 +289,11 @@ The console uses a local JSON API (`/api/v1/…`). Scripts and integrations call
 ## Architecture
 
 ```
-start_wmm.bat            launcher: Python check, installation, start
+start_wmm.bat            launcher: finds or installs Python, installation, start (--hidden: no window)
 wmm.py                   entry point (console, installation, schedules, background agent)
 ottimizza_pc.py          original maintenance engine, reused by the suite
 wmm/
+  prepare.ps1, setup.py    finds or installs Python; what setup, starts and uninstallation put in order
   agent/                 the work on the PC
     actions.py           catalog of the 370 tools, playbooks
     collectors.py, inventory.py   data of the areas; advisor.py scores and recommendations
@@ -321,7 +328,8 @@ On GitHub every change goes through:
 - the permission matrix on every route;
 - browser tests (every page, the Italian text, the sign-in and approval flows);
 - lint and types;
-- the MSI build.
+- the MSI build;
+- the setup, used for real on a Windows without Python: installation, start, update, repair, removal.
 
 `main` accepts only changes whose checks are green.
 
@@ -331,8 +339,8 @@ The tests use temporary folders and mock PowerShell, Task Scheduler and the regi
 
 | Problem | Fix |
 |---|---|
-| *Python was not found* | Install Python 3.9 or newer from python.org, with *Add python.exe to PATH* |
-| *Port 8765 is already in use* | Another console is open: close it, or start with `--port 9000` |
+| *Python was not installed* | Without internet, install Python 3.9 or newer from python.org choosing *for all users*, then start again |
+| The address is not `127.0.0.1:8765` | Another program uses that port: the console took a free one. Choose yours in Settings › App |
 | *This window is not connected* | Click **Request access** and answer **Yes** on the desktop of the PC, or open the link printed in the WMM window |
 | *Read-only* | Click **Restart as administrator** and approve UAC |
 | Schedules refused | Run from Program Files and install Python for all users (see the health check in Settings) |
