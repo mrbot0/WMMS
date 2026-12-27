@@ -1,0 +1,4 @@
+# cmd.exe loses the labels of a batch file with bare line feeds, whatever system checks it out
+*.bat text eol=crlf
+wmm/prepare.ps1 text eol=crlf
+*.ico binary

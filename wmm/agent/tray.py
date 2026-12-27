@@ -116,16 +116,17 @@ def menu(s: dict, w: Dict[str, str]) -> List[Item]:
 
 # ---------- the drawing ----------
 
-def picture(size: int, stato: str) -> bytes:
-    """The icon as Windows keeps it in a resource (a bitmap with its transparency): the four squares, and a dot with the state."""
+def picture(size: int, stato: str = "") -> bytes:
+    """The icon as Windows keeps it in a resource (a bitmap with its transparency): the four squares, and a dot with the
+    state. Without a state it is the icon of the program (tools/make_icon.py)."""
     colore = COLORS.get(stato, COLORS["unknown"])
     prove = 4  # each pixel is the average of 4 x 4 points: round edges without a library
 
     def punto(x: float, y: float) -> Optional[Tuple[int, int, int]]:
         d = ((x - 0.76) ** 2 + (y - 0.76) ** 2) ** 0.5
-        if d <= 0.235:
+        if stato and d <= 0.235:
             return colore
-        if d <= 0.30:
+        if stato and d <= 0.30:
             return None  # a ring of nothing around the dot
         r = 0.2
         ax, ay = min(max(x, r), 1 - r), min(max(y, r), 1 - r)

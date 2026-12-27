@@ -1195,7 +1195,7 @@
       function () { state.connected = false; state.latency = null; renderStatus(); });
   }, 20000);
 
-  Auth.ready().then(function () { return Promise.all([API.get("/agent/info"), API.get("/actions")]); }).then(function (results) {
+  Language.ready().then(Auth.ready).then(function () { return Promise.all([API.get("/agent/info"), API.get("/actions")]); }).then(function (results) {
     state.info = results[0];
     results[1].actions.forEach(function (a) { state.actions[a.id] = a; });
     renderChrome();

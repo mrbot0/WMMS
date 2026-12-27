@@ -51,6 +51,7 @@ from .routes221 import NET_ROUTES, AgentNet, HandlerNet
 from .routes222 import CARE_ROUTES, AgentCare, HandlerCare
 from .routes223 import HELP_ROUTES, AgentHelp, HandlerHelp
 from .routes224 import NAV_ROUTES, AgentNav, HandlerNav
+from .routes226 import START_ROUTES, AgentStart, HandlerStart, dress
 
 WEB = Path(wmm.__file__).resolve().parent / "web"
 STATIC_FILES: Dict[str, Path] = {p.relative_to(WEB).as_posix(): p for p in WEB.rglob("*") if p.is_file() and p.name != "index.html"}
@@ -66,9 +67,9 @@ SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "SAM
                     "Cross-Origin-Opener-Policy": "same-origin"}
 
 
-def index_page() -> bytes:
-    """index.html with ?v=VERSION on scripts and styles, so an upgrade never runs a stale cached file."""
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+def index_page(data_dir: Path) -> bytes:
+    """index.html with ?v=VERSION on scripts and styles, so an upgrade never runs a stale cached file, and with the language."""
+    html = dress((WEB / "index.html").read_text(encoding="utf-8"), data_dir)
     return re.sub(r'(/static/[\w/.-]+\.(?:js|css))"', rf'\1?v={VERSION}"', html).encode("utf-8")
 
 
@@ -85,7 +86,7 @@ def _delay(corpo: dict) -> int:
         raise ApiError(400, "The delay must be a number of minutes.") from None
 
 
-class Agent(AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, AgentPlus, AgentEnterprise, AgentFeatures):
+class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, AgentPlus, AgentEnterprise, AgentFeatures):
     def __init__(self, data_dir: Path, preview: bool, admin: bool):
         self.data_dir = Path(data_dir)
         self.preview = preview
@@ -868,7 +869,7 @@ class Agent(AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, AgentPlus, Age
 Route = Tuple[str, "re.Pattern[str]", Callable]
 
 
-class Handler(HandlerNav, HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, HandlerFeatures, BaseHTTPRequestHandler):
+class Handler(HandlerStart, HandlerNav, HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, HandlerFeatures, BaseHTTPRequestHandler):
     agent: Agent
     server_version = "WMM/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -1109,7 +1110,7 @@ class Handler(HandlerNav, HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, Ha
     def _static(self, percorso: str) -> None:
         # The page never contains the token: the browser gets it from the #k= link the agent opens.
         if percorso in ("/", "/index.html"):
-            self._send(200, index_page(), CONTENT_TYPES[".html"])
+            self._send(200, index_page(self.agent.data_dir), CONTENT_TYPES[".html"])
             return
         if not percorso.startswith("/static/"):
             raise ApiError(404, "Not found.")
@@ -1492,7 +1493,7 @@ ROUTES: List[Route] = [
     _route("DELETE", r"/schedules/(\d+)", Handler.delete_schedule),
     _route("POST", r"/schedules/(\d+)/resync", Handler.resync_schedule),
     _route("POST", r"/schedules/(\d+)/test", Handler.test_schedule),
-] + [_route(m, s, f) for m, s, f in NAV_ROUTES] + [_route(m, s, f) for m, s, f in HELP_ROUTES] + [_route(m, s, f) for m, s, f in CARE_ROUTES] + [_route(m, s, f) for m, s, f in NET_ROUTES] + [_route(m, s, f) for m, s, f in SPEED_ROUTES] + [_route(m, s, f) for m, s, f in BACKUP_ROUTES] + [_route(m, s, f) for m, s, f in PLUS_ROUTES] + [_route(m, s, f) for m, s, f in ENTERPRISE_ROUTES] + [_route(m, s, f) for m, s, f in ACCOUNT_ROUTES] + [_route(m, s, f) for m, s, f in FEATURE_ROUTES]
+] + [_route(m, s, f) for m, s, f in START_ROUTES] + [_route(m, s, f) for m, s, f in NAV_ROUTES] + [_route(m, s, f) for m, s, f in HELP_ROUTES] + [_route(m, s, f) for m, s, f in CARE_ROUTES] + [_route(m, s, f) for m, s, f in NET_ROUTES] + [_route(m, s, f) for m, s, f in SPEED_ROUTES] + [_route(m, s, f) for m, s, f in BACKUP_ROUTES] + [_route(m, s, f) for m, s, f in PLUS_ROUTES] + [_route(m, s, f) for m, s, f in ENTERPRISE_ROUTES] + [_route(m, s, f) for m, s, f in ACCOUNT_ROUTES] + [_route(m, s, f) for m, s, f in FEATURE_ROUTES]
 
 
 DISCONNECTED = (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError)

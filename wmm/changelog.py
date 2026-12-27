@@ -2,6 +2,24 @@
 
 CHANGELOG = [
     {
+        "version": "2.26.0",
+        "date": "2026-12-27",
+        "title": "The language at the first start, and a setup that takes care of everything",
+        "highlights": [
+            "The first time you open the console it asks the language, English or Italian, and uses it everywhere: pages, phone, alerts, report and the icon next to the clock",
+            "A real setup in English and Italian: it finds Python or downloads it from python.org, closes the open console, installs and opens it again",
+            "Every start puts right what it needs: a Python that was removed is installed again, and the scheduled tasks that pointed to it are mended",
+        ],
+        "changes": [
+            "Settings › App › Language of this PC changes the choice later; each browser and each user can still have their own",
+            "Python runs its installer only when both its checksum and its signature are the ones of python.org",
+            "The setup changes nothing when a maintenance is in progress, Python cannot be installed or the new version does not work on this PC",
+            "Opening the console when it is already open shows it instead of an error, and when another program uses its port it takes a free one",
+            "The shortcuts have an icon and open the console without a black window; if something stops the start, a message says what",
+            "Uninstalling removes tasks, firewall rules and shortcuts, and asks whether to delete history and settings too: without an answer they stay",
+        ],
+    },
+    {
         "version": "2.25.1",
         "date": "2026-12-26",
         "title": "The cards of a page, fixed: they move and resize without breaking it",

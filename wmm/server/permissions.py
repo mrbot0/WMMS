@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Callable, Dict, List, Sequence, Union
 
 # Reachable without a session: what the sign-in screen needs.
-PUBLIC = {"info", "proof", "pair", "changelog", "auth_state", "auth_login", "auth_setup"}
+PUBLIC = {"info", "proof", "pair", "changelog", "auth_state", "auth_login", "auth_setup", "language_choose"}
 # Reachable with a limited session (password to change, two-step to set up).
 LIMITED_OK = {"info", "proof", "changelog", "auth_state", "auth_me", "auth_logout", "auth_password", "auth_2fa_begin", "auth_2fa_confirm", "token_check", "actions_list_noop"}
 # 2.23: what is about people (who uses the PC and when, which program used the webcam): with accounts

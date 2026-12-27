@@ -65,3 +65,30 @@ jobs:
           name: msi
           path: dist/*.msi
           retention-days: 7
+
+  # 2.26: the setup is built and used for real on a Windows without Python: installation, start, update, repair, removal.
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the setup
+        shell: pwsh
+        run: |
+          if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          python tools/build_release.py release
+          ./tools/build_installer.ps1 -Release release
+      - name: Install, start, update, repair and uninstall
+        shell: pwsh
+        run: ./tests/setup/try_setup.ps1 -Setup (Get-ChildItem release -Filter *-Setup-*.exe | Select-Object -First 1).FullName -Logs setup-logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: setup
+          path: |
+            release/*-Setup-*.exe
+            setup-logs
+          retention-days: 7

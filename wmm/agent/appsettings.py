@@ -24,7 +24,7 @@ from . import securestore
 
 DEFAULTS: Dict[str, object] = {
     # app
-    "org_name": "", "pc_label": "", "console_port": 0, "default_user_lang": "it", "update_check_on_start": False,
+    "org_name": "", "pc_label": "", "console_port": 0, "console_lang": "", "default_user_lang": "it", "update_check_on_start": False,
     # connections
     "proxy_url": "", "proxy_bypass": "", "offline": False, "allow_update_check": True, "allow_kev": True, "allow_virustotal": True, "allow_pwned": True,
     "allow_assistant": True, "allow_telegram": True, "allow_webhook": True, "lan_allow": "",
@@ -41,7 +41,7 @@ DEFAULTS: Dict[str, object] = {
     "automation_rules": [], "goals": [], "winget_exclusions": [], "file_backup": {"target": "", "folders": ["Documents", "Desktop", "Pictures"]},
 }
 SECTIONS = {
-    "app": ["org_name", "pc_label", "console_port", "default_user_lang", "update_check_on_start"],
+    "app": ["org_name", "pc_label", "console_port", "console_lang", "default_user_lang", "update_check_on_start"],
     "connections": ["proxy_url", "proxy_bypass", "offline", "allow_update_check", "allow_kev", "allow_virustotal", "allow_pwned", "allow_assistant", "allow_telegram",
                     "allow_webhook", "lan_allow"],
     "runs": ["maint_window", "block_high_risk", "require_reason", "confirm_high_with_name", "approval_levels", "auto_rollback"],
@@ -86,6 +86,8 @@ def load(data_dir: Path) -> dict:
     valori = {}
     for k, v in DEFAULTS.items():
         valori[k] = dict(v, **salvati[k]) if isinstance(v, dict) and isinstance(salvati.get(k), dict) and k != "alert_routes" else salvati.get(k, v)
+    if valori["console_lang"]:  # 2.26: the language of the first start, where nobody picked another one
+        valori.update({k: valori["console_lang"] for k in ("default_user_lang", "alert_lang") if k not in salvati})
     return valori
 
 
@@ -140,8 +142,8 @@ def validate(chiave: str, v, accounts=None):
         if isinstance(v, bool) or not isinstance(v, int) or not (v == 0 or 1024 <= v <= 65535):
             raise SettingsError("The console port is 0 (default) or a number from 1024 to 65535.")
         return v
-    if chiave in ("default_user_lang", "alert_lang"):
-        if v not in ("it", "en"):
+    if chiave in ("console_lang", "default_user_lang", "alert_lang"):
+        if v not in ("it", "en") and not (chiave == "console_lang" and v == ""):
             raise SettingsError("Language: it or en.")
         return v
     if chiave == "proxy_url":

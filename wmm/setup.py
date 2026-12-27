@@ -1,0 +1,243 @@
+"""What the setup, the uninstaller and every start put in order (2.26).
+
+- `before`: called by the setup with the new program unpacked aside and nothing replaced yet. It proves that this Python
+  loads the new version, refuses to go on while a maintenance run is in progress and closes the consoles of that folder.
+- `after`: called once the files are in place: language, protected folder, the Python of every start, scheduled tasks.
+- `repair`: the tasks of Task Scheduler that point to a Python or a folder that is no longer there. At every start of the
+  installed copy too, because Python can be updated or removed by somebody else.
+- `remove`: called by the uninstaller: consoles, tasks, firewall rules and decoy files. The data folder is not its business.
+
+The exit codes of `before` are read by packaging/WindowsMaintenanceManager.iss."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+from xml.sax.saxutils import escape, unescape
+
+from . import APP_NAME, VERSION
+
+READY, BUSY, STILL_OPEN, WAS_OPEN = 0, 3, 4, 10
+DEFAULT_PORT = 8765
+OTHER_PORTS = range(100, 120)  # added to the usual port when a program holds it: the ones right after it are of the phone and of the network
+FOLDERS = ("\\WindowsMaintenanceManager\\", "\\Windows Maintenance Manager\\")  # of Task Scheduler
+UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B8E52-3C7B-4C1E-9B8F-6A2D5C1F7E31}_is1"  # AppId of the setup
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+# What a start without a window has to say: nobody reads its log.
+WORDS = {
+    "en": {"declined": "The console works on the whole PC, so Windows asks for the administrator rights. Open it again and answer Yes.",
+           "blocked": "The console cannot start:", "busy": "A maintenance run is in progress. Wait for its end, then try again.",
+           "open": "An older console is still open. Close it with the power button at the top right, then try again.",
+           "failed": "The installation did not succeed. The details are in the window or in dati\\wmm-console.log."},
+    "it": {"declined": "La console lavora su tutto il PC, per questo Windows chiede i diritti di amministratore. Aprila di nuovo e rispondi Sì.",
+           "blocked": "La console non può partire:", "busy": "È in corso una manutenzione. Aspetta la fine, poi riprova.",
+           "open": "C'è ancora aperta una console precedente. Chiudila con il pulsante di spegnimento in alto a destra, poi riprova.",
+           "failed": "L'installazione non è riuscita. I dettagli sono nella finestra o in dati\\wmm-console.log."},
+}
+
+
+def words(data_dir: Path) -> Dict[str, str]:
+    from .agent import appsettings, tray
+    return WORDS[appsettings.load(data_dir)["console_lang"] or tray.language()]
+
+
+# ---------- the consoles that are open ----------
+
+def ask(port: int, seconds: float = 3.0) -> Optional[dict]:
+    """Who answers on this port, when it is one of our consoles."""
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{int(port)}/api/v1/agent/info", timeout=seconds) as risposta:
+            dati = json.loads(risposta.read(65536).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dati if isinstance(dati, dict) and dati.get("name") == APP_NAME else None
+
+
+def ports(usual: int) -> List[int]:
+    """Where a console can be: its usual port, then the ones it takes when another program holds that one."""
+    return [usual] + [usual + n for n in OTHER_PORTS if usual + n < 65536]
+
+
+def consoles(target: Path) -> List[dict]:
+    """The Python processes that run the program of this folder, not a copy somewhere else."""
+    from .agent import shutdown
+    script = os.path.normcase(str(Path(target) / "wmm.py"))
+    return [p for p in shutdown.wmm_processes(os.getpid()) if script in os.path.normcase((p.get("command") or "").replace("/", "\\"))]
+
+
+def port_of(command: str, usual: int) -> int:
+    trovato = re.search(r"--port[ =](\d{4,5})\b", command)
+    return int(trovato.group(1)) if trovato else usual
+
+
+def usual_port(target: Path) -> int:
+    from .agent import appsettings
+    return appsettings.load(Path(target) / "dati")["console_port"] or DEFAULT_PORT
+
+
+def before(target: Path, log: Callable[[str], None] = print, wait: float = 15.0) -> int:
+    from .agent import service, shutdown
+    from .server import api  # noqa: F401  (the new version loads with this Python, or nothing is touched)
+    solita = usual_port(target)
+    aperte = consoles(target)
+    porte = {port_of(p["command"], solita) for p in aperte} | {solita}
+    risposte = {porta: ask(porta) for porta in sorted(porte)}
+    if aperte and not any(risposte.values()):
+        risposte.update({porta: ask(porta) for porta in ports(solita)[1:4]})
+    if any("--run-schedule" in p["command"] for p in aperte) or any((r or {}).get("run_active") for r in risposte.values()):
+        log("A maintenance run is in progress: nothing was changed.")
+        return BUSY
+    if any("--background" in p["command"] for p in aperte):
+        service._schtasks("/End", "/TN", service.TASK)  # ended by itself: Task Scheduler would start a killed one again
+    for p in aperte:
+        shutdown.kill_tree(p["pid"])
+        log(f"Closed the console with process id {p['pid']}.")
+    fine = time.monotonic() + wait
+    while aperte and consoles(target) and time.monotonic() < fine:
+        time.sleep(0.5)
+    if aperte and consoles(target) or ask(solita):
+        log(f"A console still answers on port {solita}.")
+        return STILL_OPEN
+    return WAS_OPEN if any("--background" not in p["command"] for p in aperte) else READY
+
+
+# ---------- the tasks of Task Scheduler ----------
+
+SCRIPT_TASKS = r"""
+@(foreach ($f in $args_folders) { Get-ScheduledTask -TaskPath $f -ErrorAction SilentlyContinue | ForEach-Object {
+  [ordered]@{ name = "$($_.TaskPath)$($_.TaskName)"; xml = [string](Export-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath) } } }) | ConvertTo-Json -Compress
+"""
+SCRIPT_REMOVE = r"""
+foreach ($f in $args_folders) {
+  Get-ScheduledTask -TaskPath $f -ErrorAction SilentlyContinue | ForEach-Object {
+    $_ | Stop-ScheduledTask -ErrorAction SilentlyContinue
+    $_ | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
+    "$($_.TaskPath)$($_.TaskName)" }
+  foreach ($n in ($f.Trim('\*') + '\Scripts'), $f.Trim('\*')) {
+    try { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $s.GetFolder('\').DeleteFolder($n, 0) } catch { } }
+}
+"""
+
+
+def _folders() -> str:
+    return "$args_folders = @(" + ",".join(f"'{f}*'" for f in FOLDERS) + ")\n"  # the folder and the ones inside it
+
+
+def tasks() -> List[dict]:
+    from .agent import scheduler
+    try:
+        dati = json.loads(scheduler._powershell(_folders() + SCRIPT_TASKS) or "[]")
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return []
+    return [t for t in (dati if isinstance(dati, list) else [dati]) if isinstance(t, dict) and t.get("name")]
+
+
+def mended(xml: str, python: str, script: str, exists: Callable[[str], bool] = os.path.isfile) -> Optional[str]:
+    """The same task with the Python and the program that are there now; None when it is right, or not ours to touch."""
+    comando, argomenti = re.search(r"<Command>(.*?)</Command>", xml, re.S), re.search(r"<Arguments>(.*?)</Arguments>", xml, re.S)
+    vecchio = re.search(r'"([^"]*\\wmm\.py)"', unescape(argomenti.group(1), {"&quot;": '"'})) if argomenti else None
+    if not comando or not argomenti or not vecchio:
+        return None  # a script of the user, or a task written by hand
+    interprete = unescape(comando.group(1), {"&quot;": '"'}).strip().strip('"')
+    if exists(interprete) and os.path.normcase(vecchio.group(1)) == os.path.normcase(script):
+        return None
+    if not exists(interprete):
+        senza = os.path.join(os.path.dirname(python), "pythonw.exe")
+        interprete = senza if os.path.basename(interprete).lower() == "pythonw.exe" and exists(senza) else python
+    nuovi = unescape(argomenti.group(1), {"&quot;": '"'}).replace(vecchio.group(1), script)
+    xml = xml.replace(comando.group(0), f"<Command>{escape(interprete)}</Command>").replace(argomenti.group(0), f"<Arguments>{escape(nuovi)}</Arguments>")
+    return re.sub(r"<WorkingDirectory>.*?</WorkingDirectory>", lambda m: f"<WorkingDirectory>{escape(os.path.dirname(script))}</WorkingDirectory>", xml, flags=re.S)
+
+
+def repair(python: str, script: str, log: Callable[[str], None] = print) -> int:
+    """Registers again the tasks that would fail. Only with a program and a Python that standard users cannot change."""
+    from .agent import scheduler
+    rotte = [(t["name"], nuovo) for t in tasks() for nuovo in [mended(str(t.get("xml") or ""), python, script)] if nuovo]
+    if not rotte:
+        return 0
+    if scheduler.unprotected_paths(scheduler.protected_targets(python, script)):
+        log(f"{len(rotte)} scheduled tasks point to a Python or a folder that is gone: use Settings › This agent › Fix automatically.")
+        return 0
+    fatte = 0
+    for nome, xml in rotte:
+        descrittore, percorso = tempfile.mkstemp(suffix=".xml", prefix="wmm-task-")
+        try:
+            with os.fdopen(descrittore, "w", encoding="utf-16") as file:
+                file.write(re.sub(r'^\s*<\?xml[^>]*\?>', '<?xml version="1.0" encoding="UTF-16"?>', xml))
+            esito = scheduler._schtasks("/Create", "/F", "/TN", nome, "/XML", percorso)
+        finally:
+            os.remove(percorso)
+        fatte += esito.returncode == 0
+        log(f"Task {nome}: " + ("registered again with the Python and the folder of now." if esito.returncode == 0 else scheduler._text(esito.stdout).strip()))
+    return fatte
+
+
+# ---------- after the files are in place, and before they go ----------
+
+def after(root: Path, lang: str = "", autostart: bool = False, log: Callable[[str], None] = print) -> int:
+    from . import runtime, swap
+    from .agent import appsettings, scheduler, service
+    from .agent import autostart as avvio
+    root, script = Path(root), str(Path(root) / "wmm.py")
+    dati = root / "dati"
+    dati.mkdir(parents=True, exist_ok=True)
+    if lang in ("it", "en") and not appsettings.load(dati)["console_lang"]:  # an update keeps the language in use
+        appsettings.save(dati, {"console_lang": lang})
+        log(f"Language: {lang}")
+    if not swap.protect(root):
+        log("Warning: the permissions of the installation folder could not be fully reset.")
+    codice = READY
+    if scheduler.unprotected_paths(scheduler.python_paths(sys.executable)):
+        log(f"Warning: {sys.executable} can be changed by standard users: schedules stay off until Settings › This agent › Fix automatically.")
+        codice = 1
+    else:
+        runtime.record(root, sys.executable)
+        log(f"Python of every start: {sys.executable}")
+        repair(sys.executable, script, log)
+        if autostart:
+            try:
+                avvio.enable(sys.executable, script, usual_port(root))
+                log("The console starts when this user signs in.")
+            except (RuntimeError, OSError, subprocess.SubprocessError) as errore:
+                log(f"Start at sign-in: {errore}")
+                codice = 1
+    if service.status()["installed"]:
+        service._schtasks("/Run", "/TN", service.TASK)
+    return codice
+
+
+def remove(root: Path, log: Callable[[str], None] = print) -> int:
+    from .agent import canary, fleet, lanspeed, phone, scheduler, shutdown
+    for nome in (scheduler._powershell(_folders() + SCRIPT_REMOVE) or "").splitlines():
+        if nome.strip():
+            log(f"Task removed: {nome.strip()}")
+    for p in consoles(root):
+        shutdown.kill_tree(p["pid"])
+    for regola in (fleet.FIREWALL_RULE, phone.FIREWALL_RULE, lanspeed.RULE):
+        subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={regola}"], capture_output=True, creationflags=NO_WINDOW)
+    tolte = canary.remove(Path(root) / "dati") if canary.state(Path(root) / "dati")["decoys"] else 0
+    if tolte:
+        log(f"Decoy files of the ransomware protection removed: {tolte}")
+    return READY
+
+
+def show_version(root: Path) -> bool:
+    """Windows › Installed apps shows the version of the setup: an update made from the console tells it the new one."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, UNINSTALL_KEY, 0, winreg.KEY_READ | winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as chiave:
+            cartella = winreg.QueryValueEx(chiave, "InstallLocation")[0]
+            if os.path.normcase(cartella.rstrip("\\")) != os.path.normcase(str(root)) or winreg.QueryValueEx(chiave, "DisplayVersion")[0] == VERSION:
+                return False
+            winreg.SetValueEx(chiave, "DisplayVersion", 0, winreg.REG_SZ, VERSION)
+            return True
+    except OSError:
+        return False  # not installed with the setup

@@ -1,0 +1,16 @@
+/* 2.26: the language of the first start. */
+.lang-card { width: min(520px, 100%); }
+.lang-card h2 { margin: 0 0 16px; font-size: 22px; line-height: 1.25; }
+.lang-card h2 span { display: block; }
+.lang-card h2 span + span { font-size: 16px; font-weight: 500; color: var(--text-2); }
+.lang-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.lang-choice { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 14px; font: inherit; text-align: left; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border)); border-radius: 12px; cursor: pointer; }
+.lang-choice:hover, .lang-choice:focus-visible { border-color: var(--accent); }
+.lang-choice:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lang-choice strong, .lang-choice small { display: block; }
+.lang-choice strong { font-size: 16px; }
+.lang-choice small { color: var(--text-2); }
+.lang-code { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; font-weight: 700; background: var(--accent); color: var(--on-accent, #fff); }
+.lang-choice[aria-busy] { opacity: .6; }
+[data-saving] .lang-choice { cursor: progress; }

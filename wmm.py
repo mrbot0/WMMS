@@ -9,6 +9,8 @@ Usage:
   python wmm.py --install           install to C:\\Program Files\\WindowsMaintenanceManager
   python wmm.py --auto-install      install or update that copy, then start it (start_wmm.bat)
 
+The setup and the uninstaller use --before-setup, --after-setup and --before-uninstall (wmm/setup.py).
+
 The console listens on 127.0.0.1 only. History and reports live in the `dati` folder.
 """
 from __future__ import annotations
@@ -51,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="run every fix for real in Windows Sandbox and report what worked (this PC is not touched)")
     parser.add_argument("--only", metavar="IDS", default="", help="with --sandbox-test: comma-separated tool IDs")
     parser.add_argument("--quick", action="store_true", help="with --sandbox-test: only the fixes that take up to 5 minutes")
+    parser.add_argument("--before-setup", action="store_true", help=argparse.SUPPRESS)  # with --target: see wmm/setup.py
+    parser.add_argument("--after-setup", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--before-uninstall", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--lang", choices=("it", "en"), default="", help=argparse.SUPPRESS)
+    parser.add_argument("--autostart", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--wait-port", action="store_true", help=argparse.SUPPRESS)
     return parser
@@ -60,6 +67,7 @@ CONSOLE_LOG = DATA_DIR / "wmm-console.log"
 CONSOLE_LOG_MAX = 2 * 1024 * 1024  # one previous log is kept as wmm-console.old.log
 CREATE_NO_WINDOW = 0x08000000
 HIDDEN = False  # set by go_hidden
+FIXED_PORT = False  # a restart is expected on its port; any other start takes a free one when a program holds it
 
 
 def windowless_python(python: str) -> str:
@@ -72,13 +80,16 @@ def go_hidden() -> None:
     """Runs the console without a window: output goes to a log file and child programs open no console."""
     global HIDDEN
     HIDDEN = True
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
         if CONSOLE_LOG.exists() and CONSOLE_LOG.stat().st_size > CONSOLE_LOG_MAX:
             os.replace(CONSOLE_LOG, CONSOLE_LOG.with_name("wmm-console.old.log"))
     except OSError:
         pass
-    log = open(CONSOLE_LOG, "a", encoding="utf-8", errors="replace", buffering=1)
+    try:
+        log = open(CONSOLE_LOG, "a", encoding="utf-8", errors="replace", buffering=1)
+    except OSError:  # Program Files before the administrator rights: they are asked for in a moment
+        log = open(os.devnull, "w", encoding="utf-8")
     sys.stdout = sys.stderr = log
     if os.name == "nt":
         finestra = ctypes.windll.kernel32.GetConsoleWindow()
@@ -92,6 +103,54 @@ def go_hidden() -> None:
                 kwargs["creationflags"] = CREATE_NO_WINDOW
             originale(self, *args, **kwargs)
         subprocess.Popen.__init__ = senza_finestra
+
+
+def tell(testo: str) -> None:
+    """What stops a start: on the console, and in a dialog when there is no console to read."""
+    print(testo)
+    if HIDDEN and os.name == "nt":
+        ctypes.windll.user32.MessageBoxW(None, testo, APP_NAME, 0x30 | 0x10000)  # warning, in front of the other windows
+
+
+def open_console(port: int, browser: bool = True) -> bool:
+    """A console is already open on this port: show it instead of failing. The page asks to be connected to it."""
+    from wmm import setup
+    from wmm.agent import health
+    for una in setup.ports(port):  # up to the first free one: a console never goes past it
+        if health.check_port(una)["status"] == "ok":
+            return False
+        if setup.ask(una):
+            print(f"The console is already open: http://127.0.0.1:{una}/")
+            if browser:
+                webbrowser.open(f"http://127.0.0.1:{una}/")
+            return True
+    return False
+
+
+def free_port(port: int) -> int:
+    from wmm import setup
+    from wmm.agent import health
+    if FIXED_PORT:
+        return port
+    altra = next((una for una in setup.ports(port) if health.check_port(una)["status"] == "ok"), port)
+    if altra != port:
+        print(f"Port {port} is used by another program: the console opens on port {altra}.")
+    return altra
+
+
+def put_in_order(port: int) -> None:
+    """At the start of the installed copy: its tasks and its version in Windows, in the background (wmm/setup.py)."""
+    import threading
+
+    from wmm import setup
+
+    def lavoro() -> None:
+        try:
+            setup.repair(sys.executable, str(ROOT / "wmm.py"))
+            setup.show_version(ROOT)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as errore:
+            print(f"Check of the scheduled tasks: {errore}")
+    threading.Thread(target=lavoro, name="wmm-repair", daemon=True).start()
 
 
 def wait_for_port(port: int, seconds: float = 15.0) -> None:
@@ -167,13 +226,17 @@ def run_schedule(schedule_id: int) -> int:
 
 
 def serve(port: int, preview: bool, open_browser: bool) -> int:
+    from wmm import setup
     from wmm.agent import health
     from wmm.server.api import Agent, make_server
 
+    port = free_port(port)
     controlli = health.run_checks(DATA_DIR, port, core.is_admin(), sys.executable, str(ROOT / "wmm.py"))
     health.print_report(controlli)
     if health.summary(controlli)["blocking"]:
         print("The console cannot start until the failed checks above are fixed.")
+        if HIDDEN and open_browser:
+            tell("\n".join([setup.words(DATA_DIR)["blocked"]] + [f"{c['name']}: {c['detail']}" for c in controlli if c.get("critical")]))
         return 1
     agent = Agent(DATA_DIR, preview=preview, admin=core.is_admin())
     agent.set_health(controlli)
@@ -197,6 +260,8 @@ def serve(port: int, preview: bool, open_browser: bool) -> int:
     print("Close this window or press Ctrl+C to stop.")
     agent.start_speed()  # the slowdown recorder and the programs linked to a profile (2.20)
     agent.start_net()  # shuts a port left open by the speed test between two PCs (2.21)
+    if agent.admin and not preview and same_folder(installed_target(), ROOT):
+        put_in_order(agent.port)
     agent.start_help()  # goes on counting the time of use, only if somebody turned it on (2.23)
     if open_browser:
         webbrowser.open(indirizzo)
@@ -242,7 +307,15 @@ def socket_hostname() -> str:
 
 
 def main(argomenti: Optional[Sequence[str]] = None) -> int:
+    global FIXED_PORT
     opzioni = build_parser().parse_args(argomenti)
+    if opzioni.before_setup or opzioni.after_setup or opzioni.before_uninstall:  # the setup reads their exit code
+        from wmm import setup
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="replace")  # the log of the setup has the code page of the PC
+        if opzioni.before_setup:
+            return setup.before(Path(opzioni.target or installed_target()))
+        return setup.after(ROOT, opzioni.lang, opzioni.autostart) if opzioni.after_setup else setup.remove(ROOT)
     # pythonw.exe has no stdout at all: hidden mode gives it the log file.
     if opzioni.background:
         opzioni.hidden, opzioni.no_browser = True, True
@@ -276,8 +349,12 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
     if not opzioni.port:  # Settings › App › Console port (2.9), else the usual 8765
         from wmm.agent import appsettings
         opzioni.port = appsettings.load(DATA_DIR)["console_port"] or 8765
+    FIXED_PORT = opzioni.wait_port or opzioni.background
     if opzioni.wait_port:
         wait_for_port(opzioni.port)
+    altrove = opzioni.auto_install and not same_folder(installed_target(), ROOT)  # a new version to install first
+    if not (altrove or FIXED_PORT or opzioni.install or opzioni.preview) and open_console(opzioni.port, not opzioni.no_browser):
+        return 0
     if opzioni.install:
         if not core.is_admin():
             # The elevated copy opens its own window: --pause keeps it readable.
@@ -297,6 +374,11 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
                     return 0
                 print("Administrator rights were not granted: the console opens read-only from this folder.")
                 return serve(opzioni.port, False, not opzioni.no_browser)
+            from wmm import setup
+            esito = setup.before(destinazione)
+            if esito in (setup.BUSY, setup.STILL_OPEN):
+                tell(setup.words(destinazione / "dati")["busy" if esito == setup.BUSY else "open"])
+                return 1
             if install(str(destinazione)) == 0:
                 # Hand over to the protected copy: schedules can only run from there.
                 inoltrati = [a for a in (list(argomenti) if argomenti is not None else sys.argv[1:]) if a != "--auto-install"]
@@ -307,6 +389,10 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
     if not opzioni.preview and not core.is_admin():
         if restart_as_admin():
             return 0
+        if HIDDEN and same_folder(installed_target(), ROOT):  # nobody would see why: in Program Files nothing can be written
+            from wmm import setup
+            tell(setup.words(DATA_DIR)["declined"])
+            return 1
         print("Administrator rights were not granted: the console opens read-only.")
     return serve(opzioni.port, opzioni.preview, not opzioni.no_browser)
 

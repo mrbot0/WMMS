@@ -1,12 +1,14 @@
 /* Italian interface. The console is written in English; this layer translates what is on screen (text, title,
    placeholder, aria-label) from a dictionary of exact phrases plus a few rules for dynamic text ("5 days ago",
    "Programs (90)"). Data never changes: paths, commands, logs, program names and anything in .cell-mono stay as they are.
-   Settings › Appearance › Language: automatic (the browser language), English or Italiano. */
+   The language is the one chosen at the first start (Settings › App), which the agent writes in the page; Settings ›
+   Appearance › Language picks another one for this browser. Nothing chosen: the language of the browser. */
 (function () {
   "use strict";
   var pref = null;
   try { pref = JSON.parse(localStorage.getItem("wmm.lang") || "null"); } catch (e) { pref = null; }
-  var lang = pref === "en" || pref === "it" ? pref : /^it\b/i.test(navigator.language || "") ? "it" : "en";
+  var pc = document.documentElement.getAttribute("data-lang");
+  var lang = pref === "en" || pref === "it" ? pref : pc === "en" || pc === "it" ? pc : /^it\b/i.test(navigator.language || "") ? "it" : "en";
 
   var IT = {
     // ---------- menu, categories, pages ----------
