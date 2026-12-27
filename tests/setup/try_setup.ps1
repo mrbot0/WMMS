@@ -10,7 +10,8 @@ $app = "$env:ProgramFiles\WindowsMaintenanceManager"
 $task = "\WindowsMaintenanceManager\WMM-Autostart"
 $script:bad = 0
 
-function Check([bool]$Ok, [string]$What) {
+function Check($Ok, [string]$What) {
+  $Ok = [bool]$Ok
   Write-Host ("  [{0}] {1}" -f $(if ($Ok) { " OK " } else { "FAIL" }), $What)
   if (-not $Ok) { $script:bad++ }
 }
@@ -25,12 +26,20 @@ function Invoke-Setup([string]$Name, [string[]]$Options) {
   Check ($script:run.ExitCode -eq 0) "the setup ends well"
 }
 function Remove-Python {
-  $keys = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
-  foreach ($one in @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "^Python 3\.\d+\.\d+ \(" -and $_.QuietUninstallString })) {
+  $keys = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*"
+  $installed = { @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "^Python 3\.12\.\d+ " }) }
+  foreach ($one in & $installed | Where-Object QuietUninstallString) {
     Write-Host "Removing $($one.DisplayName)"
     $exe, $rest = [regex]::Match($one.QuietUninstallString, '^"([^"]+)"\s*(.*)$').Groups[1, 2].Value
-    Start-Process $exe -ArgumentList $rest -Wait
+    if (Test-Path $exe) { Start-Process $exe -ArgumentList $rest -Wait }
   }
+  # The runner keeps its Python in a folder of its own and only the parts are registered: the installer of the same version
+  # would find them, say that all is well and install nothing.
+  foreach ($one in & $installed | Where-Object { $_.PSChildName -match "^\{[0-9A-Fa-f-]{36}\}$" }) {
+    Write-Host "Removing $($one.DisplayName)"
+    Start-Process msiexec -ArgumentList "/x", $one.PSChildName, "/qn", "/norestart" -Wait
+  }
+  Write-Host "Left: $((& $installed | ForEach-Object DisplayName) -join ', ')"
   Remove-Item "HKLM:\SOFTWARE\Python", "HKLM:\SOFTWARE\WOW6432Node\Python" -Recurse -Force -ErrorAction SilentlyContinue
 }
 function Get-TaskXml { (schtasks /Query /TN $task /XML 2>$null) -join "`n" }
@@ -43,6 +52,7 @@ Check (-not (Test-Path "$env:ProgramFiles\Python312")) "there is no Python for a
 
 Write-Host "`n1. First installation, in Italian, without Python"
 Invoke-Setup "1-first" "/LANG=italian", "/TASKS=desktopicon,autostart"
+if ($script:run.ExitCode) { throw "Nothing was installed: the log says why." }
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python was downloaded and installed for all users"
 Check ((Get-Content "$app\python.path" -ErrorAction SilentlyContinue) -eq "$env:ProgramFiles\Python312\python.exe") "the Python of every start is recorded"
 $settings = Get-Content "$app\dati\app_settings.json" -Raw -ErrorAction SilentlyContinue

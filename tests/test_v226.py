@@ -135,6 +135,27 @@ class Tasks(unittest.TestCase):
         nuovo = setup.mended(self.xml(PYW, r"D:\Tools & co\WMM\wmm.py"), PY, SCRIPT, self.exists)
         self.assertEqual(nuovo, self.xml(PYW))
 
+    def test_the_python_is_always_the_one_that_was_checked(self):
+        """Mending a task never gives new life to a Python nobody looked at, even if it is still there."""
+        altro = r"D:\Shared\Python\pythonw.exe"
+        nuovo = setup.mended(self.xml(altro, r"D:\Old\wmm.py"), PY, SCRIPT, lambda p: p == altro or self.exists(p))
+        self.assertEqual(nuovo, self.xml(PYW))
+
+    def test_nobody_changes_the_task_while_it_is_registered(self):
+        with scheduler.task_file("<Task>è</Task>") as percorso:
+            self.assertEqual(Path(percorso).read_text(encoding="utf-16"), "<Task>è</Task>")
+            for prova in (lambda: open(percorso, "wb"), lambda: os.remove(percorso), lambda: os.replace(percorso, percorso + ".x")):
+                self.assertRaises(PermissionError, prova)
+        self.assertFalse(Path(percorso).exists())
+
+    def test_a_task_changed_before_is_refused(self):
+        def cambiato(percorso):
+            Path(percorso).write_text("<Task>evil</Task>", encoding="utf-16")
+            return open(percorso, "rb")
+        with mock.patch.object(scheduler, "_held", cambiato), self.assertRaises(RuntimeError):
+            with scheduler.task_file("<Task/>"):
+                self.fail("registered")
+
     def test_the_tasks_of_others_are_not_ours(self):
         for argomenti in (r'/d /c "C:\Program Files\WindowsMaintenanceManager\dati\scripts\a.cmd"', r'"C:\Other\tool.py" --run'):
             xml = f"<Actions><Exec><Command>C:\\gone.exe</Command><Arguments>{argomenti}</Arguments></Exec></Actions>"
@@ -176,7 +197,7 @@ class BeforeSetup(unittest.TestCase):
         cartella = tempfile.TemporaryDirectory()
         self.addCleanup(cartella.cleanup)
         self.target = Path(cartella.name)
-        self.killed, self.ended = [], []
+        self.killed, self.ended, self.noted = [], [], None
 
     def before(self, processi, risposte=None, ostinata=False):
         vivi = [{"pid": n, "command": c} for n, c in enumerate(processi, 100)]
@@ -188,6 +209,7 @@ class BeforeSetup(unittest.TestCase):
             return True
         with mock.patch.object(shutdown, "wmm_processes", lambda own: list(vivi)), mock.patch.object(shutdown, "kill_tree", uccidi), \
                 mock.patch.object(setup, "ask", lambda porta, seconds=3.0: (risposte or {}).get(porta) if vivi or not processi else None), \
+                mock.patch.object(setup, "open_port", return_value=self.noted), \
                 mock.patch.object(service, "_schtasks", lambda *a: self.ended.append(a)):
             return setup.before(self.target, lambda riga: None, wait=0.1)
 
@@ -213,6 +235,7 @@ class BeforeSetup(unittest.TestCase):
         for opzioni, risposte in (("--hidden", {8765: {"run_active": True}}), ("--port 9100", {9100: {"run_active": True}}),
                                   ("--hidden", {8865: {"run_active": True}}), ("--run-schedule 3", {})):
             with self.subTest(opzioni):
+                self.noted = 8865  # it had found its port taken
                 self.assertEqual(self.before([self.ours(opzioni)], risposte), setup.BUSY)
                 self.assertEqual((self.killed, self.ended), ([], []))
 
@@ -282,17 +305,34 @@ class Start(unittest.TestCase):
     def setUp(self):
         self.cli = program()
 
-    def test_an_open_console_is_shown(self):
-        with mock.patch("wmm.agent.health.check_port", return_value={"status": "error"}), mock.patch.object(setup, "ask", lambda p, seconds=3.0: {"version": "x"} if p == 8865 else None), \
-                mock.patch.object(self.cli.webbrowser, "open") as apre:
-            self.assertTrue(self.cli.open_console(8765))
-            self.assertTrue(self.cli.open_console(8765, False))
-        apre.assert_called_once_with("http://127.0.0.1:8865/")  # it had found its port taken: never a second one
+    def listening(self):
+        presa = socket.socket()
+        self.addCleanup(presa.close)
+        presa.bind(("127.0.0.1", 0))
+        presa.listen()
+        return presa.getsockname()[1]
 
-    def test_a_free_port_asks_nobody(self):
-        with mock.patch("wmm.agent.health.check_port", return_value={"status": "ok"}), mock.patch.object(setup, "ask") as chiede:
-            self.assertFalse(self.cli.open_console(8765))
-        chiede.assert_not_called()
+    def test_an_open_console_is_shown(self):
+        with tempfile.TemporaryDirectory() as nome, mock.patch.object(self.cli.webbrowser, "open") as apre:
+            self.cli.DATA_DIR = Path(nome)
+            self.assertFalse(self.cli.open_console(None))  # no note
+            porta = self.listening()
+            setup.note(Path(nome), porta)
+            self.assertTrue(self.cli.open_console(None))
+            self.assertTrue(self.cli.open_console(porta, False))
+            self.assertFalse(self.cli.open_console(porta + 1))  # another port on purpose: another console
+        apre.assert_called_once_with(f"http://127.0.0.1:{porta}/")
+
+    def test_a_false_console_is_not_shown(self):
+        """A program that answers on the port and says it is a console could ask for the password on its page."""
+        with tempfile.TemporaryDirectory() as nome:
+            cartella, porta = Path(nome), self.listening()
+            setup.note(cartella, porta)
+            vera = setup.json.loads((cartella / setup.NOTE).read_text(encoding="utf-8"))
+            self.assertEqual(setup.open_port(cartella), porta)
+            for falsa in ({"pid": os.getppid()}, {"started": vera["started"] + 1}, {"started": 0}, {"pid": "x"}, {"port": 1}):
+                (cartella / setup.NOTE).write_text(setup.json.dumps({**vera, **falsa}), encoding="utf-8")
+                self.assertIsNone(setup.open_port(cartella), falsa)
 
     def test_another_program_on_the_port(self):
         with socket.socket() as occupata:
@@ -320,6 +360,15 @@ class Start(unittest.TestCase):
             self.cli.go_hidden()
             self.assertEqual(self.cli.sys.stdout.name, os.devnull)
             self.cli.sys.stdout.close()
+
+    def test_the_windowless_twin_is_the_same_python(self):
+        """Started with pythonw.exe while python.exe is recorded: one process, not two."""
+        cartella = os.path.dirname(sys.executable)
+        for registrato, chiamate in ((os.path.join(cartella, "other.exe"), 0), (r"C:\Elsewhere\python.exe", 1)):
+            with mock.patch.object(runtime, "configured", return_value=registrato), mock.patch.object(self.cli, "open_console", return_value=True), \
+                    mock.patch.object(self.cli.subprocess, "call", return_value=0) as chiama:
+                self.assertEqual(self.cli.main(["--no-browser"]), 0)
+            self.assertEqual(chiama.call_count, chiamate)
 
     def test_words_exist_in_both_languages(self):
         self.assertEqual(set(setup.WORDS["it"]), set(setup.WORDS["en"]))

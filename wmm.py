@@ -112,19 +112,16 @@ def tell(testo: str) -> None:
         ctypes.windll.user32.MessageBoxW(None, testo, APP_NAME, 0x30 | 0x10000)  # warning, in front of the other windows
 
 
-def open_console(port: int, browser: bool = True) -> bool:
-    """A console is already open on this port: show it instead of failing. The page asks to be connected to it."""
+def open_console(port: Optional[int], browser: bool = True) -> bool:
+    """The console of this copy is already open: show it instead of failing. The page asks to be connected to it."""
     from wmm import setup
-    from wmm.agent import health
-    for una in setup.ports(port):  # up to the first free one: a console never goes past it
-        if health.check_port(una)["status"] == "ok":
-            return False
-        if setup.ask(una):
-            print(f"The console is already open: http://127.0.0.1:{una}/")
-            if browser:
-                webbrowser.open(f"http://127.0.0.1:{una}/")
-            return True
-    return False
+    aperta = setup.open_port(DATA_DIR)
+    if not aperta or port not in (None, aperta):  # another port, asked for on purpose, is another console
+        return False
+    print(f"The console is already open: http://127.0.0.1:{aperta}/")
+    if browser:
+        webbrowser.open(f"http://127.0.0.1:{aperta}/")
+    return True
 
 
 def free_port(port: int) -> int:
@@ -245,6 +242,8 @@ def serve(port: int, preview: bool, open_browser: bool) -> int:
     except OSError as errore:
         print(f"Port {port} is not available ({errore}). Use --port to choose another one.")
         return 1
+    if not preview:
+        setup.note(DATA_DIR, agent.port)
     # The token travels only in this link (never in the served page), so other local
     # processes cannot read it from the server.
     indirizzo = f"http://127.0.0.1:{agent.port}/#k={agent.token}"
@@ -342,10 +341,12 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
     # The protected Python recorded by "Fix automatically" runs the console, whatever started it.
     from wmm import runtime
     preferito = runtime.configured(ROOT)
-    if preferito and not runtime.same_file(preferito, sys.executable) and not os.environ.get(runtime.HANDOVER_ENV):
+    # pythonw.exe next to it is the same Python: a second process would only wait for the first.
+    if preferito and not runtime.same_file(os.path.dirname(preferito), os.path.dirname(sys.executable)) and not os.environ.get(runtime.HANDOVER_ENV):
         inoltrati = list(argomenti) if argomenti is not None else sys.argv[1:]
         interprete = windowless_python(preferito) if opzioni.hidden else preferito
         return subprocess.call([interprete, str(Path(__file__).resolve()), *inoltrati], env=dict(os.environ, **{runtime.HANDOVER_ENV: "1"}))
+    chiesta = opzioni.port or None
     if not opzioni.port:  # Settings › App › Console port (2.9), else the usual 8765
         from wmm.agent import appsettings
         opzioni.port = appsettings.load(DATA_DIR)["console_port"] or 8765
@@ -353,7 +354,7 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
     if opzioni.wait_port:
         wait_for_port(opzioni.port)
     altrove = opzioni.auto_install and not same_folder(installed_target(), ROOT)  # a new version to install first
-    if not (altrove or FIXED_PORT or opzioni.install or opzioni.preview) and open_console(opzioni.port, not opzioni.no_browser):
+    if not (altrove or FIXED_PORT or opzioni.install or opzioni.preview) and open_console(chiesta, not opzioni.no_browser):
         return 0
     if opzioni.install:
         if not core.is_admin():

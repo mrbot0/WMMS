@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import ctypes
 import json
 import os
@@ -10,7 +11,7 @@ import subprocess
 import tempfile
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 from xml.sax.saxutils import escape
 
 from .jobs import RunInProgress
@@ -244,16 +245,39 @@ def ensure_protected(python: str, script: str) -> None:
             r"C:\Program Files\WindowsMaintenanceManager), use a Python installed for all users, and start the console from there.")
 
 
+def _held(percorso: str):
+    """The file open for reading; until it is closed nobody can write it, replace it or delete it."""
+    import msvcrt
+    apri = ctypes.WinDLL("kernel32", use_last_error=True).CreateFileW
+    apri.argtypes, apri.restype = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p], ctypes.c_void_p
+    maniglia = apri(percorso, 0x80000000, 1, None, 3, 0, None)  # GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING
+    if maniglia in (None, ctypes.c_void_p(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(maniglia, os.O_RDONLY), "rb")
+
+
+@contextlib.contextmanager
+def task_file(xml: str) -> Iterator[str]:
+    """The definition of a task as the file schtasks reads. The temporary folder belongs to the user, and a program without
+    rights could put another task in its place, to be run as SYSTEM: the file is held, and read again, while it is used."""
+    descrittore, percorso = tempfile.mkstemp(suffix=".xml", prefix="wmm-task-")
+    dati = xml.encode("utf-16")
+    try:
+        with os.fdopen(descrittore, "wb") as file:
+            file.write(dati)
+        with _held(percorso) as file:
+            if file.read() != dati:
+                raise RuntimeError("Another program changed the task while it was being registered: nothing was registered.")
+            yield percorso
+    finally:
+        os.remove(percorso)
+
+
 def register(schedule: dict, python: str, script: str) -> None:
     xml = task_xml(schedule, python, script)
     ensure_protected(python, script)
-    descrittore, percorso = tempfile.mkstemp(suffix=".xml", prefix="wmm-task-")
-    try:
-        with os.fdopen(descrittore, "w", encoding="utf-16") as file:
-            file.write(xml)
+    with task_file(xml) as percorso:
         risultato = _schtasks("/Create", "/F", "/TN", task_name(schedule["id"]), "/XML", percorso)
-    finally:
-        os.remove(percorso)
     if risultato.returncode != 0:
         raise RuntimeError(_text(risultato.stdout).strip() or f"schtasks exit code {risultato.returncode}")
 

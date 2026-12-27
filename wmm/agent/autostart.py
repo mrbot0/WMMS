@@ -9,7 +9,6 @@ import csv
 import io
 import os
 import subprocess
-import tempfile
 from xml.sax.saxutils import escape
 
 from . import scheduler
@@ -76,13 +75,8 @@ def is_enabled() -> bool:
 def enable(python: str, script: str, port: int) -> None:
     scheduler.ensure_protected(python, script)
     xml = task_xml(current_user_sid(), python, script, port)
-    descrittore, percorso = tempfile.mkstemp(suffix=".xml", prefix="wmm-autostart-")
-    try:
-        with os.fdopen(descrittore, "w", encoding="utf-16") as file:
-            file.write(xml)
+    with scheduler.task_file(xml) as percorso:
         risultato = scheduler._schtasks("/Create", "/F", "/TN", TASK, "/XML", percorso)
-    finally:
-        os.remove(percorso)
     if risultato.returncode != 0:
         raise RuntimeError(scheduler._text(risultato.stdout).strip() or f"schtasks exit code {risultato.returncode}")
 

@@ -15,7 +15,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -27,6 +26,7 @@ from . import APP_NAME, VERSION
 READY, BUSY, STILL_OPEN, WAS_OPEN = 0, 3, 4, 10
 DEFAULT_PORT = 8765
 OTHER_PORTS = range(100, 120)  # added to the usual port when a program holds it: the ones right after it are of the phone and of the network
+NOTE = "console.json"  # in dati: the console that is open, its port, process and start
 FOLDERS = ("\\WindowsMaintenanceManager\\", "\\Windows Maintenance Manager\\")  # of Task Scheduler
 UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B8E52-3C7B-4C1E-9B8F-6A2D5C1F7E31}_is1"  # AppId of the setup
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -61,6 +61,43 @@ def ask(port: int, seconds: float = 3.0) -> Optional[dict]:
     return dati if isinstance(dati, dict) and dati.get("name") == APP_NAME else None
 
 
+def _started(pid: int) -> int:
+    """When a process started, as Windows counts it; 0 when there is none. Works on elevated processes too."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.argtypes, k.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE
+    k.GetProcessTimes.argtypes, k.CloseHandle.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4, [wintypes.HANDLE]
+    maniglia = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not maniglia:
+        return 0
+    try:
+        tempi = [ctypes.c_uint64() for _ in range(4)]
+        return tempi[0].value if k.GetProcessTimes(maniglia, *(ctypes.byref(t) for t in tempi)) else 0
+    finally:
+        k.CloseHandle(maniglia)
+
+
+def note(data_dir: Path, port: int) -> None:
+    """Written by the console that opens. In Program Files only administrators can write it: that is what makes it true."""
+    try:
+        (Path(data_dir) / NOTE).write_text(json.dumps({"port": port, "pid": os.getpid(), "started": _started(os.getpid())}), encoding="utf-8")
+    except OSError:
+        pass  # read-only copy: a second start finds the port taken
+
+
+def open_port(data_dir: Path) -> Optional[int]:
+    """The port of the console of this copy that is open now. Whoever answers on a port can say it is a console and show a
+    page that asks for the password: the process that listens must be the one of the note, and not a later one with its number."""
+    from .agent import traffic
+    try:
+        dati = json.loads((Path(data_dir) / NOTE).read_text(encoding="utf-8"))
+        porta, pid, partita = int(dati["port"]), int(dati["pid"]), int(dati["started"])
+        return porta if partita and _started(pid) == partita and pid in traffic.listeners(porta) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def ports(usual: int) -> List[int]:
     """Where a console can be: its usual port, then the ones it takes when another program holds that one."""
     return [usual] + [usual + n for n in OTHER_PORTS if usual + n < 65536]
@@ -88,10 +125,8 @@ def before(target: Path, log: Callable[[str], None] = print, wait: float = 15.0)
     from .server import api  # noqa: F401  (the new version loads with this Python, or nothing is touched)
     solita = usual_port(target)
     aperte = consoles(target)
-    porte = {port_of(p["command"], solita) for p in aperte} | {solita}
+    porte = {port_of(p["command"], solita) for p in aperte} | {solita, open_port(Path(target) / "dati") or solita}
     risposte = {porta: ask(porta) for porta in sorted(porte)}
-    if aperte and not any(risposte.values()):
-        risposte.update({porta: ask(porta) for porta in ports(solita)[1:4]})
     if any("--run-schedule" in p["command"] for p in aperte) or any((r or {}).get("run_active") for r in risposte.values()):
         log("A maintenance run is in progress: nothing was changed.")
         return BUSY
@@ -149,9 +184,9 @@ def mended(xml: str, python: str, script: str, exists: Callable[[str], bool] = o
     interprete = unescape(comando.group(1), {"&quot;": '"'}).strip().strip('"')
     if exists(interprete) and os.path.normcase(vecchio.group(1)) == os.path.normcase(script):
         return None
-    if not exists(interprete):
-        senza = os.path.join(os.path.dirname(python), "pythonw.exe")
-        interprete = senza if os.path.basename(interprete).lower() == "pythonw.exe" and exists(senza) else python
+    # Always the Python that was checked, even when the other one is still there: nobody looked at who can change that.
+    senza = os.path.join(os.path.dirname(python), "pythonw.exe")
+    interprete = senza if os.path.basename(interprete).lower() == "pythonw.exe" and exists(senza) else python
     nuovi = unescape(argomenti.group(1), {"&quot;": '"'}).replace(vecchio.group(1), script)
     xml = xml.replace(comando.group(0), f"<Command>{escape(interprete)}</Command>").replace(argomenti.group(0), f"<Arguments>{escape(nuovi)}</Arguments>")
     return re.sub(r"<WorkingDirectory>.*?</WorkingDirectory>", lambda m: f"<WorkingDirectory>{escape(os.path.dirname(script))}</WorkingDirectory>", xml, flags=re.S)
@@ -168,13 +203,8 @@ def repair(python: str, script: str, log: Callable[[str], None] = print) -> int:
         return 0
     fatte = 0
     for nome, xml in rotte:
-        descrittore, percorso = tempfile.mkstemp(suffix=".xml", prefix="wmm-task-")
-        try:
-            with os.fdopen(descrittore, "w", encoding="utf-16") as file:
-                file.write(re.sub(r'^\s*<\?xml[^>]*\?>', '<?xml version="1.0" encoding="UTF-16"?>', xml))
+        with scheduler.task_file(re.sub(r'^\s*<\?xml[^>]*\?>', '<?xml version="1.0" encoding="UTF-16"?>', xml)) as percorso:
             esito = scheduler._schtasks("/Create", "/F", "/TN", nome, "/XML", percorso)
-        finally:
-            os.remove(percorso)
         fatte += esito.returncode == 0
         log(f"Task {nome}: " + ("registered again with the Python and the folder of now." if esito.returncode == 0 else scheduler._text(esito.stdout).strip()))
     return fatte

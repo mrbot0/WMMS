@@ -237,6 +237,16 @@ def _table(famiglia: int) -> bytes:
     return b"\0\0\0\0"
 
 
+def listeners(port: int) -> List[int]:
+    """The processes that listen on a port of this PC (IPv4)."""
+    dati, trovati = _table(socket.AF_INET), []
+    for i in range(struct.unpack_from("<I", dati)[0]):
+        stato, _, locale, _, _, pid = struct.unpack_from("<IIIIII", dati, 4 + i * 24)
+        if stato == 2 and socket.ntohs(locale & 0xFFFF) == port:
+            trovati.append(pid)
+    return trovati
+
+
 def connections() -> List[dict]:
     """Every established TCP connection: program, row for the counters, address of the other side."""
     fuori = []
