@@ -679,7 +679,8 @@
      "agents"
     ],
     "x-permissions": [
-     "view.agents"
+     "view.agents",
+     "agents.manage"
     ],
     "responses": {
      "200": {

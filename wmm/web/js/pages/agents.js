@@ -183,7 +183,7 @@
           if (now === shown) return;
           shown = now;
           var place = Access.where(el);
-          head.innerHTML = UI.pageHeader("Agents", "", v.on ? (can("scan.run") ? UI.button("Look now", "data-look" + (v.running ? " disabled" : ""), "btn-primary", "search") : "") + UI.button("Stop them all", "data-stop", "", "x") : "");
+          head.innerHTML = UI.pageHeader("Agents", "", v.on ? (can("scan.run") ? UI.button("Look now", "data-look" + (v.running ? " disabled" : ""), "btn-primary", "search") : "") + (can("agents.manage") ? UI.button("Stop them all", "data-stop", "", "x") : "") : "");
           host.innerHTML = page(v);
           Access.back(place, el);
         }

@@ -84,7 +84,7 @@ class Ledger:
             return int(db.execute("INSERT INTO agent_proposals (state, updated, why, template, figures, held, round_id, machine_id, action_id, area, created, after_run) "
                                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*dati, self.machine_id, p.action_id, p.area, self._now(), self._last_run(db))).lastrowid or 0)
 
-    def mark(self, ident: int, state: str, held: Optional[List[str]] = None, by: Optional[str] = None, run_id: Optional[int] = None) -> None:
+    def mark(self, ident: int, state: str, held: Optional[List[str]] = None, by: Optional[str] = None, run_id: Optional[int] = None, only: Iterable[str] = STATES) -> bool:
         with self.store._db() as db:
             campi: List[str] = ["state = ?", "updated = ?"]
             valori: List[object] = [state, self._now()]
@@ -96,7 +96,13 @@ class Ledger:
                 campi, valori = campi + ["after_run = ?"], valori + [self._last_run(db)]
             if run_id is not None:
                 campi, valori = campi + ["run_id = ?"], valori + [run_id]
-            db.execute(f"UPDATE agent_proposals SET {', '.join(campi)} WHERE id = ?", (*valori, ident))
+            da = tuple(only)
+            return db.execute(f"UPDATE agent_proposals SET {', '.join(campi)} WHERE id = ? AND state IN ({_marks(da)})", (*valori, ident, *da)).rowcount == 1
+
+    def claim(self, ident: int, state: str, held: Optional[List[str]] = None, by: Optional[str] = None) -> bool:
+        """Like mark, but only while the proposal waits for an answer: of a person and an agent, the first one counts.
+        False when it came too late."""
+        return self.mark(ident, state, held, by, only=("waiting", "postponed"))
 
     def get(self, ident: int) -> Optional[dict]:
         with self.store._db() as db:

@@ -78,6 +78,8 @@ class HandlerAgents:
         self._check_role_tools([x for a in da_solo for x in supervisor.alone(a)])
         if voce is not None and voce.get("action_id") not in {a for area in AREAS for a in playbook.load(area).entries}:
             raise ApiError(404, "No agent knows this action.")
+        if voce is not None:  # "as the rules say" can let the agent do it alone
+            self._check_role_tools([voce["action_id"]])
         for area, modo in modi.items():
             state.set_mode(dove, area, modo)
         if voce is not None:
@@ -136,5 +138,5 @@ AGENT_ROUTES = [
     ("POST", r"/agents/proposals/(\d{1,9})/(approve|refuse|again)", HandlerAgents.agents_answer), ("GET", r"/agents/playbook/([a-z]+)", HandlerAgents.agents_book),
 ]
 _V = "view.agents"
-RULES = {"agents_get": _V, "agents_put": (_V, "agents.manage"), "agents_look": (_V, "scan.run"), "agents_stop": _V, "agents_proposal": _V, "agents_answer": _V, "agents_book": _V}
+RULES = {"agents_get": _V, "agents_put": (_V, "agents.manage"), "agents_look": (_V, "scan.run"), "agents_stop": (_V, "agents.manage"), "agents_proposal": _V, "agents_answer": _V, "agents_book": _V}
 PERSONAL = {"agents_get", "agents_proposal"}  # they tell when somebody is in a call or at the PC

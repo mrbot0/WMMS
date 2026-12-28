@@ -171,12 +171,16 @@ class Rounds:
 
     def _alone(self, p: Proposal, numero: int, esito: dict) -> None:
         """One action without asking. Everything is looked at again: minutes may have passed since the plan."""
+        if state.load(self.data_dir)["entries"].get(p.action_id) == "off":
+            self.ledger.claim(numero, "expired")
+            return
         motivi = supervisor.refusals(p.entry, self._of(self.situation(), p.area))
         if motivi:
-            self.ledger.mark(numero, self._held_state(motivi), held=motivi)
+            self.ledger.claim(numero, self._held_state(motivi), held=motivi)
             return
+        if not self.ledger.claim(numero, "approved", held=[], by=ledger.AGENT):
+            return  # the person said no, or started it, while the round was going on
         self._step("run", area=p.area, action=p.action_id)
-        self.ledger.mark(numero, "approved", held=[], by=ledger.AGENT)
         try:
             r = self.jobs.run_sync([p.action_id], "agent", False)["results"][0]
         except RunInProgress:
@@ -253,7 +257,8 @@ class Rounds:
     def approve(self, ident: int, avvia: Callable[[str], str], chi: str) -> str:
         """`avvia` starts the action like the console does, with the same rules; returns the id of the run."""
         p = self.open_one(ident)
-        self.ledger.mark(ident, "approved", by=chi)
+        if not self.ledger.claim(ident, "approved", by=chi):
+            raise AgentsError("This proposal is no longer open.")
         try:
             return avvia(p["action_id"])
         except Exception:
@@ -262,7 +267,8 @@ class Rounds:
 
     def refuse(self, ident: int, chi: str) -> None:
         self.open_one(ident)
-        self.ledger.mark(ident, "refused", by=chi)
+        if not self.ledger.claim(ident, "refused", by=chi):
+            raise AgentsError("This proposal is no longer open.")
 
     def ask_again(self, ident: int) -> None:
         """The person thinks again about a no: the next round may propose it."""

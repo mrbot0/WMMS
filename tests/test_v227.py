@@ -442,6 +442,33 @@ class Round(unittest.TestCase):
         self.rounds.look("manual")
         self.assertEqual((self.ran, len(self.rounds.ledger.items(ledger.STATES))), (["storage.wer"], 2))
 
+    def test_the_answer_of_the_person_comes_first(self):
+        """A no, or "never propose it", given while the round is already going on: the action does not start."""
+        numero = lambda: next(p["id"] for p in self.rounds.ledger.items(ledger.OPEN) if p["action_id"] == "storage.wer")
+        for risposta, stato in ((lambda: self.rounds.refuse(numero(), "marco"), "refused"), (lambda: state.set_entry(self.dir, "storage.wer", "off"), "expired")):
+            with self.subTest(stato):
+                self.on()
+                volte = []
+
+                def adesso():
+                    volte.append(1)
+                    if stato == "refused" and len(volte) == 2:  # the second look at the moment is the one right before the action
+                        risposta()
+                    return dict(self.now)
+                piano = coordinator.limit
+
+                def limite(proposte, minuti):
+                    fuori = piano(proposte, minuti)
+                    if stato == "expired":
+                        risposta()
+                    return fuori
+                with mock.patch.object(observe, "conditions", side_effect=adesso), mock.patch.object(coordinator, "limit", side_effect=limite):
+                    self.rounds.look("manual")
+                self.assertEqual((self.ran, self.states()["storage.wer"]), ([], stato))
+                with self.store._db() as db:
+                    db.execute("DELETE FROM agent_proposals")
+        self.assertFalse(self.rounds.ledger.claim(999, "approved"))
+
     def test_worse_is_taken_back_and_asks_from_now_on(self):
         self.on()
         self.results = {"storage.wer": {"verdict": "worse", "undo": [{"kind": "registry"}]}}
@@ -769,6 +796,7 @@ class Api(unittest.TestCase):
 
     def test_permissions(self):
         self.assertEqual(permissions.required("agents_put", "PUT", ()), ["view.agents", "agents.manage"])
+        self.assertEqual(permissions.required("agents_stop", "POST", ()), ["view.agents", "agents.manage"])
         self.assertTrue({"agents_get", "agents_proposal"} <= permissions.PERSONAL)
         ruoli = {k: set(v["permissions"]) for k, v in accounts.BUILTIN.items()}
         self.assertTrue({"view.agents", "agents.manage"} <= ruoli["technician"])
@@ -783,6 +811,8 @@ class Api(unittest.TestCase):
         with mock.patch.object(api.Handler, "_authorize", entra):
             self.call("PUT", "", {"modes": {"storage": "safe", "network": "propose"}, "on": True})
             self.call("PUT", "", {"modes": {"security": "safe"}}, 403)
+            self.call("PUT", "", {"entry": {"action_id": "storage.wer", "choice": "auto"}})
+            self.call("PUT", "", {"entry": {"action_id": "security.quick_scan", "choice": "auto"}}, 403)
         self.assertEqual(state.load(self.agent.data_dir)["modes"], {"storage": "safe", "network": "propose", "security": "off"})
 
 
