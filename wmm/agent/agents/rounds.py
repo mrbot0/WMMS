@@ -157,13 +157,17 @@ class Rounds:
         if self.running is not None:
             self.running = dict(dict(self.running, area="", agent="", action=""), step=passo, **altro)
 
+    def fresh(self, area: str, minutes: float) -> bool:
+        """Whether an area was read in the last minutes."""
+        s = self.store.last_scan(self.machine_id, area)
+        return s is not None and datetime.now() - datetime.fromisoformat(s["created"]) < timedelta(minutes=minutes)
+
     def read(self, area: str, minutes: float = 0, may_scan: bool = True) -> Reading:
         """An area as it is now; `minutes`: a scan not older than this is good enough. Who may not scan reads the last one, however old."""
-        vecchia = self.store.last_scan(self.machine_id, area) if minutes or not may_scan else None
+        vecchia = self.store.last_scan(self.machine_id, area) if not may_scan or self.fresh(area, minutes) else None
         if vecchia is None and not may_scan:
             raise AgentsError("nobody looked at it yet, and the role of this person cannot start a scan")
-        fresca = vecchia is not None and (not may_scan or datetime.now() - datetime.fromisoformat(vecchia["created"]) < timedelta(minutes=minutes))
-        dati = (vecchia if fresca else self.scan(area))["data"]  # type: ignore[index]
+        dati = (vecchia or self.scan(area))["data"]
         return Reading(observe.facts(area, dati, observe.measure(area), self.admin), {r["id"]: r["reason"] for r in dati.get("recommendations") or []},
                        "; ".join(str(e) for e in dati.get("errors") or []))
 

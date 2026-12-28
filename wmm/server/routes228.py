@@ -16,7 +16,7 @@ def rights(utente: Optional[dict]) -> chat.Rights:
     """The permissions of a user, or of an API token, which has fewer; without accounts everything is allowed."""
     if utente is None:
         return chat.Rights(lambda a: True)
-    return chat.Rights(lambda a: accounts.can_run(utente, actions.CATALOG[a]), lambda area: accounts.has(utente, f"view.{area}"), accounts.has(utente, "scan.run"), not utente.get("token"))
+    return chat.Rights(lambda a: accounts.can_run(utente, actions.CATALOG[a]), lambda area: accounts.has(utente, f"view.{area}"), accounts.has(utente, "scan.run"), utente["username"], not utente.get("token"))
 
 
 class AgentTeam:
@@ -35,11 +35,10 @@ class AgentTeam:
         utente = agente.accounts.acting(ident)
         return rights(utente) if accounts.has(utente, "view.agents") else None
 
-    def agents_did(self, ident: str, azione: str) -> None:
+    def agents_did(self, chi: str, azione: str) -> None:
         """An action an agent did at once because a person asked for it in a conversation: the audit log says who."""
         agente: Any = self
-        utente = agente.accounts.acting(ident) if agente.accounts.enabled else None
-        agente.accounts.audit(utente["username"] if utente else ident, "agents.asked", azione, "")
+        agente.accounts.audit(chi, "agents.asked", azione, "")
 
     def team_tick(self) -> Optional[dict]:
         """Every minute: the tasks of the agents. A task was asked for by a person, so it runs also while the agents look at nothing by themselves."""
@@ -57,7 +56,9 @@ class HandlerTeam:
     _note: Any
 
     def _person(self) -> str:
-        return str((self.user or {}).get("id") or LOCAL)
+        """Whose conversations and notes these are. An API token has its own: it must not read what its limits keep from it."""
+        utente = self.user or {}
+        return f"token:{utente['token']}" if utente.get("token") else str(utente.get("id") or LOCAL)
 
     def _manages(self) -> bool:
         return self.user is None or accounts.has(self.user, "agents.manage")

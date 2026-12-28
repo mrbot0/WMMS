@@ -16,6 +16,8 @@ from .roster import ROSTER, TEAM
 WEB = Path(__file__).resolve().parents[2] / "web" / "js"
 LINE = re.compile(r'^("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),?$', re.M)
 DRIVE = re.compile(r"\b(?:hard|solid.state|flash) drives?\b", re.I)
+# "How much space is left?" wants a figure, now; "what can I turn off?" wants an opinion too.
+FIGURE = re.compile(r"(?i)^\W*(?:quant[oaie]|quale|quali|chi|che versione|how (?:much|many|big|fast|old|hot)|which|who|what(?:'s| is| are)?)\b(?!.*\b(?:posso|puoi|devo|conviene|serv\w+|migliorare|can|should|useless|inutil\w+)\b)")
 SYSTEM_FILES = re.compile(r"\bfiles? di sistema\b|\bsystem files?\b", re.I)  # together they say something, one by one nothing
 CODE = re.compile(r"(?i)\b(?:0x[0-9a-f]{4,8}|kb\d{6,8}|(?:event|evento)(?: id)? \d{2,5}|[A-Z]+(?:_[A-Z]+){2,})\b")
 # Words that every sentence about a PC has: they say nothing about who should answer.

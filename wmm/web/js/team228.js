@@ -71,10 +71,12 @@
         return "<li" + (s.ok ? "" : ' class="tm-bad"') + "><span>" + esc((STEP[s.step] || s.step).replace("…", "")) + "</span>" + (s.what ? ": " + what : "") + (s.ok ? "" : " · <span>" + (s.step === "search" ? "nothing found" : "it did not work") + "</span>") + "</li>"; }).join("") + "</ul></details>";
     }
 
+    var SHORT = 14;  // lines: a short result is the answer, and is there to be read; a long one opens with a click
+
     function block(b, m) {
       if (b.kind === "text") return "<p>" + filled(b.template, b.figures) + "</p>";
       if (b.kind === "said") return prose(b.text);
-      if (b.kind === "check") return '<details class="tm-check"><summary><strong>' + esc(b.title) + "</strong> " + UI.statusBadge(b.status) + (b.note ? '<span class="cell-sub">' + esc(b.note) + "</span>" : "") + "</summary>" +
+      if (b.kind === "check") return '<details class="tm-check"' + (b.lines.length && b.lines.length <= SHORT && b.status !== "preview" ? " open" : "") + '><summary><strong>' + esc(b.title) + "</strong> " + UI.statusBadge(b.status) + (b.note ? '<span class="cell-sub">' + esc(b.note) + "</span>" : "") + "</summary>" +
         (b.lines.length ? '<pre class="cell-mono">' + esc(b.lines.join("\n")) + "</pre>" : '<p class="cell-sub">Nothing to show.</p>') + "</details>";
       if (b.kind === "found") return b.items.map(function (f) {
         return '<blockquote class="tm-found"><strong data-no-i18n>' + link(f.url, f.title) + '</strong><div data-no-i18n>' + esc(f.text).replace(/\n/g, "<br>") + "</div>" + (f.source ? "<cite data-no-i18n>" + esc(f.source.split(":")[0]) + "</cite>" : "") + "</blockquote>"; }).join("");

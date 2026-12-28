@@ -18,7 +18,8 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   different one for an agent. A model picks among a few moves, written as a line of JSON, so that a small one is enough; what
   it cannot do stays forbidden whatever it writes. When it fails, the playbook answers.
 - **Without a model** the agents understand the common questions and orders in Italian and in English from the words of the
-  tools, the known problems and the error codes.
+  tools, the known problems and the error codes. A question that wants a figure ("how much space is left?") gets it at once,
+  without reading the whole area first.
 - **Doubts** (`research.py`): first the notes, then Microsoft Learn and Super User. The answer shows its source and goes to the
   notes, which all the agents read: those of a conversation only for the person who was talking, those of a round for everybody.
   Without internet the question waits and is tried again once a day, for five days. Notes
@@ -27,7 +28,7 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   keys are taken out of what goes to a model outside and to the two sites. A model that Ollama lists here but runs on its own
   servers counts as outside. At most 200 requests a day, a number that can be changed.
 - **With accounts on** an agent reads and scans only what the role of the person allows, a task runs with the rights that person
-  has at that moment (and only when they could sign in), and an API token cannot leave tasks. An action done at once from a
+  has at that moment (and only when they could sign in), and an API token has its own conversations and cannot leave tasks. An action done at once from a
   conversation goes to the audit log.
 - **What an agent does alone** is decided by the supervisor and by the person, as before: eleven actions of the whole catalogue.
 - Settings › Connections: two switches, for the models outside this PC and for the searches.

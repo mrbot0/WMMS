@@ -42,6 +42,7 @@ class Rights:
     run: Callable[[str], bool]                           # an action or a check
     see: Callable[[str], bool] = lambda area: True       # the page of an area
     scan: bool = True                                    # read an area again
+    who: str = "local"                                   # the name in the audit log
     later: bool = True                                   # leave a task: not an API token, whose limits would be lost by then
 
 
@@ -151,7 +152,7 @@ class Turn:
             return f"{a.title} takes about {a.minutes:g} minutes, too long for a conversation: tell the person to start it from the Toolbox."
         self.now("check", a.title, a.minutes)
         r = self.chats.report(a.id)
-        righe = [str(x) for x in r.get("log") or []]
+        righe = [str(x) for x in r.get("log") or [] if not str(x).startswith(("== ", "> ", "Result: "))]  # what it found, not how it was run
         self.did("check", a.title, r.get("status") != "error")
         self.blocks.append({"kind": "check", "action_id": a.id, "title": a.title, "status": r.get("status") or "", "note": str(r.get("note") or "")[:300], "lines": [x[:300] for x in righe[-60:]]})
         testo = "\n".join(righe)
@@ -175,7 +176,7 @@ class Turn:
             self.cards.append(numero)
         if not motivi and self.rounds.ledger.get(numero)["state"] in ("waiting", "postponed"):  # type: ignore[index]
             self.rounds._alone(p, numero, {"done": [], "failed": []})
-            self.chats.audit(self.person, a.id)
+            self.chats.audit(self.rights.who, a.id)
         r = self.rounds.ledger.get(numero) or {}
         self.did("do", a.title, r.get("state") != "failed")
         if r.get("state") in ("done", "failed"):
@@ -336,10 +337,13 @@ class Turn:
             if not self._look_up(testo, s.title if s else ""):
                 self.say("I do not know how to answer this. Tell me more, or choose a model: with it I understand you better.")
             return
-        self.look()
-        voluti = {a for a, v in rimedi if v >= 0.3} | set(passi)
-        # "How much space is left?" has its own check, which takes a moment: the slow ones of a full disk are for who does not know what is wrong.
+        # "How much space is left?" has its own check, which takes a moment: reading the whole area, and the slow checks of a full
+        # disk, are for who does not know what is wrong.
         precisa = bool(verifiche) and verifiche[0][1] >= 0.8
+        subito = precisa and bool(words.FIGURE.search(testo)) and not chiesto and not all(self.rounds.fresh(x, FRESH_MINUTES) for x in TEAM[self.agent].areas)
+        if not subito:
+            self.look()
+        voluti = {a for a, v in rimedi if v >= 0.3} | set(passi)
         prime = 2 if verifiche and actions.CATALOG[verifiche[0][0]].minutes > LONG_MINUTES else 1  # the next one takes its place
         letture = list(dict.fromkeys([a for a, v in verifiche[:prime] if v >= 0.35] + [a for a in passi if actions.CATALOG[a].kind == "report" and (not precisa or actions.CATALOG[a].minutes < 1)] +
                                      [a for a, v in verifiche[1:] if v >= 0.6]))
@@ -356,7 +360,9 @@ class Turn:
         if utili:
             self._told()
         elif any(b["kind"] == "check" for b in self.blocks):
-            self.say("This is what I read, and what that error means." if detto else "This is what I read. My playbook has nothing to propose for it.", first=True)
+            self.say("This is what I read, and what that error means." if detto else
+                     "This is what I read. Ask me how it is going, and I also look for what to improve." if subito else
+                     "This is what I read. My playbook has nothing to propose for it.", first=True)
         elif chiesto:
             self.say("Everything I look after is fine: I have nothing to propose." if all(x["ok"] for x in self.steps) else "I could not read everything, and in the rest I found nothing to propose.", first=True)
         elif not detto and not self._look_up(testo, s.title if s else ""):
@@ -486,7 +492,7 @@ class Turn:
 class Chats:
     """The conversations, in wmm.db: each person has their own, one with each agent and one with the team."""
 
-    def __init__(self, rounds: Rounds, report: Callable[[str], dict], person_of: Callable[[str], Optional[Rights]], audit: Callable[[str, str], None] = lambda person, action: None):
+    def __init__(self, rounds: Rounds, report: Callable[[str], dict], person_of: Callable[[str], Optional[Rights]], audit: Callable[[str, str], None] = lambda who, action: None):
         self.rounds, self._report, self.person_of, self.audit = rounds, report, person_of, audit
         self.store, self.machine_id = rounds.store, rounds.machine_id
         self.notes, self.tasks = research.Notes(self.store, self.machine_id), Tasks(self.store, self.machine_id)

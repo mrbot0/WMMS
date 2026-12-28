@@ -1,4 +1,5 @@
 """Tests for 2.28: the team of twenty agents, talking with them, the models that make them think, what they look up and write down, their tasks."""
+import ast
 import json
 import re
 import tempfile
@@ -124,10 +125,21 @@ class Scrubbing(unittest.TestCase):
                             ("SerialNumber: PF3ABCDE", "SerialNumber: [serial]"), ("Numero di serie: PF 3AB", "Numero di serie: [serial]"), ("Authorization: Bearer abc.def-ghi_jkl", "Authorization: Bearer [key]"),
                             ("password=Segreta1! fine", "password=[key] fine"), ("-".join(["123456"] * 8), "[key]"), (r"AzureAD\AnnaBianchi", r"AzureAD\[user]")):
             self.assertEqual(scrub(prima), dopo)
+        for prima, dopo in (("    All User Profile     : Casa Bianchi", "    All User Profile     : [network]"), ("    Tutti i profili utente    : Rete di Anna\r\nx", "    Tutti i profili utente    : [network]\r\nx")):  # netsh wlan show profiles
+            self.assertEqual(scrub(prima), dopo)
         for intatto in ("alle 12:30:45", "::1", "2026-12-28T10:20:30", "https://learn.microsoft.com/windows", "std::vector", "SSID"):
             self.assertEqual(scrub(intatto), intatto)
         self.assertEqual(scrub("Windows Update 0x80070005 KB5034441 8.8.8.8 version 10.0.26100.1"), "Windows Update 0x80070005 KB5034441 8.8.8.8 version 10.0.26100.1")
 
+
+    def test_the_networks_of_this_pc(self):
+        self.addCleanup(scrub_module._NETWORKS.clear)
+        with mock.patch("wmm.agent.wifiqr.saved", return_value=[{"ssid": "Bianchi-5G", "profile": "Bianchi-5G 2"}, {"ssid": "Casa", "profile": "Casa"}]):
+            scrub_module._NETWORKS.clear()
+            self.assertEqual(scrub("    Profil : Bianchi-5G 2\nPerché Bianchi-5G cade a casa?"), "    Profil : [network]\nPerché [network] cade a casa?")  # any language of Windows
+        with mock.patch("wmm.agent.wifiqr.saved", side_effect=OSError):
+            scrub_module._NETWORKS.clear()
+            self.assertEqual(scrub_module.networks(), [])
 
     def test_the_other_people_of_this_pc(self):
         self.addCleanup(scrub_module._PEOPLE.clear)
@@ -282,6 +294,19 @@ class Models(unittest.TestCase):
         models.forget_secrets()
         with mock.patch.object(models, "OPEN", side_effect=OSError), self.assertRaises(models.ModelError):  # when it cannot be known nothing is sent
             models.elsewhere("ollama", "mine:latest")
+
+    def test_a_key_never_goes_out_in_the_clear(self):
+        """The name of "another server" was in the network when it was chosen, and now leads to the internet."""
+        self.service({"data": [{"id": "small-3b"}]})
+        with mock.patch.object(models, "place", return_value="lan"):
+            models.change(self.dir, {"url": "http://models.example/v1", "key": {"provider": "custom", "value": "k" * 32}, "default": "custom/small-3b"})
+            self.assertEqual(models.find(self.dir, True)[-1]["models"][0]["id"], "custom/small-3b")
+        self.asked.clear()
+        with mock.patch.object(models, "place", return_value="service"):
+            self.assertIn("https", next(s for s in models.find(self.dir, True) if s["id"] == "custom")["error"])
+            with self.assertRaisesRegex(models.ModelError, "https"):
+                models.complete(self.dir, "custom/small-3b", "s", [{"role": "user", "content": "x"}])
+        self.assertEqual([r.full_url for r, _ in self.asked if "models.example" in r.full_url], [])
 
     def test_a_server_that_never_ends(self):
         class Goccia(BytesIO):
@@ -523,7 +548,7 @@ class Chat(test_v227.Round):
         r = self.ask("Pulisci i file temporanei", "cleanup")
         self.assertEqual((len(r["cards"]), self.ran, self.audited), (1, [], []))
         appsettings.save(self.rounds.data_dir, {"require_reason": False})
-        self.ask("Pulisci i file temporanei", "cleanup", "anna")
+        self.ask("Pulisci i file temporanei", "cleanup", rights=chat.Rights(lambda a: True, who="anna"))
         self.assertEqual((self.ran, self.audited), (["cleanup.temp"], [("anna", "cleanup.temp")]))
 
     def test_a_long_check_is_not_for_a_conversation(self):
@@ -535,9 +560,22 @@ class Chat(test_v227.Round):
         self.ask("Verifica i file di sistema", "repair")
         self.assertNotIn("integrity.sfc_verify", self.reports)
 
+    def test_a_check_shows_what_it_found_and_not_how_it_was_run(self):
+        log = ["== Volume report ==", "> powershell -EncodedCommand JABQAHIA", "C:  NTFS  93.1 GB free", "", "Result: ok"]
+        with mock.patch.object(self.chats, "_report", return_value={"status": "ok", "note": "", "log": log}):
+            r = self.ask("Quanto spazio è rimasto su C:?")
+        self.assertEqual([b["lines"] for b in r["blocks"] if b["kind"] == "check"], [["C:  NTFS  93.1 GB free", ""]])
+
     def test_how_much_space_is_left_takes_a_moment(self):
-        self.ask("Quanto spazio è rimasto su C:?")
-        self.assertEqual(self.reports, ["storage.volume_report"])
+        letti = []
+        vera = self.rounds.scan
+        with mock.patch.object(self.rounds, "scan", side_effect=lambda area: letti.append(area) or vera(area)):
+            r = self.ask("Quanto spazio è rimasto su C:?")
+            self.assertEqual((self.reports, letti, r["said"]), (["storage.volume_report"], [], ["This is what I read. Ask me how it is going, and I also look for what to improve."]))
+            self.ask("Il disco C è pieno")
+            self.assertIn("storage", letti)  # who has a problem wants to know what to do
+        for figura, opinione in (("Quanto spazio libero ho?", "Quali servizi posso disattivare?"), ("Which version of Windows do I have?", "What can I turn off?"), ("Quali programmi partono da soli?", "Il PC è lento")):
+            self.assertEqual((bool(words.FIGURE.search(figura)), bool(words.FIGURE.search(opinione))), (True, False), figura)
 
     def test_an_action_that_fails_is_looked_up(self):
         self.on(cleanup="safe")
@@ -807,6 +845,9 @@ class Api(unittest.TestCase):
         # A program with a token of fewer permissions: it reads what those allow, and leaves nothing for later.
         boss = next(u for u in conti.users() if u["username"] == "boss")
         token = governance.create_token(conti, dict(boss, permissions=sorted(conti.get_role("admin")["permissions"])), "script", ["view.agents"], 30)["token"]
+        self.answer("access", "Chi è amministratore di questo PC?", **chi["boss"])
+        self.assertTrue(self.call("GET", "/talks/access", **chi["boss"])["messages"])
+        self.assertEqual((self.call("GET", "/talks/access", headers={"Authorization": "Bearer " + token})["messages"], self.call("GET", "/talks", headers={"Authorization": "Bearer " + token})["talks"]), ([], {}))  # not what the person had checked
         with mock.patch.object(self.agent, "scan", side_effect=AssertionError):
             v = self.answer("cleanup", "Pulisci i file temporanei domani", headers={"Authorization": "Bearer " + token})
             v = self.answer("cleanup", "Come va?", headers={"Authorization": "Bearer " + token})
@@ -841,8 +882,11 @@ class Italian(unittest.TestCase):
     def test_what_the_agents_say(self):
         """Every sentence the engine sends to the page has its Italian."""
         fonte = "\n".join((ROOT / "wmm" / "agent" / "agents" / f).read_text(encoding="utf-8") for f in ("chat.py", "research.py", "models.py"))
-        frasi = set(re.findall(r'self\.say\("([^"]+)"', fonte)) | set(re.findall(r'" (?:if|else) "([A-Z][^"]+)"', fonte)) | set(re.findall(r'(?:Research|Model|Agents)Error\("([^"{]+)"\)', fonte)) | set(re.findall(r'\d{3}: "([^"]+)"', fonte))
-        frasi |= {"Everything I look after is fine: I have nothing to propose.", "This is what I read, and what that error means.", chat.ASKED, "You stopped the answer."}
+        dette = [n.args[0] for n in ast.walk(ast.parse((ROOT / "wmm" / "agent" / "agents" / "chat.py").read_text(encoding="utf-8")))
+                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "say" and n.args]
+        rami = lambda n: rami(n.body) | rami(n.orelse) if isinstance(n, ast.IfExp) else {n.value} if isinstance(n, ast.Constant) else set()  # noqa: E731
+        frasi = set().union(*map(rami, dette)) | set(re.findall(r'(?:Research|Model|Agents)Error\("([^"{]+)"\)', fonte)) | set(re.findall(r'\d{3}: "([^"]+)"', fonte))
+        frasi |= {"Everything I look after is fine: I have nothing to propose.", "This is what I read, and what that error means.", chat.ASKED, "You stopped the answer.", "Something else was running on this PC.", "Turned off in Settings › Connections."}
         self.assertGreater(len(frasi), 25)
         self.assertEqual(sorted(f for f in frasi if json.dumps(f, ensure_ascii=False) not in italian()), [])
 

@@ -14,6 +14,7 @@ from typing import List, Match, Optional, Pattern, Tuple
 PATTERNS: Tuple[Tuple[Pattern[str], str], ...] = (
     # What has its name written before: the network, the serial number, the password. First, because the value can be anything.
     (re.compile(r"(?im)(\bb?ssid(?: +\d+)?\"?\s*[:=][ \t]*)[^\r\n,;}]+"), r"\1[network]"),
+    (re.compile(r"(?im)^([ \t]*(?:all user profile|current user profile|tutti i profili utente|profilo utente corrente)[ \t]*:[ \t]*)\S[^\r\n]*"), r"\1[network]"),
     (re.compile(r"(?i)(\b(?:serial(?: ?(?:number|no\.?))?|numero di serie|seriale|service ?tag|asset ?tag|uuid|s/n)\"?\s*[:=][ \t]*)[^\r\n,;}|]+"), r"\1[serial]"),
     (re.compile(r"(?i)(\b(?:password|passwd|pwd|passphrase|api[ _-]?key|token|secret)\"?\s*[:=][ \t]*)[^\s,;}]+"), r"\1[key]"),
     (re.compile(r"(?i)\bbearer\s+[\w.~+/=-]{8,}"), "Bearer [key]"),
@@ -34,6 +35,7 @@ TOO_COMMON = {"user", "users", "utente", "admin", "administrator", "amministrato
               "defaultaccount", "wdagutilityaccount", "defaultapppool"}
 PEOPLE_SECONDS = 600
 _PEOPLE: List[Tuple[float, List[str]]] = []
+_NETWORKS: List[Tuple[float, List[str]]] = []
 
 
 def _address(m: Match[str]) -> str:
@@ -78,11 +80,26 @@ def people(clock: Optional[float] = None) -> List[str]:
     return _PEOPLE[0][1]
 
 
+def networks(clock: Optional[float] = None) -> List[str]:
+    """The names of the Wi-Fi networks this PC knows: a report writes them in many ways, and in the language of Windows."""
+    adesso = time.time() if clock is None else clock
+    if not _NETWORKS or adesso - _NETWORKS[0][0] > PEOPLE_SECONDS:
+        nomi = set()
+        try:
+            from .. import wifiqr
+            for r in wifiqr.saved():
+                nomi |= {str(r.get(k) or "") for k in ("ssid", "profile")}
+        except Exception:  # no Wi-Fi, or its service is off
+            pass
+        _NETWORKS[:] = [(adesso, sorted((n for n in nomi if n), key=len, reverse=True))]
+    return _NETWORKS[0][1]
+
+
 def _names() -> List[Tuple[Pattern[str], str]]:
-    """The names of this person, of the others who use this PC, of the PC and of its domain."""
+    """The names of this person, of the others who use this PC, of the PC and of its domain, of its networks."""
     fuori = []
     for valore, posto in [(os.environ.get("USERNAME"), "[user]"), *((n, "[user]") for n in people()), (os.path.basename(os.path.expanduser("~")), "[user]"), (os.environ.get("COMPUTERNAME"), "[pc]"), (os.environ.get("USERDOMAIN"), "[pc]"),
-                          (os.environ.get("USERDNSDOMAIN"), "[pc]")]:
+                          (os.environ.get("USERDNSDOMAIN"), "[pc]"), *((n, "[network]") for n in networks())]:
         nome = (valore or "").strip().rstrip("$")
         if len(nome) >= 3 and nome.lower() not in TOO_COMMON:
             fuori.append((re.compile(r"(?i)(?<!\w)" + re.escape(nome) + r"(?!\w)"), posto))

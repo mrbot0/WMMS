@@ -179,6 +179,15 @@ def _address(d: dict, chi: str) -> str:
     return d["url"] if chi == "custom" else PROVIDERS[chi].url
 
 
+def _reach(d: dict, chi: str) -> Tuple[str, str]:
+    """The address of a server and where it is now. Every request passes here: the name of "another server" can lead somewhere
+    else tomorrow, and a key never goes out of the network without encryption."""
+    if chi == "custom":
+        check_url(d["url"])
+        return d["url"], place(d["url"])
+    return PROVIDERS[chi].url, "pc" if PROVIDERS[chi].local else "service"
+
+
 def chosen(data_dir: Path, agent: str = "") -> str:
     """The model of an agent, or the one of all; empty when it works with its playbook only."""
     d = _read(data_dir)
@@ -300,10 +309,13 @@ def find(data_dir: Path, again: bool = False) -> List[dict]:
     fuori_consentito = appsettings.allowed(data_dir, "agent_models")
 
     def uno(chi: str) -> Optional[dict]:
-        p, url = PROVIDERS[chi], _address(d, chi)
+        p = PROVIDERS[chi]
         if not _ready(data_dir, d, chi):
             return None
-        dove = "pc" if p.local else place(url) if chi == "custom" else "service"
+        try:
+            url, dove = _reach(d, chi)
+        except ModelError as e:
+            return {"id": chi, "name": p.name, "place": "service", "models": [], "error": str(e)}
         pronto: Dict[str, Any] = {"id": chi, "name": p.name, "place": dove, "models": [], "error": ""}
         if dove != "pc" and not fuori_consentito:
             return dict(pronto, error="Turned off in Settings › Connections.")
@@ -363,10 +375,7 @@ def complete(data_dir: Path, scelta: str, system: str, messages: Sequence[dict])
     d = _read(data_dir)
     if not _ready(data_dir, d, chi):
         raise ModelError("The key of this service is missing.")
-    url = _address(d, chi)
-    dove = "pc" if PROVIDERS[chi].local else place(url) if chi == "custom" else "service"
-    if chi == "custom":
-        check_url(url)  # a name can lead somewhere else tomorrow
+    url, dove = _reach(d, chi)
     fuori = dove == "service" or elsewhere(chi, modello)
     if (fuori or dove != "pc") and not appsettings.allowed(data_dir, "agent_models"):
         raise ModelError("Models outside this PC are turned off (Settings › Connections).")
