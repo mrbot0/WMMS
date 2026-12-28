@@ -839,6 +839,31 @@ class Api(unittest.TestCase):
         self.assertTrue("view.agents" in ruoli["operator"] and "agents.manage" not in ruoli["operator"])
         self.assertNotIn("view.agents", ruoli["viewer"])
 
+    def test_a_role_that_does_not_see_an_area_reads_nothing_of_it(self):
+        p = self.proposed()
+        wer, cache = p["storage.wer"]["id"], p["storage.browser_cache"]["id"]
+        aperte = [x["id"] for x in self.call("POST", f"/proposals/{cache}/refuse", {})["waiting"]]
+        self.assertIn(wer, aperte)
+        tutto = {"run.storage.safe", "run.storage.moderate", "agents.manage", "scan.run", "view.agents", "view.dashboard"}
+        chi = {"username": "g", "permissions": sorted(tutto)}
+        finto = {"origin": "daily", "agents": "storage", "started": "2026-01-01T00:00:00", "finished": "2026-01-01T00:01:00", "status": "ok", "id": 1,
+                 "summary": {"done": [{"action_id": "storage.wer"}], "failed": [], "unread": {"storage": "secret"}, "waiting": 3, "dropped": [{"action_id": "network.flush_dns", "why": "covered", "other": "storage.wer"}]}}
+
+        def entra(gestione, funzione, gruppi):
+            gestione.user = chi
+        with mock.patch.object(api.Handler, "_authorize", entra), mock.patch.object(self.agent.agents.ledger, "last_round", side_effect=lambda: dict(finto)):
+            for vede in (False, True):
+                chi["permissions"] = sorted(tutto | {"view.network"} | ({f"view.{a}" for a in actions.AREAS} if vede else set()))
+                v = self.call("GET", "")
+                self.assertEqual(([x["id"] for x in v["waiting"]], len(v["refused"]), v["partial"]), (aperte, 1, False) if vede else ([], 0, True))
+                self.assertEqual("storage.wer" in json.dumps({k: v[k] for k in ("waiting", "postponed", "today", "recent", "refused", "last", "running")}), vede)
+                self.assertEqual("secret" in json.dumps(v["last"]), vede)
+                self.assertEqual([x["action_id"] for x in v["last"]["summary"]["dropped"]], ["network.flush_dns"])
+                self.assertEqual(self.request("GET", "/api/v1/dashboard")[1]["agents_waiting"], len(aperte) if vede else 0)
+                self.call("GET", f"/proposals/{wer}", expect=200 if vede else 404)
+                self.call("POST", f"/proposals/{wer}/refuse", {}, 200 if vede else 404)
+        self.assertEqual(self.agent.agents.ledger.get(wer)["state"], "refused")
+
     def test_nobody_gives_an_agent_more_than_their_own_role(self):
         gestore = {"username": "g", "permissions": ["view.agents", "agents.manage", "run.storage.safe", "run.cleanup.safe"]}
 

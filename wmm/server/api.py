@@ -52,7 +52,7 @@ from .routes222 import CARE_ROUTES, AgentCare, HandlerCare
 from .routes223 import HELP_ROUTES, AgentHelp, HandlerHelp
 from .routes224 import NAV_ROUTES, AgentNav, HandlerNav
 from .routes226 import START_ROUTES, AgentStart, HandlerStart, dress
-from .routes227 import AGENT_ROUTES, AgentAgents, HandlerAgents
+from .routes227 import AGENT_ROUTES, AgentAgents, HandlerAgents, sees
 from .routes228 import TEAM_ROUTES, AgentTeam, HandlerTeam
 
 WEB = Path(wmm.__file__).resolve().parent / "web"
@@ -288,7 +288,6 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
                 "security_issues": sum(1 for r in raccomandazioni if r["area"] == "security"),
                 "network": dati("network", "targets"),
             },
-            "agents_waiting": self.agents_waiting(),
             "runs": self.store.runs(self.machine_id, limit=10),
             "activity": self.store.runs(self.machine_id, limit=2000),
             "trends": {area: self.store.trend(self.machine_id, area) for area in actions.AREAS},
@@ -1142,7 +1141,7 @@ class Handler(HandlerTeam, HandlerAgents, HandlerStart, HandlerNav, HandlerHelp,
         self._json(200, self.agent.info())
 
     def dashboard(self, query):
-        self._json(200, self.agent.dashboard())
+        self._json(200, dict(self.agent.dashboard(), agents_waiting=self.agent.agents_waiting(sees(self.user))))
 
     def scan_all(self, query):
         self._json(200, self.agent.scan_all())

@@ -2,12 +2,13 @@
 AgentTeam is mixed into Agent, HandlerTeam into Handler (api.py); permissions.py merges RULES and PERSONAL."""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from ..agent import accounts, actions
 from ..agent.agents import chat, models
 from ..agent.agents.roster import TEAM
 from .errors import ApiError
+from .routes227 import sees
 
 LOCAL = "local"  # whoever writes while the accounts are off
 
@@ -16,7 +17,8 @@ def rights(utente: Optional[dict]) -> chat.Rights:
     """The permissions of a user, or of an API token, which has fewer; without accounts everything is allowed."""
     if utente is None:
         return chat.Rights(lambda a: True)
-    return chat.Rights(lambda a: accounts.can_run(utente, actions.CATALOG[a]), lambda area: accounts.has(utente, f"view.{area}"), accounts.has(utente, "scan.run"), utente["username"], not utente.get("token"))
+    vede = sees(utente)
+    return chat.Rights(lambda a: vede(actions.CATALOG[a].area) and accounts.can_run(utente, actions.CATALOG[a]), vede, accounts.has(utente, "scan.run"), utente["username"], not utente.get("token"))
 
 
 class AgentTeam:
@@ -63,6 +65,10 @@ class HandlerTeam:
     def _manages(self) -> bool:
         return self.user is None or accounts.has(self.user, "agents.manage")
 
+    def _notes(self) -> List[dict]:
+        """The notes of this person, and those of everybody about the areas they can see."""
+        return [n for n in self.agent.chats.notes.items(person=self._person()) if n["person"] or chat.common(n["agent"], sees(self.user))]
+
     def _with(self, talk: str) -> str:
         if talk != chat.TEAM_TALK and talk not in TEAM:
             raise ApiError(404, "There is no agent with this name.")
@@ -74,7 +80,7 @@ class HandlerTeam:
 
     def agents_talk(self, query, talk):
         """A conversation with an agent, or with the team: its messages, the proposals in them, what the agent is doing now"""
-        self._json(200, self.agent.chats.view(self._person(), self._with(talk)))
+        self._json(200, self.agent.chats.view(self._person(), self._with(talk), sees(self.user)))
 
     def agents_say(self, query, talk):
         """Writes to an agent, or to the team: the answer arrives in the conversation"""
@@ -82,30 +88,30 @@ class HandlerTeam:
         if not isinstance(corpo.get("text"), str):
             raise ApiError(400, "Write a message.")
         self._ask(self.agent.chats.send, self._person(), self._with(talk), corpo["text"], str(corpo.get("lang") or "en"), rights(self.user))
-        self._json(202, self.agent.chats.view(self._person(), talk))
+        self._json(202, self.agent.chats.view(self._person(), talk, sees(self.user)))
 
     def agents_hush(self, query, talk):
         """Stops the answer an agent is preparing"""
         self.agent.chats.stop(self._person(), self._with(talk))
-        self._json(202, self.agent.chats.view(self._person(), talk))
+        self._json(202, self.agent.chats.view(self._person(), talk, sees(self.user)))
 
     def agents_forget(self, query, talk):
         """Deletes a conversation; the notes stay"""
         self.agent.chats.clear(self._person(), self._with(talk))
-        self._json(200, self.agent.chats.view(self._person(), talk))
+        self._json(200, self.agent.chats.view(self._person(), talk, sees(self.user)))
 
     def agents_notes(self, query):
         """What the agents learned, the doubts still open and the tasks they will do: those of this person, and what is of everybody"""
         c, io, tutto = self.agent.chats, self._person(), self._manages()
         # Whoever looks after the agents sees that somebody else left a task, and can take it back, but not what they wrote.
         compiti = [dict({k: t[k] for k in ("id", "agent", "every", "created", "next", "last")}, what=t["what"] if t["person"] == io else "", mine=t["person"] == io) for t in c.tasks.items() if tutto or t["person"] == io]
-        appunti = [dict({k: v for k, v in n.items() if k != "person"}, mine=n["person"] == io) for n in c.notes.items(person=io)]
+        appunti = [dict({k: v for k, v in n.items() if k != "person"}, mine=n["person"] == io) for n in self._notes()]
         self._json(200, {"notes": appunti, "tasks": compiti, "research": chat.research.allowed(self.agent.data_dir), "keep_days": chat.research.KEEP_DAYS})
 
     def agents_note_delete(self, query, ident):
         """Deletes a note: the agent will look it up again when it needs it"""
         appunti = self.agent.chats.notes
-        n = next((n for n in appunti.items(person=self._person()) if n["id"] == int(ident)), None)
+        n = next((n for n in self._notes() if n["id"] == int(ident)), None)
         if n is None:
             raise ApiError(404, "Note not found.")
         if not n["person"] and not self._manages():

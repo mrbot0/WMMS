@@ -53,7 +53,7 @@
       (a.open ? '<span class="badge badge-status-ok" title="Waiting for you">' + a.open + "</span>" : "") + "</header><p>" + esc(a.mission) + "</p>" + under +
       (v.on ? '<div class="segmented" role="radiogroup" aria-label="' + esc(a.name) + '">' + MODES.map(function (m) {
         return '<button type="button" role="radio" aria-checked="' + (a.mode === m[0]) + '" title="' + m[1] + '" data-mode="' + m[0] + '" data-agent="' + a.id + '"' + (locked || a.error || m[0] === "safe" && !a.alone.length ? " disabled" : "") + ">" + m[2] + "</button>"; }).join("") + "</div>" : "") +
-      (stop ? note("warning", "alert", "<strong>It stopped by itself after two bad results.</strong> <span>The last one:</span> <span>" + esc((App.action(stop.action) || { title: stop.action }).title) + "</span>. " +
+      (stop ? note("warning", "alert", "<strong>It stopped by itself after two bad results.</strong> " + (stop.action ? "<span>The last one:</span> <span>" + esc((App.action(stop.action) || { title: stop.action }).title) + "</span>. " : "") +
         (locked ? "" : UI.button("Start it again", 'data-again="' + a.id + '"', "btn-sm"))) : "") +
       "<footer>" + UI.button("Talk", 'data-talk-with="' + a.id + '"', "btn-sm btn-primary", "chat") + UI.button("What it knows", 'data-book="' + a.id + '"', "btn-sm btn-ghost", "playbooks") + "</footer></article>";
   }
@@ -84,6 +84,7 @@
     var s = (v.last && v.last.summary) || {}, unread = Object.keys(s.unread || {});
     return (v.preview ? note("info", "info", "<span>Preview mode: the agents only pretend, and nothing on this PC changes.</span>") : v.admin ? "" :
         note("info", "shield", "<span>Without administrator rights the agents read and propose, but do nothing alone.</span>")) +
+      (v.partial ? note("info", "lock", "<span>You see only the areas your role allows.</span>") : "") +
       (s.error ? note("error", "alert", "<strong>The last look did not end well.</strong> " + raw(s.error)) : "") +
       (unread.length ? note("warning", "alert", "<strong>Not everything could be read</strong>, <span>so what was proposed before stays.</span>" + unread.map(function (a) { return "<br><span>" + esc(area(a)) + "</span>: " + raw(s.unread[a]); }).join("")) : "");
   }

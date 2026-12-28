@@ -46,6 +46,11 @@ class Rights:
     later: bool = True                                   # leave a task: not an API token, whose limits would be lost by then
 
 
+def common(agent: str, see: Callable[[str], bool]) -> bool:
+    """Whether a note of a round, which is of everybody, is also for who sees only some areas: it tells what went wrong there."""
+    return agent in TEAM and all(map(see, TEAM[agent].areas))
+
+
 class Stopped(Exception):
     """The person does not want the answer any more."""
 
@@ -117,6 +122,9 @@ class Turn:
     def say(self, template: str, first: bool = False, **figures: Any) -> None:
         """A sentence of the console, which the page translates; `first`: what matters most goes above what was read."""
         self.blocks.insert(0 if first else len(self.blocks), {"kind": "text", "template": template, "figures": {k: str(v) for k, v in figures.items()}})
+
+    def notes(self, testo: str) -> List[dict]:
+        return [n for n in self.chats.notes.about(self.agent, testo, self.person) if n["person"] or common(n["agent"], self.rights.see)]
 
     # ---------- moves: each one returns what a model reads about it ----------
 
@@ -198,7 +206,7 @@ class Turn:
 
     def search(self, cosa: str, english: str = "") -> str:
         """The notes first, then the two sites."""
-        note = self.chats.notes.about(self.agent, cosa, self.person)
+        note = self.notes(cosa)
         if note:
             return self._from_notes(note)
         self.now("search", cosa[:120])
@@ -264,7 +272,7 @@ class Turn:
         storti = 0
         for n in range(MOVES_MAX + 1):
             self.now("think")
-            sistema = talk.system(self.agent, self.lang, self.chats.notes.about(self.agent, self.text, self.person), filter(self.may, actions.CATALOG))
+            sistema = talk.system(self.agent, self.lang, self.notes(self.text), filter(self.may, actions.CATALOG))
             grezzo = models.complete(self.rounds.data_dir, scelta, sistema, messaggi)
             m = talk.move(grezzo)
             if m is None:
@@ -395,7 +403,7 @@ class Turn:
 
     def _look_up(self, domanda: str, english: str = "") -> bool:
         """The notes, then the internet: True when something was said."""
-        note = self.chats.notes.about(self.agent, domanda, self.person)
+        note = self.notes(domanda)
         if note:
             self._from_notes(note)
             self.say("I had already looked this up. From my notes:")
@@ -478,11 +486,13 @@ class Turn:
 
     def _all(self) -> None:
         """How everything is: what waits for an answer, from all the agents."""
-        aperte = [p for p in self.rounds.ledger.items(("waiting", "postponed")) if p["action_id"] in actions.CATALOG]
+        aperte = [p for p in self.rounds.ledger.items(("waiting", "postponed")) if p["action_id"] in actions.CATALOG and self.rounds.visible(p["action_id"], self.rights.see)]
         self.cards = [p["id"] for p in aperte[:5]]
         ultimo = self.rounds.ledger.last_round()
         if aperte:
             self.say("{n} proposals of the team wait for you.", n=len(aperte)) if len(aperte) > 1 else self.say("One proposal of the team waits for you.")
+        elif not all(map(self.rights.see, actions.AREAS)):  # the others may have something, and it is not for this person
+            self.say("Nothing waits for you in the areas your role allows.")
         elif ultimo:
             self.say("The team has nothing to propose: at the last look everything was fine.")
         else:
@@ -619,7 +629,7 @@ class Chats:
 
     # ---------- what the console shows ----------
 
-    def view(self, person: str, where: str) -> dict:
+    def view(self, person: str, where: str, see: Callable[[str], bool] = lambda area: True) -> dict:
         if where != TEAM_TALK and where not in TEAM:
             raise KeyError(where)
         turno = self.live.get((person, where))  # before the messages: an answer that arrives in between is not lost
@@ -628,7 +638,7 @@ class Chats:
         runs, carte = self.rounds._runs(), {}
         for n in {n for m in righe for n in m["content"].get("cards") or []}:
             p = self.rounds.ledger.get(n)
-            if p:
+            if p and self.rounds.visible(p["action_id"], see):  # the role can have changed since then
                 r = runs.get(p["action_id"]) or {}
                 carte[str(n)] = dict(self.rounds.card(p), run=r if r.get("id") == p["run_id"] else None)
         if any(not m["seen"] for m in righe):

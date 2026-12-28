@@ -27,7 +27,8 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
 - **What leaves the PC** (`scrub.py`): names of the people and of the PC, folders, networks, addresses, e-mails, serial numbers and
   keys are taken out of what goes to a model outside and to the two sites. A model that Ollama lists here but runs on its own
   servers counts as outside. At most 200 requests a day, a number that can be changed.
-- **With accounts on** an agent reads and scans only what the role of the person allows, a task runs with the rights that person
+- **With accounts on** an agent reads, scans and shows only what the role of the person allows, also among the proposals and the
+  notes that are of everybody; a task runs with the rights that person
   has at that moment (and only when they could sign in), and an API token has its own conversations and cannot leave tasks. An action done at once from a
   conversation goes to the audit log.
 - **What an agent does alone** is decided by the supervisor and by the person, as before: eleven actions of the whole catalogue.
@@ -51,7 +52,7 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   program on the whole screen, on battery, while Windows Update works and outside the maintenance window.
 - A no lasts thirty days. Taking back what an agent did counts as a no.
 - Roles: who may see the page and who may turn the agents on are two permissions; an agent never does alone what the person
-  who allows it could not run.
+  who allows it could not run. Of an area that the role does not show, the page tells nothing: no proposals, no results.
 - **Shortcut on the desktop** at the end of every installation, also from the folder and with Fix automatically. The setup
   still lets you say no; a shortcut that was deleted does not come back with an update.
 - **Italian**: every reason of a recommendation that carries a figure has its translation, and a test fills in each of them.
