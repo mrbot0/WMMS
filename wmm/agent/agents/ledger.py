@@ -72,11 +72,13 @@ class Ledger:
         return int(db.execute("SELECT COALESCE(MAX(id), 0) FROM runs WHERE machine_id = ?", (self.machine_id,)).fetchone()[0])
 
     def put(self, p: Proposal, state: str, held: List[str], round_id: int) -> int:
-        """Writes a proposal, or brings up to date the one still open for the same action."""
+        """Writes a proposal, or brings up to date the one still open for the same action; one already answered yes stays as it is."""
         dati = (state, self._now(), p.why, p.template, json.dumps(p.values, ensure_ascii=False), json.dumps(held), round_id)
         with self.store._db() as db:
-            vecchia = db.execute(f"SELECT id FROM agent_proposals WHERE machine_id = ? AND action_id = ? AND state IN ({_marks(OPEN)})",
+            vecchia = db.execute(f"SELECT id, state FROM agent_proposals WHERE machine_id = ? AND action_id = ? AND state IN ({_marks(OPEN)})",
                                  (self.machine_id, p.action_id, *OPEN)).fetchone()
+            if vecchia and vecchia["state"] == "approved":
+                return int(vecchia["id"])
             if vecchia:
                 db.execute("UPDATE agent_proposals SET state = ?, updated = ?, why = ?, template = ?, figures = ?, held = ?, round_id = ?, after_run = ? WHERE id = ?",
                            (*dati, self._last_run(db), vecchia["id"]))

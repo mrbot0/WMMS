@@ -469,6 +469,40 @@ class Round(unittest.TestCase):
                     db.execute("DELETE FROM agent_proposals")
         self.assertFalse(self.rounds.ledger.claim(999, "approved"))
 
+    def test_a_choice_made_while_the_moment_is_read(self):
+        for scelta in ("ask", "off"):
+            with self.subTest(scelta):
+                self.on()
+                volte = []
+
+                def adesso():
+                    volte.append(1)
+                    if len(volte) == 2:
+                        state.set_entry(self.dir, "storage.wer", scelta)
+                    return dict(self.now)
+                with mock.patch.object(observe, "conditions", side_effect=adesso):
+                    self.rounds.look("manual")
+                self.assertEqual((self.ran, self.states()["storage.wer"]), ([], "waiting" if scelta == "ask" else "expired"))
+                state.set_entry(self.dir, "storage.wer", "auto")
+
+    def test_an_answer_given_while_the_plan_is_written(self):
+        """The refusal of an older proposal, and a yes that is already running, are not written over by the new plan."""
+        self.on(storage="propose")
+        self.rounds.look("manual")
+        prime = {p["action_id"]: p["id"] for p in self.rounds.ledger.items(ledger.OPEN)}
+        self.on()
+        self.rounds.ledger.claim(prime["storage.browser_cache"], "approved", by="marco")
+        piano = coordinator.arrange
+
+        def ordina(*a, **k):
+            fuori = piano(*a, **k)
+            self.rounds.ledger.claim(prime["storage.wer"], "refused", by="marco")
+            return fuori
+        with mock.patch.object(coordinator, "arrange", side_effect=ordina), mock.patch.object(self.rounds, "settle"):
+            self.rounds.look("manual")
+            self.assertEqual(self.ran, [])
+            self.assertEqual({i: self.rounds.ledger.get(i)["state"] for i in prime.values()}, {prime["storage.browser_cache"]: "approved", prime["storage.wer"]: "refused"})
+
     def test_worse_is_taken_back_and_asks_from_now_on(self):
         self.on()
         self.results = {"storage.wer": {"verdict": "worse", "undo": [{"kind": "registry"}]}}

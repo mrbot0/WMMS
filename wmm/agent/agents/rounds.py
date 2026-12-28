@@ -109,10 +109,10 @@ class Rounds:
             else:
                 letto_bene.append(area)
         self._step("plan")
-        runs, adesso = self._runs(), datetime.now()
-        zitte = self.silent(runs, adesso)
         s = self.situation()
         ferme = {p.action_id: supervisor.refusals(p.entry, self._of(s, p.area)) for p in proposte}
+        runs, adesso = self._runs(), datetime.now()
+        zitte = self.silent(runs, adesso)
         ordine, fuori = coordinator.arrange([p for p in proposte if p.action_id not in zitte], runs, adesso, alone=lambda p: not ferme[p.action_id])
         esito["dropped"] = [{"action_id": p.action_id, "why": codice, "other": altra} for p, codice, altra in fuori]
         subito, dopo = coordinator.limit([p for p in ordine if not ferme[p.action_id]], self.jobs._expected_minutes)
@@ -156,25 +156,26 @@ class Rounds:
     # ---------- what may start alone ----------
 
     def situation(self) -> supervisor.Situation:
-        """This moment, for every area; _of adds what depends on the area."""
-        d, app, ora = state.load(self.data_dir), appsettings.load(self.data_dir), observe.conditions()
+        """This moment, which takes a while to read; _of adds what the person chose, read right before it is used."""
+        app, ora = appsettings.load(self.data_dir), observe.conditions()
         occupato: Set[str] = {"network", "disk"} if ora["windows_update"] is not False else set()
         if self.jobs.busy or any(v["kind"] != "scan" for v in self.busy_with()):
             occupato = {"network", "disk"}
-        return supervisor.Situation(admin=self.admin or self.jobs.preview, ask={a for a, v in d["entries"].items() if v == "ask"}, worse=set(d["worse"]), conditions=ora, busy=occupato,
+        return supervisor.Situation(admin=self.admin or self.jobs.preview, conditions=ora, busy=occupato,
                                     approval_levels=list(app.get("approval_levels") or []), window_open=appsettings.in_window(app["maint_window"]))
 
     def _of(self, s: supervisor.Situation, area: str) -> supervisor.Situation:
         d = state.load(self.data_dir)
         s.mode, s.stopped = d["modes"][area] if d["on"] else "off", area in d["stopped"]
+        s.ask, s.worse = {a for a, v in d["entries"].items() if v == "ask"}, set(d["worse"])
         return s
 
     def _alone(self, p: Proposal, numero: int, esito: dict) -> None:
         """One action without asking. Everything is looked at again: minutes may have passed since the plan."""
-        if state.load(self.data_dir)["entries"].get(p.action_id) == "off":
+        motivi = supervisor.refusals(p.entry, self._of(self.situation(), p.area))
+        if state.load(self.data_dir)["entries"].get(p.action_id) == "off" or p.action_id in self.silent(self._runs(), datetime.now()):
             self.ledger.claim(numero, "expired")
             return
-        motivi = supervisor.refusals(p.entry, self._of(self.situation(), p.area))
         if motivi:
             self.ledger.claim(numero, self._held_state(motivi), held=motivi)
             return
