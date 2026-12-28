@@ -73,6 +73,9 @@ class ApiTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.agent.stop_enterprise()
+        # The answer leaves before the line of the audit log is written: the thread of the last request can still have accounts.db open.
+        for filo in [t for t in threading.enumerate() if "process_request_thread" in t.name]:
+            filo.join(max(0.0, scadenza - time.monotonic()))
         for patch in self.patches:
             patch.stop()
         self.tmp.cleanup()
