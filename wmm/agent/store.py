@@ -36,17 +36,34 @@ CREATE TABLE IF NOT EXISTS schedules (
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_rounds (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    machine_id TEXT NOT NULL, origin TEXT NOT NULL, areas TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
+    machine_id TEXT NOT NULL, origin TEXT NOT NULL, agents TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
     status TEXT NOT NULL DEFAULT 'running', summary TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS agent_proposals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    machine_id TEXT NOT NULL, action_id TEXT NOT NULL, area TEXT NOT NULL, state TEXT NOT NULL,
+    machine_id TEXT NOT NULL, action_id TEXT NOT NULL, agent TEXT NOT NULL, state TEXT NOT NULL,
     created TEXT NOT NULL, updated TEXT NOT NULL, why TEXT NOT NULL, template TEXT NOT NULL DEFAULT '', figures TEXT NOT NULL DEFAULT '{}',
     held TEXT NOT NULL DEFAULT '[]', round_id INTEGER, after_run INTEGER NOT NULL DEFAULT 0, run_id INTEGER, decided TEXT, decided_by TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS agent_proposals_state ON agent_proposals (machine_id, state, action_id);
 CREATE INDEX IF NOT EXISTS agent_proposals_run ON agent_proposals (run_id);
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id TEXT NOT NULL, person TEXT NOT NULL, talk TEXT NOT NULL, side TEXT NOT NULL, agent TEXT NOT NULL DEFAULT '',
+    created TEXT NOT NULL, content TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS agent_messages_talk ON agent_messages (machine_id, person, talk, id);
+CREATE TABLE IF NOT EXISTS agent_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id TEXT NOT NULL, agent TEXT NOT NULL, person TEXT NOT NULL DEFAULT '', question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, origin TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, expires TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS agent_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id TEXT NOT NULL, agent TEXT NOT NULL, person TEXT NOT NULL, lang TEXT NOT NULL, what TEXT NOT NULL, every TEXT NOT NULL,
+    created TEXT NOT NULL, next TEXT NOT NULL, last TEXT
+);
 """
 
 SETTINGS_DEFAULTS = {"technician": "", "company": "", "report_header": "", "report_footer": "", "notes": "",
@@ -76,7 +93,20 @@ def now() -> str:
 
 # Versioned steps (2.11): never edit or reorder, only append. 1.7: minutes after startup or sign-in; 2.6: the before/after
 # check of a fix and the registry values it changed, for a precise undo.
-MIGRATIONS = [migrations.add_column("schedules", "delay", "INTEGER NOT NULL DEFAULT 0")] + [migrations.add_column("runs", n, t) for n, t in RUN_COLUMNS_2_6]
+
+
+def _agents_2_28(db: sqlite3.Connection) -> None:
+    """The three agents of 2.27, one for each area, became twenty: each proposal goes to who knows that action now."""
+    for tabella, prima, dopo in (("agent_rounds", "areas", "agents"), ("agent_proposals", "area", "agent")):
+        if prima in migrations.columns(db, tabella):
+            db.execute(f"ALTER TABLE {tabella} RENAME COLUMN {prima} TO {dopo}")
+    from .agents import playbook
+    from .agents.roster import HEIRS
+    for azione, in db.execute(f"SELECT DISTINCT action_id FROM agent_proposals WHERE agent IN ({', '.join('?' * len(HEIRS))})", tuple(HEIRS)).fetchall():
+        db.execute("UPDATE agent_proposals SET agent = ? WHERE action_id = ?", (playbook.owner(azione), azione))
+
+
+MIGRATIONS = [migrations.add_column("schedules", "delay", "INTEGER NOT NULL DEFAULT 0")] + [migrations.add_column("runs", n, t) for n, t in RUN_COLUMNS_2_6] + [_agents_2_28]
 
 
 class Store:

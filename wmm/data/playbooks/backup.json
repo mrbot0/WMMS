@@ -1,0 +1,97 @@
+{
+ "agent": "backup",
+ "entries": {
+  "security.restore_point": {
+   "goal": "No recent point to go back to",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.restore_point"
+    },
+    {
+     "fact": "restore_off",
+     "is": false
+    }
+   ],
+   "because": "",
+   "benefit": "The check counts the restore points before and after",
+   "impact": "none",
+   "consequence": "You notice nothing: it takes a little space on C:.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: it is a copy to go back to.",
+   "every_hours": 24
+  },
+  "security.enable_restore": {
+   "goal": "Windows that cannot go back",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.restore_off"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that System Restore is on",
+   "impact": "none",
+   "consequence": "Restore points use a little space on C:.",
+   "avoid": [],
+   "uses": [],
+   "back": "Protection of the system, in the advanced settings of Windows, turns it off again.",
+   "every_hours": 168
+  },
+  "integrity.recovery_enable": {
+   "goal": "A Windows that cannot repair itself when it does not start",
+   "step": "protect",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "The recovery environment is off: if Windows does not start, there is no automatic repair.",
+   "benefit": "The check says that the recovery environment is on",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [],
+   "uses": [],
+   "back": "The command reagentc /disable turns it off again.",
+   "every_hours": 720
+  },
+  "integrity.restart_vss": {
+   "goal": "Restore points and backups that fail",
+   "step": "repair",
+   "when": [
+    {
+     "failed": [
+      "security.restore_point"
+     ]
+    }
+   ],
+   "because": "The last restore point failed.",
+   "benefit": "The next restore point says whether it worked",
+   "impact": "interrupts",
+   "consequence": "A backup that is running now stops: wait for it to end.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  }
+ },
+ "on_request": {
+  "storage.user_backup": "Your backups have their own calendar in Storage › Backup.",
+  "storage.backup_profiles": "Your backups have their own calendar in Storage › Backup."
+ },
+ "reports": [
+  "storage.shadow_report",
+  "integrity.recovery_status",
+  "integrity.restore_points_report",
+  "storage.onedrive_report"
+ ]
+}

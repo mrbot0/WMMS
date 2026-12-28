@@ -2,6 +2,25 @@
 
 CHANGELOG = [
     {
+        "version": "2.28.0",
+        "date": "2026-12-28",
+        "title": "Twenty agents with a name, and you can talk with them",
+        "highlights": [
+            "Twenty agents instead of three, each with its name, its part of the PC and its own playbook: Vesta for the space, Sherlock for the crashes, Marconi for the internet, Scudo for the antivirus and the others",
+            "Talk with one of them or with the whole team: ask how something is, have it checked, give an order or a task for every week. Whoever knows about it answers",
+            "They think with the model you choose, on this PC (Ollama, LM Studio, llama.cpp, Jan, GPT4All) or outside (Claude, OpenAI, Gemini, Mistral, Groq, OpenRouter or your own server), and work without one too",
+            "When an agent is not sure it looks the answer up on Microsoft Learn and Super User, says where it found it and writes it in its notes, so the next time it knows",
+        ],
+        "changes": [
+            "The page Agents has four tabs: Today, The team, Notes and tasks, Models. What you allowed to the three agents of before is allowed to those who took over their work",
+            "What an agent does alone is still decided by the rules and by you, never by a model: eleven safe things, and only if you allow them. Updates, services and programs of others always ask",
+            "Names of people, networks and folders, addresses, serial numbers and keys are taken out of what goes to a model outside this PC, also when Ollama runs it on its own servers. At most 200 requests a day; your keys are kept encrypted",
+            "Without internet the doubt is written down and looked up later. Notes are kept for six months and you can delete them one by one",
+            "Each person sees only their own conversations, tasks and what they had looked up; an agent reads and proposes only what their role allows",
+            "Settings › Connections can turn off the models outside this PC and the searches of the agents",
+        ],
+    },
+    {
         "version": "2.27.0",
         "date": "2026-12-28",
         "title": "The first agents: they look, propose, and do alone only the safe things you allow",

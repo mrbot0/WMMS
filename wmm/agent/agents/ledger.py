@@ -16,9 +16,10 @@ from .observe import Proposal
 OPEN = ("waiting", "postponed", "approved")
 STATES = OPEN + ("done", "failed", "refused", "expired")
 REFUSED_DAYS = 30
+ASKED_DAYS = 7      # an answer to something asked for in the chat
 GRACE_SECONDS = 60  # between the yes of a person and the first line of the run
 AGENT, BY_HAND = "agent", "hand"  # in `decided_by`, besides the name of a person
-FIELDS = "id, action_id, area, state, created, updated, why, template, figures, held, round_id, after_run, run_id, decided, decided_by"
+FIELDS = "id, action_id, agent, state, created, updated, why, template, figures, held, round_id, after_run, run_id, decided, decided_by"
 
 
 def _marks(valori) -> str:
@@ -45,10 +46,10 @@ class Ledger:
 
     # ---------- rounds ----------
 
-    def open_round(self, origin: str, areas: Iterable[str]) -> int:
+    def open_round(self, origin: str, agents: Iterable[str]) -> int:
         with self.store._db() as db:
-            return int(db.execute("INSERT INTO agent_rounds (machine_id, origin, areas, started) VALUES (?, ?, ?, ?)",
-                                  (self.machine_id, origin, ",".join(areas), self._now())).lastrowid or 0)
+            return int(db.execute("INSERT INTO agent_rounds (machine_id, origin, agents, started) VALUES (?, ?, ?, ?)",
+                                  (self.machine_id, origin, ",".join(agents), self._now())).lastrowid or 0)
 
     def close_round(self, ident: int, status: str, summary: dict) -> None:
         with self.store._db() as db:
@@ -61,17 +62,17 @@ class Ledger:
 
     def last_round(self) -> Optional[dict]:
         with self.store._db() as db:
-            r = db.execute("SELECT id, origin, areas, started, finished, status, summary FROM agent_rounds WHERE machine_id = ? ORDER BY id DESC LIMIT 1", (self.machine_id,)).fetchone()
+            r = db.execute("SELECT id, origin, agents, started, finished, status, summary FROM agent_rounds WHERE machine_id = ? ORDER BY id DESC LIMIT 1", (self.machine_id,)).fetchone()
         if r is None:
             return None
-        return dict(r, areas=[a for a in r["areas"].split(",") if a], summary=json.loads(r["summary"] or "{}"))
+        return dict(r, agents=[a for a in r["agents"].split(",") if a], summary=json.loads(r["summary"] or "{}"))
 
     # ---------- proposals ----------
 
     def _last_run(self, db) -> int:
         return int(db.execute("SELECT COALESCE(MAX(id), 0) FROM runs WHERE machine_id = ?", (self.machine_id,)).fetchone()[0])
 
-    def put(self, p: Proposal, state: str, held: List[str], round_id: int) -> int:
+    def put(self, p: Proposal, state: str, held: List[str], round_id: Optional[int]) -> int:
         """Writes a proposal, or brings up to date the one still open for the same action; one already answered yes stays as it is."""
         dati = (state, self._now(), p.why, p.template, json.dumps(p.values, ensure_ascii=False), json.dumps(held), round_id)
         with self.store._db() as db:
@@ -83,8 +84,8 @@ class Ledger:
                 db.execute("UPDATE agent_proposals SET state = ?, updated = ?, why = ?, template = ?, figures = ?, held = ?, round_id = ?, after_run = ? WHERE id = ?",
                            (*dati, self._last_run(db), vecchia["id"]))
                 return int(vecchia["id"])
-            return int(db.execute("INSERT INTO agent_proposals (state, updated, why, template, figures, held, round_id, machine_id, action_id, area, created, after_run) "
-                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*dati, self.machine_id, p.action_id, p.area, self._now(), self._last_run(db))).lastrowid or 0)
+            return int(db.execute("INSERT INTO agent_proposals (state, updated, why, template, figures, held, round_id, machine_id, action_id, agent, created, after_run) "
+                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*dati, self.machine_id, p.action_id, p.agent, self._now(), self._last_run(db))).lastrowid or 0)
 
     def mark(self, ident: int, state: str, held: Optional[List[str]] = None, by: Optional[str] = None, run_id: Optional[int] = None, only: Iterable[str] = STATES) -> bool:
         with self.store._db() as db:
@@ -118,10 +119,18 @@ class Ledger:
                                (self.machine_id, *stati, limit)).fetchall()
         return [_row(r) for r in righe]
 
-    def expire(self, areas: Iterable[str], still_true: Iterable[str]) -> int:
-        """What an agent no longer sees is no longer proposed."""
-        vere = set(still_true)
-        fuori = [p["id"] for p in self.items(("waiting", "postponed")) if p["area"] in set(areas) and p["action_id"] not in vere]
+    def ask(self, p: Proposal, held: List[str]) -> int:
+        """A proposal asked for in the chat: it belongs to no round. The one still open for the same action is good as it is."""
+        for gia in self.items(OPEN):
+            if gia["action_id"] == p.action_id:
+                return int(gia["id"])
+        return self.put(p, "waiting", held, None)
+
+    def expire(self, agents: Iterable[str], still_true: Iterable[str]) -> int:
+        """What an agent no longer sees is no longer proposed; what a person asked for in the chat waits some days."""
+        vere, chi, limite = set(still_true), set(agents), (datetime.now() - timedelta(days=ASKED_DAYS)).isoformat(timespec="seconds")
+        fuori = [p["id"] for p in self.items(("waiting", "postponed"))
+                 if (p["agent"] in chi and p["action_id"] not in vere and p["round_id"] is not None) or (p["round_id"] is None and p["updated"] < limite)]
         for ident in fuori:
             self.mark(ident, "expired")
         return len(fuori)
@@ -135,17 +144,20 @@ class Ledger:
                 fuori[p["action_id"]] = dict(p, until=(datetime.fromisoformat(p["decided"]) + timedelta(days=REFUSED_DAYS)).isoformat(timespec="seconds"))
         return fuori
 
-    def settle(self, runs: Dict[str, dict], busy: bool) -> None:
+    def settle(self, runs: Dict[str, dict], busy: bool) -> List[dict]:
         """Closes what has run in the meantime, also by hand; what says it is running and is not goes back to wait.
-        `runs` is the last run of each action."""
+        `runs` is the last run of each action. Returns the proposals whose run failed."""
+        fallite = []
         poco_fa = (datetime.now() - timedelta(seconds=GRACE_SECONDS)).isoformat(timespec="seconds")
         for p in self.items(OPEN):
             r = runs.get(p["action_id"])
             nuova = r is not None and r["id"] > p["after_run"]
             if nuova and r["status"] in ("ok", "warning", "error", "preview"):  # type: ignore[index]
                 self.mark(p["id"], "failed" if r["status"] == "error" else "done", by=None if p["state"] == "approved" else BY_HAND, run_id=r["id"])  # type: ignore[index]
+                fallite += [p] if r["status"] == "error" else []  # type: ignore[index]
             elif p["state"] == "approved" and not busy and p["updated"] < poco_fa and not (nuova and r["status"] == "running"):  # type: ignore[index]
                 self.mark(p["id"], "waiting", held=[])
+        return fallite
 
     def of_runs(self, ids: Iterable[int]) -> Dict[int, dict]:
         """{run: the proposal it comes from}, for History."""

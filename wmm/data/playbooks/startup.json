@@ -1,0 +1,56 @@
+{
+ "agent": "startup",
+ "entries": {
+  "startup.optimize": {
+   "goal": "Too many programs that start with Windows",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "startup.items"
+    }
+   ],
+   "because": "",
+   "benefit": "The report Boot time history says how long the next starts take",
+   "impact": "removes",
+   "consequence": "Those programs no longer open by themselves. Protection, drivers, backup and passwords stay on.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "The tool Turn all startup programs back on puts them back.",
+   "every_hours": 720
+  },
+  "performance.fast_startup_off": {
+   "goal": "Shutdowns that do not really turn Windows off",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.fast_startup"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that Fast Startup is off",
+   "impact": "noticeable",
+   "consequence": "From off, the PC takes some seconds more to start.",
+   "avoid": [],
+   "uses": [],
+   "back": "The tool Turn on Fast Startup puts it back.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "performance.fast_startup_on": "It only undoes another action: ask for it to go back.",
+  "startup.restore_all": "It only undoes another action: ask for it to go back.",
+  "performance.startup_delay_off": "You gain something and lose something else: the choice is yours.",
+  "startup.edge_boost_off": "You gain something and lose something else: the choice is yours.",
+  "startup.onedrive_autostart_off": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "startup.scheduled_tasks_report",
+  "startup.boot_time_report",
+  "startup.run_keys_report",
+  "startup.startup_folders_report",
+  "performance.startup_impact",
+  "startup.slow_boot"
+ ]
+}

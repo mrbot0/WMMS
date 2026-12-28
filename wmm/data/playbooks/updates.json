@@ -1,0 +1,159 @@
+{
+ "agent": "updates",
+ "entries": {
+  "updates.install": {
+   "goal": "Updates of Windows still to install",
+   "step": "update",
+   "when": [
+    {
+     "advice": "updates.pending"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan says which ones are left",
+   "impact": "interrupts",
+   "consequence": "It can take an hour and ask for a restart, which you choose.",
+   "avoid": [
+    "in_use",
+    "battery",
+    "offline",
+    "company"
+   ],
+   "uses": [
+    "network",
+    "disk"
+   ],
+   "back": "The history of Windows Update, in Settings, removes most of them.",
+   "every_hours": 24
+  },
+  "updates.resume_updates": {
+   "goal": "Updates left on pause",
+   "step": "update",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "The updates of Windows are on pause: known holes stay open.",
+   "benefit": "The check says that there is no pause any more",
+   "impact": "noticeable",
+   "consequence": "The updates start again, and with them the requests to restart.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "Settings of Windows › Windows Update puts them on pause again.",
+   "every_hours": 168
+  },
+  "services.restart_wu": {
+   "goal": "Updates stuck while they download",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Some downloads of Windows are stuck.",
+   "benefit": "The check says that no download is stuck",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [
+    "windows_update",
+    "offline"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "updates.bits_reset": {
+   "goal": "Updates that stay at 0%",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "tried": [
+      "services.restart_wu"
+     ]
+    }
+   ],
+   "because": "Some downloads of Windows are still stuck, although the services were restarted.",
+   "benefit": "The check says that no download is stuck",
+   "impact": "noticeable",
+   "consequence": "The downloads in progress start again from the beginning.",
+   "avoid": [
+    "windows_update",
+    "offline"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: Windows asks for the downloads again.",
+   "every_hours": 72
+  },
+  "integrity.reset_wu": {
+   "goal": "Updates that fail every time",
+   "step": "repair",
+   "when": [
+    {
+     "failed": [
+      "updates.install"
+     ]
+    }
+   ],
+   "because": "The last installation of the updates failed.",
+   "benefit": "The next installation says whether it worked",
+   "impact": "removes",
+   "consequence": "The list of past updates in Settings is emptied; the updates stay installed.",
+   "avoid": [
+    "windows_update",
+    "in_use"
+   ],
+   "uses": [
+    "network",
+    "disk"
+   ],
+   "back": "The list does not come back; the old folders stay beside the new ones with another name.",
+   "every_hours": 168
+  },
+  "updates.microsoft_update_on": {
+   "goal": "Microsoft programs that nobody updates",
+   "step": "tune",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Windows Update brings only the fixes of Windows: those of other Microsoft programs are left out.",
+   "benefit": "The check says that the other Microsoft programs are included",
+   "impact": "noticeable",
+   "consequence": "Some more updates arrive.",
+   "avoid": [
+    "company",
+    "offline"
+   ],
+   "uses": [],
+   "back": "The advanced options of Windows Update turn it off again.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "updates.remove_wu_policies": "It helps only with a precise problem: ask for it when you have it.",
+  "updates.delivery_lan_only": "You gain something and lose something else: the choice is yours.",
+  "updates.scan": "You start it when you need it: Windows already does it by itself."
+ },
+ "reports": [
+  "updates.history_report",
+  "updates.pending_reboot",
+  "updates.wu_services_report",
+  "updates.pause_status_report",
+  "updates.windows_version_report",
+  "updates.failures_report",
+  "updates.delivery_report",
+  "updates.windows_support",
+  "updates.update_compliance"
+ ]
+}

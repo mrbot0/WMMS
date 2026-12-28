@@ -1,10 +1,10 @@
-/* 2.27, Agents: one for each area. What waits for an answer comes first, then what was put off, what each agent may do, what
+/* 2.27, Agents; since 2.28 a team of twenty (the conversation, the notes and the models are in team228.js). What waits for an answer comes first, then what was put off, what each agent may do, what
    was done and what the person said no to. Nothing starts from here without its reason and its cost written beside it. */
 (function () {
   "use strict";
   window.Pages = window.Pages || {};
   var esc = UI.esc;
-  var MODES = [["off", "Off"], ["propose", "It proposes"], ["safe", "It does the safe things"]];
+  var MODES = [["off", "Off", "Off"], ["propose", "It proposes", "Proposes"], ["safe", "It does the safe things", "Safe things"]];
   var IMPACT = { none: ["ok", "You notice nothing"], noticeable: ["info", "You notice it"], interrupts: ["warning", "It interrupts something"], removes: ["error", "It takes something away"] };
   var STEP = { protect: "Protect", repair: "Repair", update: "Keep up to date", clean: "Free space", tune: "Tune" };
   var ORIGIN = { manual: "You asked for it", daily: "The round of the day", alert: "After an alert" };
@@ -12,6 +12,9 @@
   var LEFT_OUT = { covered: "Another action of the plan already does it.", contrary: "It is the opposite of another action of the plan.", your_choice: "You chose the opposite not long ago." };
   var NOW = { call: "You are in a call.", full_screen: "A program is filling the screen.", in_use: "You are using the PC, and you will notice it.", battery: "The PC is running on battery.", offline: "There is no internet.",
     windows_update: "Windows Update is at work.", company: "This PC belongs to a company, which decides these settings.", remote: "Somebody is connected from another PC." };
+
+  // In a conversation a proposal stays also when it is over.
+  var CLOSED = { done: ["ok", "Done"], failed: ["error", "It did not work"], refused: ["skipped", "You said no"], expired: ["skipped", "No longer needed"] };
 
   function can(p) { return !window.Auth || Auth.can(p); }
   function raw(x) { return '<span data-no-i18n>' + esc(x) + "</span>"; }
@@ -26,15 +29,17 @@
   function open(v) { return v.waiting.filter(function (p) { return p.state === "waiting"; }); }
   function allowed(id) { var a = App.action(id); return !!a && a.allowed !== false; }
   function area(id) { return UI.AREA_LABEL[id] || id; }
+  var team = {};  // the agents by their id, from the last answer
+  function who(id) { return team[id] || { id: id, name: id, scope: "", icon: "agents" }; }
   function said(r, text) { UI.toast(r && r.approval ? r.message : text, r && r.approval ? "info" : "ok"); }
 
   /* ---------- pieces ---------- */
   function item(p, v) {
     var mine = allowed(p.action_id), t = "ag-t-" + p.id, ref = 'data-id="' + p.id + '" aria-describedby="' + t + '"';
     var held = p.state === "postponed" ? '<p class="cell-sub">' + sentences(p.held.map(function (h) { return v.reasons[h] || h; })) + "</p>" : "";
-    return '<li class="ag-item"><div class="ag-text"><div class="ag-title"><span class="ag-area" title="' + esc(area(p.area)) + '">' + UI.icon(p.area) + '</span><strong id="' + t + '">' + esc(p.title) + "</strong>" + badge(p.impact) +
-      "</div><p>" + why(p) + "</p>" + held + '</div><div class="ag-actions">' +
-      (p.state === "approved" ? '<span class="ag-live"><span class="dot"></span>It is running</span>' :
+    return '<li class="ag-item"><div class="ag-text"><div class="ag-title"><span class="ag-area">' + UI.icon(who(p.agent).icon) + '</span><strong id="' + t + '">' + esc(p.title) + "</strong>" + badge(p.impact) +
+      '</div><p class="ag-by">' + raw(who(p.agent).name) + " · <span>" + esc(who(p.agent).scope) + "</span></p><p>" + why(p) + "</p>" + held + '</div><div class="ag-actions">' +
+      (CLOSED[p.state] ? '<span class="badge badge-status-' + CLOSED[p.state][0] + '">' + CLOSED[p.state][1] + "</span>" : p.state === "approved" ? '<span class="ag-live"><span class="dot"></span>It is running</span>' :
         (mine ? UI.button("Do it", 'data-yes="' + p.id + '" ' + ref, "btn-sm btn-primary") + UI.button("No", 'data-no="' + p.id + '" ' + ref, "btn-sm") : '<span class="cell-sub">Your role cannot run it.</span>') +
         UI.button("Details", 'data-more="' + p.id + '" ' + ref, "btn-sm btn-ghost")) + "</div></li>";
   }
@@ -43,15 +48,14 @@
   function names(list) { return list.map(function (a) { return "<span>" + esc(a.title) + "</span>"; }).join(", "); }
   function agent(a, v) {
     var locked = !can("agents.manage"), stop = a.stopped;
-    var under = a.error ? '<span class="text-error">' + esc(a.error) + "</span>" : a.mode === "safe" ? (a.alone.length ? "<span>By itself:</span> " + names(a.alone) : "<span>No action of this area is safe enough to be done alone.</span>") :
-      a.mode === "propose" ? "<span>It changes nothing until you say yes.</span>" : "<span>It does not look.</span>";
-    return '<li class="ag-agent"><div class="ag-who"><span class="ag-area">' + UI.icon(a.area) + '</span><div><a class="cell-title" href="#/' + a.area + '">' + esc(area(a.area)) + "</a>" +
-      (a.score == null ? "" : ' <span class="hub-score ' + UI.tone(a.score) + '" title="Score">' + a.score + "</span>") + '<div class="cell-sub">' + under + "</div></div></div>" +
-      '<div class="segmented" role="radiogroup" aria-label="' + esc(area(a.area)) + '">' + MODES.map(function (m) {
-        return '<button type="button" role="radio" aria-checked="' + (a.mode === m[0]) + '" data-mode="' + m[0] + '" data-area="' + a.area + '"' + (locked || a.error ? " disabled" : "") + ">" + m[1] + "</button>"; }).join("") + "</div>" +
-      UI.button("What it knows", 'data-book="' + a.area + '"', "btn-sm btn-ghost", "playbooks") +
+    var under = a.error ? '<p class="text-error">' + esc(a.error) + "</p>" : !v.on || a.mode !== "safe" ? "" : '<p class="cell-sub">' + (a.alone.length ? "<span>By itself:</span> " + names(a.alone) : "<span>None of its actions is safe enough to be done alone.</span>") + "</p>";
+    return '<article class="tm-tile" data-tile="' + a.id + '"><header><span class="tm-face" aria-hidden="true">' + UI.icon(a.icon) + "</span><div><h3 data-no-i18n>" + esc(a.name) + "</h3><small>" + esc(a.scope) + "</small></div>" +
+      (a.open ? '<span class="badge badge-status-ok" title="Waiting for you">' + a.open + "</span>" : "") + "</header><p>" + esc(a.mission) + "</p>" + under +
+      (v.on ? '<div class="segmented" role="radiogroup" aria-label="' + esc(a.name) + '">' + MODES.map(function (m) {
+        return '<button type="button" role="radio" aria-checked="' + (a.mode === m[0]) + '" title="' + m[1] + '" data-mode="' + m[0] + '" data-agent="' + a.id + '"' + (locked || a.error || m[0] === "safe" && !a.alone.length ? " disabled" : "") + ">" + m[2] + "</button>"; }).join("") + "</div>" : "") +
       (stop ? note("warning", "alert", "<strong>It stopped by itself after two bad results.</strong> <span>The last one:</span> <span>" + esc((App.action(stop.action) || { title: stop.action }).title) + "</span>. " +
-        (locked ? "" : UI.button("Start it again", 'data-again="' + a.area + '"', "btn-sm"))) : "") + "</li>";
+        (locked ? "" : UI.button("Start it again", 'data-again="' + a.id + '"', "btn-sm"))) : "") +
+      "<footer>" + UI.button("Talk", 'data-talk-with="' + a.id + '"', "btn-sm btn-primary", "chat") + UI.button("What it knows", 'data-book="' + a.id + '"', "btn-sm btn-ghost", "playbooks") + "</footer></article>";
   }
 
   function done(list) {
@@ -90,24 +94,25 @@
       return "<li><strong>" + esc((App.action(d.action_id) || { title: d.action_id }).title) + "</strong> · <span>" + (LEFT_OUT[d.why] || "") + "</span></li>"; }).join("") + "</ul></details>" : "";
   }
 
-  function page(v) {
-    if (!v.on) {
-      return UI.card("The agents are off", '<p class="modal-text">There is an agent for each area. Once a day, while nobody uses the PC, it reads its area and compares it with its playbook: what helps, what you may notice, how to go back.</p>' +
-        '<ul class="ag-how"><li>' + UI.icon("recommendations") + "<span>It proposes: you read the reason and answer Do it or No.</span></li><li>" + UI.icon("shield") +
-        "<span>If you allow it, it does alone only the safe things. You see the list before turning it on.</span></li><li>" + UI.icon("lock") +
-        "<span>Updates, services, programs of others and everything that cannot be undone always ask you.</span></li></ul>" +
-        (can("agents.manage") ? '<p class="page-actions">' + UI.button("Turn on the agents…", "data-on", "btn-primary", "play") + "</p>" : '<p class="cell-sub">Your role cannot turn them on.</p>')) +
-        UI.card("What they know", '<ul class="ag-list">' + v.agents.map(function (a) {
-          return '<li class="ag-agent"><div class="ag-who"><span class="ag-area">' + UI.icon(a.area) + '</span><div><span class="cell-title">' + esc(area(a.area)) + '</span><div class="cell-sub">' +
-            (a.error ? '<span class="text-error">' + esc(a.error) + "</span>" : "<span>Alone, if you allow it:</span> " + names(a.alone)) + "</div></div></div>" + UI.button("What it knows", 'data-book="' + a.area + '"', "btn-sm btn-ghost", "playbooks") + "</li>"; }).join("") + "</ul>");
-    }
+  function off(v) {
+    return UI.card("The agents are off", '<p class="modal-text">Twenty agents, each with its name, its part of the PC and its playbook. You can already talk with them. Turned on, once a day, while nobody uses the PC, they also look by themselves for what helps, what you may notice, how to go back.</p>' +
+      '<ul class="ag-how"><li>' + UI.icon("recommendations") + "<span>They propose: you read the reason and answer Do it or No.</span></li><li>" + UI.icon("shield") +
+      "<span>If you allow it, they do alone only the safe things. You see the list before turning them on.</span></li><li>" + UI.icon("lock") +
+      "<span>Updates, services, programs of others and everything that cannot be undone always ask you.</span></li><li>" + UI.icon("globe") +
+      "<span>When an agent is not sure it looks the answer up on Microsoft Learn and Super User, and writes it in its notes for the next time.</span></li></ul>" +
+      '<p class="tm-row">' + (can("agents.manage") ? UI.button("Turn on the agents…", "data-on", "btn-primary", "play") : "") + UI.button("Talk to the team", 'data-talk-with="team"', "", "chat") + "</p>" +
+      (can("agents.manage") ? "" : '<p class="cell-sub">Your role cannot turn them on.</p>'));
+  }
+
+  function today(v) {
+    var asked = v.waiting.length ? UI.card("Waiting for you", items(v.waiting, v)) : "";
+    if (!v.on) return off(v) + asked;
     return (v.running ? live(v.running) : "") + problems(v) + figures(v) +
-      UI.card("Waiting for you", v.waiting.length ? items(v.waiting, v) : '<p class="empty">' + (v.last ? "Nothing to decide: the agents have no proposal for you." : "The agents have not looked yet. Press Look now, or wait for the round of the day.") + "</p>") +
+      (asked || UI.card("Waiting for you", '<p class="empty">' + (v.last ? "Nothing to decide: the agents have no proposal for you." : "The agents have not looked yet. Press Look now, or wait for the round of the day.") + "</p>")) +
       (v.postponed.length ? UI.card("Put off", '<p class="modal-text">These would start alone, but it was not the right moment. You can start them now.</p>' + items(v.postponed, v)) : "") +
-      UI.card("The agents", '<ul class="ag-list">' + v.agents.map(function (a) { return agent(a, v); }).join("") + "</ul>" + leftOut(v)) +
-      UI.card("What was done", done(v.today.concat(v.recent))) +
+      UI.card("What was done", done(v.today.concat(v.recent)) + leftOut(v)) +
       (v.refused.length ? UI.card("You said no", '<p class="modal-text">A no lasts thirty days, then the agent may ask again.</p><ul class="ag-list">' + v.refused.map(function (p) {
-        return '<li class="ag-item"><div class="ag-text"><div class="ag-title"><span class="ag-area">' + UI.icon(p.area) + '</span><strong id="ag-n-' + p.id + '">' + esc(p.title) + '</strong></div><p class="cell-sub"><span>Until</span> ' + esc(UI.formatDate(p.until, false)) +
+        return '<li class="ag-item"><div class="ag-text"><div class="ag-title"><span class="ag-area">' + UI.icon(who(p.agent).icon) + '</span><strong id="ag-n-' + p.id + '">' + esc(p.title) + '</strong></div><p class="cell-sub"><span>Until</span> ' + esc(UI.formatDate(p.until, false)) +
           '</p></div><div class="ag-actions">' + (allowed(p.action_id) ? UI.button("Ask me again", 'data-rethink="' + p.id + '" aria-describedby="ag-n-' + p.id + '"', "btn-sm btn-ghost") : "") + "</div></li>"; }).join("") + "</ul>") : "");
   }
 
@@ -116,26 +121,30 @@
 
   function turnOn(v) {
     var ready = v.agents.filter(function (a) { return !a.error; });
-    var p = UI.modal("Turn on the agents", '<p class="modal-text">Choose what each agent may do. You can change it at any time.</p>' + ready.map(function (a) {
-      var free = a.alone.length && a.alone.every(function (x) { return allowed(x.id); }), chosen = a.mode !== "off" ? a.mode : free ? "safe" : "propose";
-      return '<div class="ag-choice"><label><span>' + esc(area(a.area)) + '</span><select data-area="' + a.area + '">' + MODES.map(function (m) {
-        return '<option value="' + m[0] + '"' + (m[0] === chosen ? " selected" : "") + (m[0] === "safe" && !free ? " disabled" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></label>" +
-        '<p class="cell-sub" data-alone' + (chosen === "safe" ? "" : " hidden") + "><span>By itself:</span> " + names(a.alone) + "</p></div>"; }).join("") +
+    function free(a) { return a.alone.length > 0 && a.alone.every(function (x) { return allowed(x.id); }); }
+    var some = ready.filter(free), before = ready.some(function (a) { return a.mode !== "off"; });
+    var p = UI.modal("Turn on the agents", '<p class="modal-text">Choose what they may do. You can change it at any time, also for one agent only.</p><div class="tm-all">' +
+      '<label><input type="radio" name="all" value="safe"' + (some.length ? before ? "" : " checked" : " disabled") + "><span><strong>They propose, and do alone the safe things</strong><small><span>By itself:</span> " + some.map(function (a) { return raw(a.name) + " (" + names(a.alone) + ")"; }).join(", ") + "</small></span></label>" +
+      '<label><input type="radio" name="all" value="propose"' + (some.length || before ? "" : " checked") + "><span><strong>They only propose</strong><small>Nothing changes until you say yes.</small></span></label>" +
+      '<label><input type="radio" name="all" value="own"' + (before ? " checked" : "") + '><span><strong>I choose for each one</strong></span></label></div><div class="tm-each" data-each' + (before ? "" : " hidden") + ">" + ready.map(function (a) {
+        var chosen = before ? a.mode : free(a) ? "safe" : "propose";
+        return '<label><span class="tm-by">' + UI.icon(a.icon) + raw(a.name) + '</span><select data-agent="' + a.id + '">' + MODES.map(function (m) {
+          return '<option value="' + m[0] + '"' + (m[0] === chosen ? " selected" : "") + (m[0] === "safe" && !free(a) ? " disabled" : "") + ">" + m[1] + "</option>"; }).join("") + "</select></label>"; }).join("") + "</div>" +
       note("info", "shield", "<span>Everything else always asks you. The agents never restart the PC, never delete documents and never install updates of Windows, programs or drivers by themselves.</span>"),
       [{ label: "Cancel", cls: "btn-ghost" }, { label: "Turn them on", cls: "btn-primary", value: function (w) {
-        var out = {};
-        w.querySelectorAll("select[data-area]").forEach(function (s) { out[s.getAttribute("data-area")] = s.value; });
+        var out = {}, all = w.querySelector("[name=all]:checked").value;
+        ready.forEach(function (a) { out[a.id] = all === "own" ? w.querySelector('select[data-agent="' + a.id + '"]').value : all === "safe" && free(a) ? "safe" : "propose"; });
         return out;
       } }]);
-    wide().addEventListener("change", function (e) { e.target.closest(".ag-choice").querySelector("[data-alone]").hidden = e.target.value !== "safe"; });
+    wide().addEventListener("change", function (e) { if (e.target.name === "all") e.currentTarget.querySelector("[data-each]").hidden = e.target.value !== "own"; });
     return p;
   }
 
   function details(p) {
     var hours = p.minutes < 1 ? "Less than a minute." : p.minutes < 1.5 ? "About a minute." : "About " + Math.round(p.minutes) + " minutes.";
     var rows = [["Why", why(p)], ["What it does", "<span>" + esc(p.description) + "</span>"], ["What you gain", "<span>" + esc(p.benefit) + "</span>"], ["What you may notice", badge(p.impact) + " <span>" + esc(p.consequence) + "</span>"],
-      ["How to go back", "<span>" + esc(p.back) + "</span>"], ["How long", hours], ["Better to wait", p.now.length ? sentences(p.now.map(function (c) { return NOW[c] || c; })) : ""],
-      ["Why it does not start alone", sentences(p.held.map(function (h) { return p.reasons[h] || h; }))]];
+      ["How to go back", "<span>" + esc(p.back) + "</span>"], ["How long", hours], ["Better to wait", (p.now || []).length ? sentences(p.now.map(function (c) { return NOW[c] || c; })) : ""],
+      ["Why it does not start alone", sentences(p.held.filter(function (h) { return p.reasons[h]; }).map(function (h) { return p.reasons[h]; }))]];
     return UI.modal(p.title, '<dl class="why-list">' + rows.filter(function (r) { return r[1]; }).map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("") + "</dl>", [{ label: "Close", cls: "btn-ghost" }].concat(allowed(p.action_id) ?
       [{ label: "No", value: function () { return "no"; } }, { label: "Do it", cls: "btn-primary", value: function () { return "yes"; } }] : []));
   }
@@ -143,7 +152,7 @@
   function book(id, changed) {
     return API.get("/agents/playbook/" + id).then(function (b) {
       var manage = can("agents.manage"), step = "";
-      var body = '<p class="modal-text">Everything this agent can propose, what it is for and what it can cost. You can hold an action back; you cannot make it start alone when the rules say that it asks.</p>' + b.entries.map(function (x) {
+      var body = '<p class="modal-text"><span>' + esc(b.mission) + '</span></p><p class="modal-text">Everything this agent can propose, what it is for and what it can cost. You can hold an action back; you cannot make it start alone when the rules say that it asks.</p>' + b.entries.map(function (x) {
         var head = x.step === step ? "" : "<h3>" + STEP[x.step] + "</h3>";
         step = x.step;
         return head + '<details class="ag-entry"><summary><strong>' + esc(x.title) + "</strong>" + badge(x.impact) + (x.alone && x.choice === "auto" && !x.worse ? '<span class="badge badge-status-ok">Can be done alone</span>' : "") +
@@ -152,9 +161,10 @@
           (x.worse ? note("warning", "alert", "<span>The last time it left the PC worse than before, so it asks. Choose As the rules say to trust it again.</span>") : "") +
           (manage ? '<label class="ag-hold"><span>What to do with it</span><select data-entry="' + esc(x.action_id) + '">' + [["auto", "As the rules say"], ["ask", "Always ask me"], ["off", "Never propose it"]].filter(function (o) { return o[0] !== "ask" || x.alone; }).map(function (o) {
             return '<option value="' + o[0] + '"' + (o[0] === x.choice ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" : "") + "</details>";
-      }).join("") + (b.unused.length ? '<details class="ag-entry"><summary><strong>What it never proposes</strong></summary><ul class="ag-never">' + b.unused.map(function (x) {
-        return "<li><strong>" + esc(x.title) + "</strong><br><span>" + esc(x.why) + "</span></li>"; }).join("") + "</ul></details>" : "");
-      var closed = UI.modal("What the agent knows", body, [{ label: "Close", cls: "btn-primary" }]);
+      }).join("") + (b.on_request.length ? '<details class="ag-entry"><summary><strong>What it does only if you ask</strong></summary><ul class="ag-never">' + b.on_request.map(function (x) {
+        return "<li><strong>" + esc(x.title) + "</strong><br><span>" + esc(x.why) + "</span></li>"; }).join("") + "</ul></details>" : "") +
+        '<details class="ag-entry"><summary><strong>What it can check</strong></summary><ul class="ag-never">' + b.reports.map(function (x) { return "<li>" + esc(x.title) + "</li>"; }).join("") + "</ul></details>";
+      var closed = UI.modal(b.name + " · " + I18N.t(b.scope), body, [{ label: "Close", cls: "btn-primary" }]);
       wide().addEventListener("change", function (e) {
         var s = e.target.closest("[data-entry]");
         if (s) API.put("/agents", { entry: { action_id: s.getAttribute("data-entry"), choice: s.value } }).then(function (v) { UI.toast("Saved.", "ok"); changed(v); }, Speed220.fail);
@@ -166,25 +176,31 @@
   window.Agents227 = { why: why };
 
   /* ---------- the page ---------- */
+  var TABS = [{ id: "today", label: "Today", icon: "dashboard" }, { id: "team", label: "The team", icon: "agents" }, { id: "notes", label: "Notes and tasks", icon: "notes" }, { id: "models", label: "Models", icon: "cpu" }];
   window.Pages.agents = {
     title: "Agents",
     render: function (el, App) {
       return API.get("/agents").then(function (first) {
         var last = null, shown = "";
-        App.setSubtitle("One for each area, with its own playbook");
+        App.setSubtitle("Twenty, each with its own part of the PC");
         // A box of its own: the page can be drawn again in the same place, and its clicks must not be counted twice.
-        el.innerHTML = '<div class="ag-root"><div data-head></div><div class="ag-page" data-agents></div></div>';
-        var root = el.firstElementChild, head = root.querySelector("[data-head]"), host = root.querySelector("[data-agents]");
+        el.innerHTML = '<div class="ag-root"><div class="ag-main"><div data-head></div>' + TABS.map(function (t) { return '<div class="ag-page" data-tab-group="' + t.id + '" data-' + t.id + (t.id === "today" ? " data-agents" : "") + "></div>"; }).join("") +
+          '</div><aside class="ag-chat" data-chat hidden aria-label="Conversation with the agents"></aside></div>';
+        var root = el.firstElementChild, main = root.firstElementChild, head = root.querySelector("[data-head]"), host = root.querySelector("[data-today]"), squad = root.querySelector("[data-team]"), side = root.querySelector("[data-chat]");
+        function agents() { return last.agents; }
         function draw(v) {
           last = v;
+          team = {};
+          v.agents.forEach(function (a) { team[a.id] = a; });
           wait();
           if (App.countAgents) App.countAgents(v.on ? open(v).length : 0);
           var now = JSON.stringify(v);
           if (now === shown) return;
           shown = now;
           var place = Access.where(el);
-          head.innerHTML = UI.pageHeader("Agents", "", v.on ? (can("scan.run") ? UI.button("Look now", "data-look" + (v.running ? " disabled" : ""), "btn-primary", "search") : "") + (can("agents.manage") ? UI.button("Stop them all", "data-stop", "", "x") : "") : "");
-          host.innerHTML = page(v);
+          head.innerHTML = UI.pageHeader("Agents", "", UI.button("Talk to the team", 'data-talk-with="team"', v.on ? "" : "btn-primary", "chat") + (v.on ? (can("scan.run") ? UI.button("Look now", "data-look" + (v.running ? " disabled" : ""), "btn-primary", "search") : "") + (can("agents.manage") ? UI.button("Stop them all", "data-stop", "", "x") : "") : ""));
+          host.innerHTML = today(v);
+          squad.innerHTML = '<div class="tm-grid">' + v.agents.map(function (a) { return agent(a, v); }).join("") + "</div>";
           Access.back(place, el);
         }
         function load() { return API.get("/agents").then(function (v) { draw(v); return v; }); }
@@ -195,35 +211,51 @@
           clearTimeout(timer);
           timer = setTimeout(function () { if (document.body.contains(host)) load().catch(wait); }, soon ? 1500 : 20000);
         }
+        function both() { return Promise.all([load(), side.hidden ? null : talk.load()]); }
         function send(b, promise, text) {
           Speed220.busy(b, true);
-          return promise.then(function (v) { if (text) UI.toast(text, "ok"); if (v && v.agents) draw(v); return v; }).catch(function (e) { Speed220.fail(e); load().catch(function () { /* told already */ }); }).then(function (v) { Speed220.busy(b, false); return v; });
+          return promise.then(function (v) { if (text) UI.toast(text, "ok"); if (v && v.agents) draw(v); if (!side.hidden) talk.load().catch(function () { /* at the next turn */ }); return v; })
+            .catch(function (e) { Speed220.fail(e); both().catch(function () { /* told already */ }); }).then(function (v) { Speed220.busy(b, false); return v; });
         }
         function yes(p, b) {
           var a = App.action(p.action_id), risky = a.risk !== "safe";
           Auth.runExtras([a], App.state.info).then(function (extra) {
-            return (risky ? UI.confirm(a.title, [a.warning || p.consequence, p.back].filter(Boolean).map(function (t) { return I18N.t(t); }).join(" "), { ok: "Do it", danger: a.risk === "high" }) : Promise.resolve(true)).then(function (ok) {
+            return (risky ? UI.confirm(a.title, [a.warning || p.consequence, p.back].filter(Boolean).map(function (t) { return I18N.t(t); }).join(" ") || I18N.t(a.description), { ok: "Do it", danger: a.risk === "high" }) : Promise.resolve(true)).then(function (ok) {
               if (!ok) return null;
               return send(b, API.post("/agents/proposals/" + p.id + "/approve", Object.assign({ confirmed: risky }, extra))).then(function (r) {
                 if (r && r.approval) said(r); else if (r && r.id) App.follow(r.id, [p.area]);
-                return load();
+                return both();
               });
             });
           }).catch(Speed220.fail);
         }
         function no(p, b) { send(b, API.post("/agents/proposals/" + p.id + "/refuse", {}), "The agent will not ask again for thirty days."); }
         function mode(id, value, b) {
-          var a = last.agents.filter(function (x) { return x.area === id; })[0], modes = {};
+          var a = team[id], modes = {};
           modes[id] = value;
           var ask = value !== "safe" || a.mode === "safe" ? Promise.resolve(true) : UI.modal("Let the agent do the safe things", '<p class="modal-text"><span>It does these alone, one at a time, and checks each result:</span></p><ul class="ag-never">' +
             a.alone.map(function (x) { return "<li>" + esc(x.title) + "</li>"; }).join("") + '</ul><p class="cell-sub">Everything else keeps asking you.</p>', [{ label: "Cancel", cls: "btn-ghost" }, { label: "Allow", cls: "btn-primary", value: function () { return true; } }]);
           ask.then(function (ok) { if (ok) send(b, API.put("/agents", { modes: modes })); });
         }
+
+        draw(first);
+        var tabs = UI.pageTabs(main, "agents", TABS, { sharedHead: true });
+        var back = null;  // where the focus was when the conversation opened
+        var talk = Team228.chat(side, { agents: agents, card: item, closed: function () { side.hidden = true; talk.close(); if (back && document.body.contains(back)) back.focus(); }, models: can("agents.manage") ? function () { if (tabs) tabs.show("models"); bring("models"); if (window.innerWidth <= 1240) side.hidden = true; } : null });
+        function converse(id) { back = document.activeElement; return talk.open(id); }
+        var parts = { notes: Team228.notes(root.querySelector("[data-notes]"), agents, converse), models: Team228.models(root.querySelector("[data-models]"), agents) }, brought = {};
+        // Notes are read each time they are opened; the models are looked for only once, because it takes a moment.
+        function bring(id) { if (parts[id] && (id === "notes" || !brought[id])) { brought[id] = true; parts[id].load(); } }
+        main.addEventListener("click", function (e) { var t = e.target.closest("[data-page-tab]"); if (t) bring(t.getAttribute("data-page-tab")); });
+        main.addEventListener("keyup", function (e) { var t = e.target.closest("[data-page-tab]"); if (t && /Arrow/.test(e.key)) bring(t.getAttribute("data-page-tab")); });
+        var chosen = main.querySelector('[data-page-tab][aria-selected="true"]');
+        if (chosen) bring(chosen.getAttribute("data-page-tab"));
+
         root.addEventListener("click", function (e) {
           var b = e.target.closest("button");
           if (!b) return;
           var get = function (k) { return b.getAttribute("data-" + k); }, has = function (k) { return b.hasAttribute("data-" + k); };
-          var find = function (id) { return last.waiting.concat(last.postponed).filter(function (p) { return String(p.id) === id; })[0]; };
+          var find = function (id) { return side.contains(b) ? talk.find(id) : last.waiting.concat(last.postponed).filter(function (p) { return String(p.id) === id; })[0]; };
           if (has("look")) send(b, API.post("/agents/look", {}));
           else if (has("stop")) send(b, API.post("/agents/stop", {}), last.running && last.running.step === "run" ? "The agents are off. The action already running reaches its end." : "The agents are off.");
           else if (has("on")) turnOn(last).then(function (modes) { if (modes) send(b, API.put("/agents", { on: true, modes: modes }), "The agents are on."); });
@@ -233,21 +265,23 @@
             API.get("/agents/proposals/" + get("more")).then(function (p) {
               p.reasons = last.reasons;
               return details(p).then(function (v) { if (v === "yes") yes(p, b); else if (v === "no") no(p, b); });
-            }).catch(function (x) { Speed220.fail(x); load(); });
-          } else if (has("mode")) mode(get("area"), get("mode"), b);
-          else if (has("again")) mode(get("again"), last.agents.filter(function (x) { return x.area === get("again"); })[0].mode, b);
+            }).catch(function (x) { Speed220.fail(x); both(); });
+          } else if (has("mode")) mode(get("agent"), get("mode"), b);
+          else if (has("again")) mode(get("again"), team[get("again")].mode, b);
           else if (has("rethink")) send(b, API.post("/agents/proposals/" + get("rethink") + "/again", {}), "The agent may propose it again at the next look.");
           else if (has("book")) book(get("book"), draw).catch(Speed220.fail);
+          else if (has("talk-with") && !b.closest("[data-notes]")) converse(get("talk-with"));
         });
         // Arrows move between the three choices of an agent, like in every group of radio buttons.
         root.addEventListener("keydown", function (e) {
           var b = e.target.closest("[data-mode]"), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
           if (!b || !step) return;
           e.preventDefault();
-          var all = Array.prototype.slice.call(b.parentElement.children);
+          var all = Array.prototype.filter.call(b.parentElement.children, function (x) { return !x.disabled; });
           all[(all.indexOf(b) + step + all.length) % all.length].focus();
         });
-        draw(first);
+        var linked = /[?&]talk=([a-z]+)/.exec(location.hash);  // a link can open a conversation: #/agents?talk=space
+        if (linked) converse(linked[1]);
       });
     }
   };

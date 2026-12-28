@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.27.0",
+  "version": "2.28.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -541,10 +541,171 @@
     }
    }
   },
+  "/api/v1/agents/models": {
+   "get": {
+    "operationId": "agents_models",
+    "summary": "The models found on this PC and those of the services with a key, and which one each agent uses",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "put": {
+    "operationId": "agents_models_put",
+    "summary": "Chooses the models, the address of another server, the key of a service, how many requests a day",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "agents.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/models/try": {
+   "post": {
+    "operationId": "agents_models_try",
+    "summary": "Asks a model a question with a known answer, to see that it works",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "agents.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/notes": {
+   "get": {
+    "operationId": "agents_notes",
+    "summary": "What the agents learned, the doubts still open and the tasks they will do: those of this person, and what is of everybody",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/agents/notes/{id}": {
+   "delete": {
+    "operationId": "agents_note_delete",
+    "summary": "Deletes a note: the agent will look it up again when it needs it",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d{1,9}$"
+      }
+     }
+    ]
+   }
+  },
   "/api/v1/agents/playbook/{name}": {
    "get": {
     "operationId": "agents_book",
-    "summary": "The playbook of an agent: what it knows how to do, what it can cost, what it never proposes",
+    "summary": "The playbook of an agent: what it proposes and what it can cost, what it does only if asked, what it can check",
     "tags": [
      "agents"
     ],
@@ -706,6 +867,233 @@
       }
      }
     }
+   }
+  },
+  "/api/v1/agents/talks": {
+   "get": {
+    "operationId": "agents_talks",
+    "summary": "The conversations with the agents: the last message of each one and how many were not read",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/agents/talks/{name}": {
+   "get": {
+    "operationId": "agents_talk",
+    "summary": "A conversation with an agent, or with the team: its messages, the proposals in them, what the agent is doing now",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2,20}$"
+      }
+     }
+    ]
+   },
+   "post": {
+    "operationId": "agents_say",
+    "summary": "Writes to an agent, or to the team: the answer arrives in the conversation",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2,20}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "agents_forget",
+    "summary": "Deletes a conversation; the notes stay",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2,20}$"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v1/agents/talks/{name}/stop": {
+   "post": {
+    "operationId": "agents_hush",
+    "summary": "Stops the answer an agent is preparing",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]{2,20}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/tasks/{id}": {
+   "delete": {
+    "operationId": "agents_task_delete",
+    "summary": "Takes back a task given to an agent",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d{1,9}$"
+      }
+     }
+    ]
    }
   },
   "/api/v1/app-settings": {

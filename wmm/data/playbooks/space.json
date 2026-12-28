@@ -1,0 +1,293 @@
+{
+ "agent": "space",
+ "entries": {
+  "storage.delivery_optimization": {
+   "goal": "Space taken by update files that Windows keeps for other PCs",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "delivery_mb",
+     "from": 200
+    }
+   ],
+   "because": "Windows keeps {delivery_mb} of update files to share with other PCs.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "none",
+   "consequence": "You notice nothing: the updates already installed stay.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: Windows downloads the files again if it needs them.",
+   "every_hours": 168
+  },
+  "storage.windows_logs": {
+   "goal": "Space taken by the old logs of Windows",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "windows_logs_mb",
+     "from": 100
+    }
+   ],
+   "because": "The logs of Windows older than 7 days use {windows_logs_mb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "none",
+   "consequence": "The logs of the last 7 days stay; the older ones only serve to study an old failed update.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: Windows goes on writing its logs.",
+   "every_hours": 168
+  },
+  "storage.storage_sense": {
+   "goal": "Temporary files that pile up between one cleanup and the next",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "storage.storage_sense"
+    }
+   ],
+   "because": "",
+   "benefit": "Windows cleans by itself when space is short",
+   "impact": "removes",
+   "consequence": "Windows can also delete what has been in the Recycle Bin for a long time.",
+   "avoid": [],
+   "uses": [],
+   "back": "Settings of Windows › System › Storage turns it off again.",
+   "every_hours": 720
+  },
+  "storage.delete_windows_old": {
+   "goal": "Space taken by the Windows of before the upgrade",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "storage.windows_old"
+    },
+    {
+     "fact": "windows_old_gb",
+     "from": 1
+    }
+   ],
+   "because": "The previous Windows uses {windows_old_gb}.",
+   "benefit": "Free space on C:, often 10 to 30 GB, measured before and after",
+   "impact": "removes",
+   "consequence": "You can no longer go back to the previous Windows, nor take files out of it.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "There is no way back: do it only when the new Windows has worked well for some weeks.",
+   "every_hours": 720
+  },
+  "storage.disk_cleanup": {
+   "goal": "A full system disk",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "free_percent",
+     "below": 10
+    }
+   ],
+   "because": "Only {free_percent} of C: is free.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "removes",
+   "consequence": "It also deletes the copies that let you uninstall the updates already installed.",
+   "avoid": [
+    "windows_update",
+    "in_use"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "There is no way back for the update copies; everything else is made again.",
+   "every_hours": 720
+  },
+  "storage.compact_os": {
+   "goal": "A small system disk that is full",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "free_percent",
+     "below": 10
+    },
+    {
+     "fact": "disk_gb",
+     "below": 260
+    }
+   ],
+   "because": "The disk is small ({disk_gb}) and only {free_percent} is free.",
+   "benefit": "2 to 4 GB on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "It works for up to 20 minutes; reading the files of Windows then costs the processor a little more.",
+   "avoid": [
+    "in_use",
+    "battery",
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "The command compact /compactos:never puts the files back as they were.",
+   "every_hours": 8760
+  },
+  "storage.limit_restore_storage": {
+   "goal": "Restore points that take too much space",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "restore_gb",
+     "from": 20
+    }
+   ],
+   "because": "The restore points of C: use {restore_gb}.",
+   "benefit": "Free space on C:, and no surprise again: the limit becomes 8% of the disk",
+   "impact": "removes",
+   "consequence": "The oldest restore points are deleted until the rest fits the limit.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "The limit can be raised again; the deleted points do not come back.",
+   "every_hours": 720
+  },
+  "storage.delete_oldest_restore_point": {
+   "goal": "A full system disk with many restore points",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "free_percent",
+     "below": 10
+    },
+    {
+     "fact": "restore_gb",
+     "from": 10
+    }
+   ],
+   "because": "Only {free_percent} of C: is free and the restore points use {restore_gb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "removes",
+   "consequence": "You can no longer go back to the oldest restore point; the others stay.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "There is no way back.",
+   "every_hours": 168
+  },
+  "storage.hiberfile_reduced": {
+   "goal": "A full disk with a large hibernation file",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "free_percent",
+     "below": 15
+    },
+    {
+     "fact": "hiberfile_gb",
+     "from": 5
+    }
+   ],
+   "because": "Only {free_percent} of C: is free and the hibernation file uses {hiberfile_gb}.",
+   "benefit": "About half of that file, measured before and after",
+   "impact": "removes",
+   "consequence": "Hibernate disappears from the power menu; the fast start stays.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "The tool Turn on hibernation makes the file whole again.",
+   "every_hours": 720
+  },
+  "cleanup.components": {
+   "goal": "Old copies of the parts of Windows",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "cleanup.components"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, often some gigabytes, measured before and after",
+   "impact": "removes",
+   "consequence": "The updates already replaced by newer ones can no longer be uninstalled; those in use stay.",
+   "avoid": [
+    "windows_update",
+    "in_use",
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "There is no way back for the old copies; Windows keeps the ones it uses.",
+   "every_hours": 720
+  },
+  "performance.hibernation_off": {
+   "goal": "A hibernation file on a PC that is always plugged in",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "performance.hibernation"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "removes",
+   "consequence": "Hibernate disappears from the power menu, and with it the fast start of Windows.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "The tool Turn on hibernation puts everything back.",
+   "every_hours": 720
+  },
+  "cleanup.upgrade_leftovers": {
+   "goal": "Files left by an upgrade of Windows",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "upgrade_gb",
+     "from": 1
+    }
+   ],
+   "because": "The files left by an upgrade of Windows use {upgrade_gb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "An upgrade left half done downloads everything again.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: Windows downloads the files again if it needs them.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "storage.reserved_storage_off": "It takes from Windows the space for its updates: on a full disk they would fail.",
+  "storage.reserved_storage_on": "It is a choice of yours, not a problem of the PC.",
+  "performance.hibernation_on": "It only undoes another action: ask for it to go back.",
+  "cleanup.component_resetbase": "It is among the last things to try, when the others did not help."
+ },
+ "reports": [
+  "storage.volume_report",
+  "storage.top_folders",
+  "integrity.component_store_report",
+  "storage.temp_report",
+  "storage.downloads_report",
+  "storage.recycle_report",
+  "storage.system_files_report",
+  "storage.large_files",
+  "storage.storage_sense_report",
+  "storage.empty_folders",
+  "storage.duplicate_files"
+ ]
+}

@@ -1,0 +1,133 @@
+{
+ "agent": "devices",
+ "entries": {
+  "updates.driver_scan": {
+   "goal": "A device that does not work",
+   "step": "repair",
+   "when": [
+    {
+     "advice": "updates.devices"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan says whether fewer devices have errors",
+   "impact": "noticeable",
+   "consequence": "A device can disconnect and connect again once.",
+   "avoid": [
+    "call",
+    "windows_update"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: Windows only looks for the devices again.",
+   "every_hours": 72
+  },
+  "services.restart_spooler": {
+   "goal": "Printers that do not print",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "spooler_stopped",
+     "is": true
+    }
+   ],
+   "because": "The print service is stopped, although it should start with Windows.",
+   "benefit": "The check says that the print service is running",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [],
+   "uses": [],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "services.clear_print_queue": {
+   "goal": "A document stuck in the queue",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "old_print_jobs",
+     "from": 1
+    }
+   ],
+   "because": "Documents waiting to be printed for more than an hour: {old_print_jobs}.",
+   "benefit": "The check says that the queue is empty",
+   "impact": "removes",
+   "consequence": "The documents in the queue are not printed.",
+   "avoid": [],
+   "uses": [],
+   "back": "There is no way back: print those documents again.",
+   "every_hours": 24
+  },
+  "services.restart_audio": {
+   "goal": "A PC without sound",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "The sound service or a sound device is not working.",
+   "benefit": "The check says that the sound works",
+   "impact": "interrupts",
+   "consequence": "The sound stops for a few seconds.",
+   "avoid": [
+    "call",
+    "full_screen"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "services.restart_bluetooth": {
+   "goal": "Headphones and mice that do not connect",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "The Bluetooth service or a Bluetooth device is not working.",
+   "benefit": "The check says that Bluetooth works",
+   "impact": "interrupts",
+   "consequence": "Mouse, keyboard and headphones without a cable disconnect for a few seconds.",
+   "avoid": [
+    "call",
+    "full_screen"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "services.restart_camera": {
+   "goal": "A camera that stays black",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Windows says that the camera has an error.",
+   "benefit": "The check says that the camera works",
+   "impact": "interrupts",
+   "consequence": "Who is using the camera now loses the picture for a moment.",
+   "avoid": [
+    "call"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  }
+ },
+ "on_request": {
+  "updates.driver_updates_on": "It only undoes another action: ask for it to go back.",
+  "updates.driver_updates_off": "It helps only with a precise problem: ask for it when you have it.",
+  "services.restart_biometrics": "It helps only with a precise problem: ask for it when you have it.",
+  "cleanup.old_driver_packages": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "updates.problem_devices",
+  "updates.drivers_report",
+  "updates.old_drivers_report",
+  "updates.usb_report",
+  "updates.bios_age"
+ ]
+}

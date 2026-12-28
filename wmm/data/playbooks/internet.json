@@ -1,0 +1,294 @@
+{
+ "agent": "internet",
+ "entries": {
+  "network.flush_dns": {
+   "goal": "Names of sites that are not found",
+   "step": "repair",
+   "when": [
+    {
+     "advice": "network.dns_fail"
+    }
+   ],
+   "because": "",
+   "benefit": "The check of the connection says that names are found again",
+   "impact": "none",
+   "consequence": "The first time you open a site it takes a moment longer.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: the list of names fills up again by itself.",
+   "every_hours": 24
+  },
+  "network.renew_ip": {
+   "goal": "Still no internet after the first attempt",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "connected",
+     "is": true
+    },
+    {
+     "fact": "internet_ok",
+     "is": false
+    },
+    {
+     "tried": [
+      "network.flush_dns",
+      "network.clear_arp"
+     ]
+    }
+   ],
+   "because": "There is still no internet, although the lighter repair was already done.",
+   "benefit": "The check of the connection says that there is internet again",
+   "impact": "interrupts",
+   "consequence": "The network goes away for a few seconds; a remote session can close.",
+   "avoid": [
+    "call",
+    "windows_update",
+    "remote"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: the router gives an address again.",
+   "every_hours": 24
+  },
+  "network.restart_adapters": {
+   "goal": "Still no internet after asking the router for a new address",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "connected",
+     "is": true
+    },
+    {
+     "fact": "internet_ok",
+     "is": false
+    },
+    {
+     "tried": [
+      "network.renew_ip"
+     ]
+    }
+   ],
+   "because": "There is still no internet, although the PC asked the router for a new address.",
+   "benefit": "The check of the connection says that there is internet again",
+   "impact": "interrupts",
+   "consequence": "The network goes away for a few seconds, like when you unplug the cable.",
+   "avoid": [
+    "call",
+    "windows_update",
+    "remote"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: the adapters turn on again by themselves.",
+   "every_hours": 24
+  },
+  "network.winsock_reset": {
+   "goal": "Connections broken by an old VPN or network program",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "connected",
+     "is": true
+    },
+    {
+     "fact": "internet_ok",
+     "is": false
+    },
+    {
+     "tried": [
+      "network.restart_adapters"
+     ]
+    }
+   ],
+   "because": "There is still no internet, although the network adapters were restarted.",
+   "benefit": "The check of the connection says that there is internet again",
+   "impact": "interrupts",
+   "consequence": "It applies after a restart that you choose. Some VPN programs must be installed again.",
+   "avoid": [
+    "call",
+    "windows_update",
+    "remote",
+    "company"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "The restore point made before it.",
+   "every_hours": 72
+  },
+  "network.reset_tcpip": {
+   "goal": "The last network repair, when no other helped",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "connected",
+     "is": true
+    },
+    {
+     "fact": "internet_ok",
+     "is": false
+    },
+    {
+     "tried": [
+      "network.winsock_reset"
+     ]
+    }
+   ],
+   "because": "There is still no internet, although the connections were already repaired.",
+   "benefit": "The check of the connection says that there is internet again",
+   "impact": "interrupts",
+   "consequence": "It applies after a restart that you choose. Addresses written by hand must be written again.",
+   "avoid": [
+    "call",
+    "windows_update",
+    "remote",
+    "company"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "The restore point made before it.",
+   "every_hours": 72
+  },
+  "network.dns_auto": {
+   "goal": "A DNS server chosen by hand that no longer answers",
+   "step": "repair",
+   "when": [
+    {
+     "advice": "network.dns_fail"
+    },
+    {
+     "fact": "internet_ok",
+     "is": true
+    },
+    {
+     "tried": [
+      "network.flush_dns"
+     ]
+    }
+   ],
+   "because": "The internet answers but names are not found, although the list of names was already emptied.",
+   "benefit": "The check says which DNS servers are in use, and the scan how long they take",
+   "impact": "noticeable",
+   "consequence": "The PC uses the DNS servers of the router again: the ones written by hand are removed.",
+   "avoid": [
+    "call",
+    "windows_update"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "The tools Use Cloudflare DNS, Google, Quad9 and AdGuard set another one again.",
+   "every_hours": 72
+  },
+  "network.dns_cloudflare": {
+   "goal": "Sites that take long to start opening",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "network.dns_slow"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan of the network measures the time again",
+   "impact": "noticeable",
+   "consequence": "The names of a company network, or of a filter for children, can stop working.",
+   "avoid": [
+    "company",
+    "call"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "The tool Automatic DNS goes back to the servers of the router.",
+   "every_hours": 720
+  },
+  "network.autotuning_normal": {
+   "goal": "Downloads slower than the line",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Something limited how much Windows receives at a time: on a fast line downloads are slower.",
+   "benefit": "The check says that the value is normal again",
+   "impact": "none",
+   "consequence": "You notice nothing, except faster downloads.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "The value of before is not kept, so it always asks.",
+   "every_hours": 720
+  },
+  "network.ncsi_reset": {
+   "goal": "Windows says there is no internet, but the sites open",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "internet_ok",
+     "is": true
+    },
+    {
+     "fact": "dns_ok",
+     "is": true
+    }
+   ],
+   "because": "The internet answers and names are found, but Windows believes that there is no internet: some programs refuse to work.",
+   "benefit": "The check of the connection says that Windows sees the internet",
+   "impact": "noticeable",
+   "consequence": "The icon of the network can blink for a moment.",
+   "avoid": [
+    "call",
+    "company"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "History puts back the values it changes.",
+   "every_hours": 168
+  }
+ },
+ "on_request": {
+  "network.clear_arp": "Flush DNS and ARP caches already does it, together with the names.",
+  "network.optimize": "The agent repairs one thing at a time, the lighter first.",
+  "network.reset": "The agent repairs one thing at a time, the lighter first.",
+  "network.dns_google": "It is a choice of yours: when names are slow the agent proposes one server only.",
+  "network.dns_quad9": "It is a choice of yours: when names are slow the agent proposes one server only.",
+  "network.dns_adguard": "It is a choice of yours: when names are slow the agent proposes one server only.",
+  "network.reset_proxy": "The proxy found by the scan is another one: this resets the one of the services of Windows.",
+  "network.reset_hosts": "The lines can be there on purpose: read them first in Network.",
+  "network.prefer_ipv4": "No reading of the PC says that a site fails only over IPv6.",
+  "network.ipv6_default": "IPv6 can be limited on purpose: only you know."
+ },
+ "reports": [
+  "network.connectivity_report",
+  "network.ipconfig_report",
+  "network.routes_report",
+  "network.dns_cache_report",
+  "network.speed_test",
+  "network.public_ip_report",
+  "network.proxy_report",
+  "network.hosts_report",
+  "network.tcp_report",
+  "network.dns_benchmark",
+  "network.dhcp_report",
+  "network.internet_connections",
+  "network.vpn_adapters",
+  "network.watch",
+  "network.connection_watch"
+ ]
+}

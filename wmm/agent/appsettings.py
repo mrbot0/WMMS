@@ -27,7 +27,7 @@ DEFAULTS: Dict[str, object] = {
     "org_name": "", "pc_label": "", "console_port": 0, "console_lang": "", "default_user_lang": "it", "update_check_on_start": False,
     # connections
     "proxy_url": "", "proxy_bypass": "", "offline": False, "allow_update_check": True, "allow_kev": True, "allow_virustotal": True, "allow_pwned": True,
-    "allow_assistant": True, "allow_telegram": True, "allow_webhook": True, "lan_allow": "",
+    "allow_assistant": True, "allow_telegram": True, "allow_webhook": True, "allow_agent_models": True, "allow_research": True, "lan_allow": "",
     # runs
     "maint_window": {"enabled": False, "days": [0, 1, 2, 3, 4, 5, 6], "from": "22:00", "to": "06:00"},
     "block_high_risk": False, "require_reason": False, "confirm_high_with_name": False, "approval_levels": [], "auto_rollback": False,
@@ -43,14 +43,14 @@ DEFAULTS: Dict[str, object] = {
 SECTIONS = {
     "app": ["org_name", "pc_label", "console_port", "console_lang", "default_user_lang", "update_check_on_start"],
     "connections": ["proxy_url", "proxy_bypass", "offline", "allow_update_check", "allow_kev", "allow_virustotal", "allow_pwned", "allow_assistant", "allow_telegram",
-                    "allow_webhook", "lan_allow"],
+                    "allow_webhook", "allow_agent_models", "allow_research", "lan_allow"],
     "runs": ["maint_window", "block_high_risk", "require_reason", "confirm_high_with_name", "approval_levels", "auto_rollback"],
     "security": ["https_lan", "encrypt_data"],
     "data": ["retention"],
     "alerts": ["alert_lang", "alert_prefix", "alert_repeat_hours", "alert_quiet", "alert_routes", "alert_roles", "webhook_url", "webhook_kind"],
     "automation": ["automation_rules", "goals", "winget_exclusions", "file_backup"],
 }
-SERVICES = ("update_check", "kev", "virustotal", "pwned", "assistant", "telegram", "webhook")
+SERVICES = ("update_check", "kev", "virustotal", "pwned", "assistant", "telegram", "webhook", "agent_models", "research")
 CHANNELS = ("email", "telegram", "webhook")
 WEBHOOK_KINDS = ("generic", "teams", "slack", "discord")
 SMTP_PRESETS = [

@@ -1,6 +1,6 @@
-"""Tries the agents of 2.27 for real on a throwaway Windows: the job "setup" of .github/workflows/tests.yml.
-Error reports and old logs made on purpose, a round that deletes them by itself, a proposal approved that changes the
-registry, and its undo. It changes the PC it runs on, so it refuses to run anywhere else."""
+"""Tries the agents (2.27, a team of twenty since 2.28) for real on a throwaway Windows: the job "setup" of .github/workflows/tests.yml.
+Error reports and old logs made on purpose, a question in the chat, a round that deletes them by itself, a proposal approved
+that changes the registry, and its undo. It changes the PC it runs on, so it refuses to run anywhere else."""
 import json
 import os
 import sys
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 import wmm  # noqa: E402,F401  (puts the suite folder on the path)
 from wmm.agent import jobs  # noqa: E402
-from wmm.agent.agents import observe, state, supervisor  # noqa: E402
+from wmm.agent.agents import AGENTS, observe, research, state, supervisor  # noqa: E402
 from wmm.server import api  # noqa: E402
 
 REPORTS = Path(os.environ["ProgramData"]) / "Microsoft" / "Windows" / "WER" / "ReportArchive" / "WMM-trial"
@@ -56,8 +56,8 @@ def main() -> int:
     calmo = {c: False for c in observe.conditions()}
     with mock.patch.object(observe, "conditions", lambda: dict(calmo)):  # nobody sits here, and Windows Update never rests on a new runner
         print("\n1. A round where every agent only proposes")
-        for area in ("storage", "network", "security"):
-            state.set_mode(dati, area, "propose")
+        for a in AGENTS:
+            state.set_mode(dati, a, "propose")
         state.set_on(dati, True)
         esito = agente.agents.look("manual")
         print("  ", json.dumps(esito))
@@ -69,17 +69,34 @@ def main() -> int:
             print(f"   {p['action_id']}: {p['why']} {p['held']}")
         check({"storage.wer", "storage.windows_logs", "security.disable_llmnr"} <= set(aperte), "the agents see the reports, the logs and the settings")
 
-        print("\n2. The agent of the storage may do the safe things")
-        state.set_mode(dati, "storage", "safe")
-        esito = agente.agents.look("manual", ["storage"])
+        print("\n2. A question and an order in the chat, without a model")
+        for domanda, attesa in (("Quanto spazio è rimasto su C:?", "check"), ("Elimina le segnalazioni errori", "card"), ("Ricordati che questo PC è una prova", "text")):
+            agente.chats.send("local", "team", domanda, "it", lambda a: True, wait=True)
+            risposta = agente.chats.view("local", "team")["messages"][-1]
+            tipi = [b["kind"] for b in risposta["content"]["blocks"]] + (["card"] if risposta["content"]["cards"] else [])
+            print("  ", risposta["agent"], json.dumps(risposta["content"], ensure_ascii=False)[:600])
+            check(attesa in tipi, f"{domanda} -> {attesa}")
+        check(rapporto.exists(), "an order waits for a yes while the agent only proposes")
+        check(any("prova" in n["answer"] for n in agente.chats.notes.items()), "what it was told is in the notes")
+        try:  # the two sites are not ours: what they answer is shown, and only a wrong shape is a problem
+            trovati = research.search(dati, "Windows Update errore 0x80070005", "it")
+            print("  ", json.dumps(trovati, ensure_ascii=False)[:600])
+            check(all(t["url"].startswith(("https://learn.microsoft.com/", "https://superuser.com/")) and t["text"] for t in trovati), "what it finds comes from the two sites")
+        except research.ResearchError as errore:
+            print("   no answer from the sites:", errore)
+
+        print("\n3. The agents of the space and of the cleaning may do the safe things")
+        for a in ("space", "cleanup"):
+            state.set_mode(dati, a, "safe")
+        esito = agente.agents.look("manual", ["space", "cleanup"])
         print("  ", json.dumps(esito))
         fatte = {f["action_id"]: f for f in esito["done"]}
         check({"storage.wer", "storage.windows_logs"} <= set(fatte), "it deletes the reports and the old logs by itself")
-        check(set(fatte) <= set(supervisor.alone("storage")) and not esito["failed"], "and nothing that must ask")
+        check(set(fatte) <= set(supervisor.alone("space")) | set(supervisor.alone("cleanup")) and not esito["failed"], "and nothing that must ask")
         check(not rapporto.exists() and not registro.exists(), "the files are gone")
         check(sum(f["bytes_freed"] for f in fatte.values()) >= 250 * 1024 ** 2, "the space it says is the one it freed")
 
-        print("\n3. A yes, and its undo")
+        print("\n4. A yes, and its undo")
         prima = llmnr()
         p = next((p for p in agente.agents.view()["waiting"] if p["action_id"] == "security.disable_llmnr"), None)
         check(p is not None, "the proposal is still there")
@@ -96,14 +113,14 @@ def main() -> int:
             fatta = next((x for x in agente.agents.view()["today"] if x["action_id"] == "security.disable_llmnr"), {})
             check(fatta.get("decided_by") == "trial" and fatta.get("state") == "done", "the page says who decided")
             corsa = next(r for r in agente.history(None, 50)["runs"] if r["action_id"] == "security.disable_llmnr")
-            check((corsa.get("agent") or {}).get("area") == "security", "the history says for which agent")
+            check((corsa.get("agent") or {}).get("agent") == "access", "the history says for which agent")
             agente.jobs.undo_run(corsa["id"])
             check(llmnr() == prima, f"the undo puts back exactly what there was ({llmnr()})")
-            agente.agents.look("manual", ["security"])
+            agente.agents.look("manual", ["access"])
             vista = agente.agents.view()
             check(all(x["action_id"] != "security.disable_llmnr" for x in vista["waiting"] + vista["postponed"]), "what was taken back is not proposed again")
 
-        print("\n4. Stop")
+        print("\n5. Stop")
         agente.agents.stop()
         check(agente.agents.tick() is None and not agente.agents.view()["on"], "nothing starts any more")
     print(f"\n{bad} problems" if bad else "\nEverything as expected.")

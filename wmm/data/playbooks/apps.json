@@ -1,0 +1,92 @@
+{
+ "agent": "apps",
+ "entries": {
+  "updates.winget_upgrade": {
+   "goal": "Programs with an old version",
+   "step": "update",
+   "when": [
+    {
+     "advice": "updates.winget"
+    }
+   ],
+   "because": "",
+   "benefit": "Holes that attackers already know get closed; the next scan says what is left",
+   "impact": "interrupts",
+   "consequence": "A program that is open can be closed to update it: save your work first.",
+   "avoid": [
+    "in_use",
+    "call",
+    "battery",
+    "offline"
+   ],
+   "uses": [
+    "network",
+    "disk"
+   ],
+   "back": "To go back, the old version of the program must be installed again.",
+   "every_hours": 72
+  },
+  "updates.office_update": {
+   "goal": "An Office to bring up to date",
+   "step": "update",
+   "when": [
+    {
+     "advice": "updates.office"
+    }
+   ],
+   "because": "",
+   "benefit": "The report Microsoft Office version says which one is installed",
+   "impact": "interrupts",
+   "consequence": "Word, Excel and Outlook close to update: save first.",
+   "avoid": [
+    "in_use",
+    "call",
+    "battery",
+    "offline"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "There is no simple way back to the version of before.",
+   "every_hours": 72
+  },
+  "updates.winget_source_reset": {
+   "goal": "Updates of the programs that fail",
+   "step": "repair",
+   "when": [
+    {
+     "failed": [
+      "updates.winget_upgrade",
+      "updates.winget_nightly",
+      "updates.winget_list"
+     ]
+    }
+   ],
+   "because": "The last update of the programs failed.",
+   "benefit": "The next update of the programs says whether it worked",
+   "impact": "removes",
+   "consequence": "The lists of programs that you added to winget are removed; the one of Microsoft stays.",
+   "avoid": [
+    "offline"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "The lists that you added must be added again.",
+   "every_hours": 72
+  }
+ },
+ "on_request": {
+  "startup.office_quick_repair": "It helps only with a precise problem: ask for it when you have it.",
+  "updates.winget_nightly": "You gain something and lose something else: the choice is yours.",
+  "updates.store_apps": "You start it when you need it: Windows already does it by itself."
+ },
+ "reports": [
+  "startup.installed_apps_report",
+  "updates.winget_list",
+  "updates.runtimes_report",
+  "updates.optional_features_report",
+  "updates.office_report",
+  "updates.browser_versions"
+ ]
+}

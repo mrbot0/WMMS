@@ -161,4 +161,10 @@ from .routes227 import PERSONAL as _AGENTS_PERSONAL, RULES as _AGENTS_RULES  # n
 
 RULES.update(_AGENTS_RULES)
 PERSONAL |= _AGENTS_PERSONAL
+
+# 2.28: the routes of wmm/server/routes228.py (talking with the agents, their notes, tasks and models)
+from .routes228 import PERSONAL as _TEAM_PERSONAL, RULES as _TEAM_RULES  # noqa: E402
+
+RULES.update(_TEAM_RULES)
+PERSONAL |= _TEAM_PERSONAL
 PUBLIC |= _ENTERPRISE_PUBLIC

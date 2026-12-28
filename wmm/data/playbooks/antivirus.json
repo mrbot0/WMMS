@@ -1,0 +1,211 @@
+{
+ "agent": "antivirus",
+ "entries": {
+  "security.update_signatures": {
+   "goal": "An antivirus that does not know the latest viruses",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.signatures"
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "",
+   "benefit": "The check says how old the signatures are",
+   "impact": "none",
+   "consequence": "You notice nothing: it downloads a few megabytes.",
+   "avoid": [
+    "offline"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: they are only the latest signatures of Microsoft Defender.",
+   "every_hours": 24
+  },
+  "security.quick_scan": {
+   "goal": "A virus that nobody looked for",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.scan"
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "",
+   "benefit": "The check says when the last scan was made; what it finds is in Windows Security",
+   "impact": "noticeable",
+   "consequence": "Disk and processor work for about 10 minutes.",
+   "avoid": [
+    "in_use",
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: it only reads. What it finds goes to the quarantine of Windows.",
+   "every_hours": 72
+  },
+  "security.full_scan": {
+   "goal": "A virus hidden outside the usual places",
+   "step": "protect",
+   "when": [
+    {
+     "fact": "full_scan_days",
+     "from": 90
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "No full scan of the disks in the last 90 days.",
+   "benefit": "The check says when the last full scan was made",
+   "impact": "noticeable",
+   "consequence": "Disk and processor work for an hour or more: better when you do not use the PC.",
+   "avoid": [
+    "in_use",
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: it only reads. What it finds goes to the quarantine of Windows.",
+   "every_hours": 2160
+  },
+  "security.smartscreen_on": {
+   "goal": "Unknown programs that start without a warning",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.smartscreen"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that SmartScreen is on",
+   "impact": "noticeable",
+   "consequence": "A program with no known maker shows a warning before it starts.",
+   "avoid": [],
+   "uses": [],
+   "back": "Windows Security › App and browser control turns it off again.",
+   "every_hours": 168
+  },
+  "security.pua_protection": {
+   "goal": "Programs that install advertising with them",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.pua"
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that the protection is on",
+   "impact": "noticeable",
+   "consequence": "Some free programs that come with offers can be blocked.",
+   "avoid": [],
+   "uses": [],
+   "back": "Windows Security › App and browser control turns it off again.",
+   "every_hours": 168
+  },
+  "security.network_protection": {
+   "goal": "Dangerous sites opened by programs other than the browser",
+   "step": "protect",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "Microsoft Defender does not stop the programs that connect to dangerous sites.",
+   "benefit": "The check says that the protection is on",
+   "impact": "noticeable",
+   "consequence": "A site with a bad reputation is blocked in every program.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "The command Set-MpPreference -EnableNetworkProtection Disabled turns it off again.",
+   "every_hours": 720
+  },
+  "security.defender_cloud_on": {
+   "goal": "New viruses that the signatures do not know yet",
+   "step": "protect",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "The cloud protection of Microsoft Defender is off: a virus born today can pass.",
+   "benefit": "The check says that the protection is on",
+   "impact": "noticeable",
+   "consequence": "An unknown file can wait a few seconds; a suspicious one is sent to Microsoft.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "Windows Security › Virus protection › Settings turns it off again.",
+   "every_hours": 720
+  },
+  "security.ransomware_audit": {
+   "goal": "Programs that lock your documents and ask for money",
+   "step": "protect",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "defender_on",
+     "is": true
+    }
+   ],
+   "because": "Nobody watches the programs that write in the folders of your documents.",
+   "benefit": "The check says that the control is on, only to watch",
+   "impact": "none",
+   "consequence": "Nothing is blocked: what looks suspicious is written in the log of Defender.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "Windows Security › Ransomware protection turns it off again.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "security.offline_scan": "It restarts the PC at once: only by hand, when you suspect a virus.",
+  "security.security_app_reset": "It serves only when Windows Security does not open: run it by hand."
+ },
+ "reports": [
+  "security.defender_status",
+  "startup.winlogon_report",
+  "startup.wmi_persistence_report",
+  "startup.ifeo_report",
+  "security.defender_exclusions_report",
+  "security.antivirus_report",
+  "security.browser_extensions",
+  "security.suspicious_tasks",
+  "security.services_outside",
+  "security.smartscreen_report",
+  "security.browser_policies",
+  "security.drift_watch",
+  "network.kev_report",
+  "security.suspicious_programs",
+  "security.canary_watch"
+ ]
+}

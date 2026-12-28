@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .. import consent, inventory, profiles, usage, verify
-from .playbook import TESTS, Book, Entry
+from .playbook import FACTS, TESTS, Book, Entry
 
 TRIED_HOURS = 72        # a repair done before counts as the first step for this long
 UPDATE_MINUTES = 10     # files of Windows Update written since: it is downloading or installing
@@ -25,9 +25,15 @@ SERVICING = r"%SystemRoot%\SoftwareDistribution\Download"
 UNREADABLE = {"", "Defender unavailable"}
 # Settings and files of the person signed in: the background agent, which is SYSTEM, would read and change its own.
 PERSONAL = frozenset({"storage.thumbnails", "storage.clear_ie_cache", "storage.browser_cache", "storage.storage_sense", "security.show_extensions",
-                      "security.disable_advertising_id", "security.clear_recent_items"})
+                      "security.disable_advertising_id", "security.clear_recent_items", "cleanup.chat_music_caches", "cleanup.dev_caches", "cleanup.editor_caches", "cleanup.game_launcher_caches",
+                      "cleanup.recycle_bin", "cleanup.teams_cache", "cleanup.user_crash_dumps", "integrity.store_reset", "performance.background_off", "performance.close_unused",
+                      "performance.game_dvr_off", "performance.game_mode_on", "performance.transparency_off", "performance.visual_best", "services.restart_text_input", "startup.optimize",
+                      "startup.reset_notifications", "updates.winget_source_reset", "updates.winget_upgrade"})
 LOGS = (("CBS", "*.log"), ("CBS", "*.cab"), ("DISM", "*.log"), ("MoSetup", "*.log"), ("WindowsUpdate", "*.etl"))  # as tools.clean_windows_logs
 SHARED = (r"%SystemRoot%\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache", r"%SystemRoot%\SoftwareDistribution\DeliveryOptimization")
+UPGRADES = tuple(rf"%SystemDrive%\{c}" for c in ("$WINDOWS.~BT", "$Windows.~WS", "$GetCurrent", "ESD", "Windows10Upgrade"))  # as SCRIPT_UPGRADE_LEFTOVERS
+GPU_INSTALLERS = (r"%SystemDrive%\NVIDIA", r"%SystemDrive%\AMD")
+STUCK_PRINT_HOURS = 1
 IE_CACHE = (r"%LOCALAPPDATA%\Microsoft\Windows\INetCache\IE", r"%LOCALAPPDATA%\Microsoft\Windows\INetCache\Low\IE")
 MB = 1024 ** 2
 
@@ -35,7 +41,7 @@ MB = 1024 ** 2
 @dataclass(frozen=True)
 class Proposal:
     action_id: str
-    area: str
+    agent: str
     entry: Entry
     why: str                                        # in English, with its figures
     template: str = ""                              # the same with {names}, to be translated; empty when it is the reason of an advice
@@ -56,19 +62,42 @@ def measure(area: str) -> dict:
             ibernazione: Optional[float] = round(os.stat(os.path.expandvars(r"%SystemDrive%\hiberfil.sys")).st_size / 1024 ** 3, 1)
         except OSError:
             ibernazione = None
-        return {"delivery_mb": _megabytes([(c, None) for c in SHARED]), "ie_cache_mb": _megabytes([(c, None) for c in IE_CACHE]), "hiberfile_gb": ibernazione,
+        return {"delivery_mb": _megabytes([(c, None) for c in SHARED]), "ie_cache_mb": _megabytes([(c, None) for c in IE_CACHE]), "hiberfile_gb": ibernazione, "upgrade_gb": round(_megabytes([(c, None) for c in UPGRADES]) / 1024, 1),
                 "windows_logs_mb": _megabytes([(rf"%SystemRoot%\Logs\{c}", p) for c, p in LOGS], time.time() - 7 * 86400)}
     if area == "security":
         aiuto = inventory._reg("HKLM", r"SYSTEM\CurrentControlSet\Control\Remote Assistance", "fAllowToGetHelp")
         prima = inventory._reg("HKLM", r"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp", "UserAuthentication")
+        return {"remote_help_on": aiuto == 1, "no_password_first": prima == 0}
+    if area == "cleanup":
+        from .. import tools
+        return {nome: _megabytes([(c, None) for c in cartelle]) for nome, cartelle in (
+            ("crash_dumps_mb", tools.USER_CRASH_DUMPS), ("gpu_installers_mb", GPU_INSTALLERS), ("dev_cache_mb", tools.DEV_CACHES), ("chat_cache_mb", tools.CHAT_MUSIC_CACHES),
+            ("launcher_cache_mb", tools.GAME_LAUNCHER_CACHES), ("editor_cache_mb", tools.EDITOR_CACHES), ("teams_cache_mb", tools.TEAMS_CACHES))}
+    if area == "services":
+        return {"old_print_jobs": _old_print_jobs()}
+    if area == "performance":
+        precarica = inventory._reg("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher")
+        gioco = inventory._reg("HKCU", r"Software\Microsoft\GameBar", "AutoGameModeEnabled")
         nomi = inventory._reg("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt")
-        return {"remote_help_on": aiuto == 1, "no_password_first": prima == 0, "extensions_hidden": nomi != 0}
+        return {"prefetch_off": precarica == 0, "game_mode_off": gioco == 0, "extensions_hidden": nomi != 0}
     return {}
+
+
+def _old_print_jobs() -> Optional[int]:
+    """Documents that have been waiting for a printer too long; None when the queue cannot be read (the print service is stopped)."""
+    from .. import printers
+    limite = datetime.now().astimezone() - timedelta(hours=STUCK_PRINT_HOURS)
+    try:
+        date = [datetime.fromisoformat(j["date"]) for p in printers.listing(titles=False) for j in p["jobs"] if j["date"] and not p["paused"]]
+    except (printers.PrinterError, OSError, ValueError):
+        return None
+    return sum(d < limite for d in date)
 
 
 def facts(area: str, data: dict, extra: dict, admin: bool = True) -> dict:
     """The names a playbook may use, each with its value or None. `data` is the last scan, `extra` what measure() read."""
-    return {"storage": _storage, "network": _network, "security": _security}[area](data, extra, admin)
+    leggi = {"storage": _storage, "network": _network, "security": _security, "cleanup": _cleanup, "integrity": _integrity, "services": _services, "performance": _performance}.get(area)
+    return leggi(data, extra, admin) if leggi else {}
 
 
 def _storage(data: dict, extra: dict, admin: bool) -> dict:
@@ -81,7 +110,30 @@ def _storage(data: dict, extra: dict, admin: bool) -> dict:
     return {"free_percent": round(100 * libero / totale) if totale and libero is not None else None, "disk_gb": round(totale) if totale else None,
             "has_ssd": any("SSD" in t.upper() or "NVME" in t.upper() for t in tipi) if any(tipi) else None,
             "delivery_mb": extra.get("delivery_mb") if admin else None, "windows_logs_mb": extra.get("windows_logs_mb"), "ie_cache_mb": extra.get("ie_cache_mb"),
-            "windows_old_gb": None if vecchio is None else round(vecchio / 1024 ** 3, 1), "restore_gb": (ombra or {}).get("used_gb"), "hiberfile_gb": extra.get("hiberfile_gb")}
+            "windows_old_gb": None if vecchio is None else round(vecchio / 1024 ** 3, 1), "restore_gb": (ombra or {}).get("used_gb"), "hiberfile_gb": extra.get("hiberfile_gb"),
+            "upgrade_gb": extra.get("upgrade_gb") if admin else None}
+
+
+def _cleanup(data: dict, extra: dict, admin: bool) -> dict:
+    return {n: extra.get(n) for n in FACTS["cleanup"]}
+
+
+def _integrity(data: dict, extra: dict, admin: bool) -> dict:
+    guai, ultimo = data.get("stability") or {}, (data.get("checks") or {}).get("integrity.disk_scan") or {}
+    # Without administrator rights the check cannot run at all, and ends with an error too.
+    return {"disk_errors": guai.get("disk_errors"), "hardware_errors": guai.get("whea"), "disk_check_failed": ultimo.get("status") == "error" if admin and ultimo else None}
+
+
+def _services(data: dict, extra: dict, admin: bool) -> dict:
+    noti = {s.get("name"): s for s in data.get("all") or []}
+    ricerca, stampa = noti.get("WSearch"), noti.get("Spooler")
+    return {"search_auto": None if not ricerca else str(ricerca.get("start")).endswith("auto"),
+            "spooler_stopped": None if not stampa else str(stampa.get("start")).endswith("auto") and stampa.get("state") == "Stopped", "old_print_jobs": extra.get("old_print_jobs")}
+
+
+def _performance(data: dict, extra: dict, admin: bool) -> dict:
+    piano = (data.get("power") or {}).get("plan")
+    return {"prefetch_off": extra.get("prefetch_off"), "power_saver": None if piano in (None, "unknown") else piano == "saver", "game_mode_off": extra.get("game_mode_off"), "extensions_hidden": extra.get("extensions_hidden")}
 
 
 def _network(data: dict, extra: dict, admin: bool) -> dict:
@@ -91,7 +143,8 @@ def _network(data: dict, extra: dict, admin: bool) -> dict:
     nomi = data.get("dns_ok") if "dns_ok" in data and schede else None
     # No answer to the ping but names are found: a network can block the ping, so nobody knows.
     internet = None if not fuori else True if risponde else False if nomi is False else None
-    return {"connected": any(s.get("status") == "Up" for s in schede) if schede else None, "internet_ok": internet, "dns_ok": nomi}
+    return {"connected": any(s.get("status") == "Up" for s in schede) if schede else None, "internet_ok": internet, "dns_ok": nomi,
+            "has_wifi": any("802.11" in str(s.get("media") or "") for s in schede) if schede else None}
 
 
 def _security(data: dict, extra: dict, admin: bool) -> dict:
@@ -102,7 +155,7 @@ def _security(data: dict, extra: dict, admin: bool) -> dict:
     ripristino = data.get("restore_enabled")
     return {"defender_on": acceso, "restore_off": None if ripristino is None or not admin else not ripristino,
             "full_scan_days": (NEVER if completa is None else completa) if "full_scan_age_days" in difesa else None,
-            "remote_help_on": extra.get("remote_help_on"), "extensions_hidden": extra.get("extensions_hidden"),
+            "remote_help_on": extra.get("remote_help_on"),
             "remote_desktop_open": None if data.get("rdp_enabled") is None or extra.get("no_password_first") is None else data["rdp_enabled"] and extra["no_password_first"]}
 
 
@@ -255,9 +308,9 @@ def proposals(book: Book, fatti: dict, advice: Dict[str, str], checks: Dict[str,
             continue
         if voce.because:
             valori = {k: figure(k, v) for k, v in fatti.items() if v is not None and "{" + k + "}" in voce.because}
-            fuori.append(Proposal(a, book.area, voce, voce.because.format(**valori), voce.because, valori))
+            fuori.append(Proposal(a, book.agent, voce, voce.because.format(**valori), voce.because, valori))
         else:
-            fuori.append(Proposal(a, book.area, voce, advice[voce.advice]))
+            fuori.append(Proposal(a, book.agent, voce, advice[voce.advice]))
     return fuori
 
 
@@ -268,6 +321,8 @@ def _true(c: dict, action_id: str, fatti: dict, advice: Dict[str, str], checks: 
         return checks.get(action_id) is False
     if "tried" in c:
         return any(ran_since(runs, a, TRIED_HOURS, adesso) for a in c["tried"])
+    if "failed" in c:
+        return any(runs.get(a, {}).get("status") == "error" and ran_since(runs, a, TRIED_HOURS, adesso) for a in c["failed"])
     prova = next(k for k in c if k != "fact")
     valore = fatti.get(c["fact"])
     return valore is not None and TESTS[prova](valore, c[prova])
