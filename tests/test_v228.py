@@ -428,7 +428,7 @@ class Chat(test_v227.Round):
     def setUp(self):
         super().setUp()
         self.reports, self.searched, self.found, self.allowed = [], [], [FOUND], lambda a: True
-        for p in (mock.patch.object(research, "search", side_effect=self.search), mock.patch.object(chat.Chats, "needed", return_value=False)):
+        for p in (mock.patch.object(research, "search", side_effect=self.search), mock.patch.object(chat.observe, "read_checks", side_effect=lambda ids: dict.fromkeys(ids, True))):
             p.start()
             self.addCleanup(p.stop)
         self.chats = chat.Chats(self.rounds, self.report, lambda p: None if p == "gone" else chat.Rights(lambda a: True), lambda *cosa: self.audited.append(cosa))
@@ -878,7 +878,7 @@ class Api(unittest.TestCase):
         self.call("DELETE", f"/notes/{sua}", **chi["anna"])
         self.call("DELETE", f"/notes/{comune}", **chi["boss"])
         self.call("DELETE", f"/tasks/{compito}", **chi["boss"])
-        with mock.patch.object(models, "view", return_value={}) as vista:
+        with mock.patch.object(models, "view", side_effect=lambda *a: {"servers": []}) as vista:
             self.call("GET", "/models?again=1", **chi["anna"])
             self.call("GET", "/models?again=1", **chi["boss"])
         self.assertEqual([c.args[1] for c in vista.call_args_list], [False, True])  # each look asks the services too
@@ -912,7 +912,7 @@ class Api(unittest.TestCase):
         self.call("POST", "/models/try", {"model": 5}, 400)
 
     def test_every_route_has_its_rule(self):
-        for nome in ("agents_talks", "agents_talk", "agents_say", "agents_hush", "agents_forget", "agents_notes", "agents_note_delete", "agents_task_delete", "agents_models", "agents_models_put", "agents_models_try"):
+        for nome in ("agents_talks", "agents_talk", "agents_say", "agents_hush", "agents_forget", "agents_notes", "agents_note_delete", "agents_task_delete", "agents_models", "agents_models_put", "agents_models_try", "agents_pull", "agents_pull_start", "agents_pull_stop"):
             self.assertIn("view.agents", permissions.RULES[nome], nome)
         self.assertIn("agents_talk", permissions.PERSONAL)
         self.assertIn("agents.manage", permissions.RULES["agents_models_put"])

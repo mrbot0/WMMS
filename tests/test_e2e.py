@@ -441,16 +441,26 @@ class Console(unittest.TestCase):
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
 
     def test_agents(self):
-        """2.27, 2.28: the agents on a pretend PC with something to do, while its owner is using it: they look, talk, search and think
-        with a model. What runs only pretends, and neither the model nor the two sites are real."""
-        from tests import test_v228
-        from wmm.agent.agents import models, observe, research
+        """2.27, 2.28, 2.30: the agents on a pretend PC with something to do, while its owner is using it: they look, talk, search and think
+        with a model, write what they did and download another model. What runs only pretends; the models, Ollama and the two sites are not real."""
+        from tests import test_v228, test_v230
+        from wmm.agent.agents import models, observe, pool, research
         from wmm.server import routes227
+        fornitori = models.PROVIDERS
         modello = test_v228.fake_server(self)
         modello.answers = ['{"move":"answer","text":"ok"}', '{"move":"look"}', '{"move":"answer","text":"Hai 300 GB liberi su **C:**.\\n- Foto <img src=x onerror=\\"window.hacked=1\\">\\n- Giochi"}']
         siti = test_v228.Research("test_two_sites_and_only_those")
         siti.asked = []
+        test_v230.fake_ollama(self, here=["granite4.2:3b"])
         self.agent.preview = self.agent.jobs.preview = True
+        chiudi, valore = self.agent.store.close_run, {"root": "HKCU", "key": r"Software\WMM-test", "name": "Prova", "existed": True, "type": 4, "value": 1, "after_existed": True, "after_type": 4, "after_value": 0}
+
+        def scrivi(numero, stato, nota, liberati, log, verifica=None, cambi=None):
+            """What pretends changes nothing: here it looks like it did, so that the register has something to tell."""
+            chiudi(numero, "ok", nota, liberati, log, {"label": "Internet connection and name resolution", "before": "no", "after": "Internet, DNS ok", "verdict": "fixed"}, [valore])
+        p = mock.patch.object(self.agent.store, "close_run", scrivi)
+        p.start()
+        self.addCleanup(p.stop)
         gb = 1024 ** 3
         dati = {"collect_storage": {"categories": [{"id": "browser_cache", "bytes": gb}], "volumes": [{"letter": "C", "free_gb": 300, "total_gb": 500}], "disks": [{"media": "SSD"}], "windows_old_bytes": 0,
                                     "storage_sense": True, "errors": []},
@@ -461,7 +471,7 @@ class Console(unittest.TestCase):
         letture = {"storage": {"delivery_mb": 1500, "windows_logs_mb": 5, "ie_cache_mb": 3}, "security": {"remote_help_on": True, "no_password_first": False}}
         finti = [(test_api.inventory, k, mock.Mock(side_effect=lambda *a, v=v: json.loads(json.dumps(v)))) for k, v in dati.items()]
         finti += [(observe, "measure", lambda area: letture.get(area, {})), (research, "OPEN", siti.open),
-                  (models, "PROVIDERS", {k: p for k, p in models.PROVIDERS.items() if not p.local}), (observe, "read_checks", lambda ids, *a: {}), (observe, "as_system", lambda: False), (observe, "conditions", lambda: dict(libere, in_use=True)),
+                  (models, "PROVIDERS", {**{k: p for k, p in models.PROVIDERS.items() if k == "ollama"}, **{k: p for k, p in fornitori.items() if not p.local}}), (pool, "memory_gb", lambda: 16), (observe, "read_checks", lambda ids, *a: {}), (observe, "as_system", lambda: False), (observe, "conditions", lambda: dict(libere, in_use=True)),
                   (routes227, "conditions", lambda: dict(libere, in_use=True))]
         for oggetto, nome, finto in finti:
             p = mock.patch.object(oggetto, nome, finto)

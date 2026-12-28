@@ -136,11 +136,12 @@
     // With a body it is a POST (2.11: the backup of the central server needs its password).
     download: function (path, name, body) {
       var headers = { "Accept": "*/*" };
+      if (HELD) return Promise.reject(new Error("The console is being updated."));
       if (SESSION) headers["X-WMM-Session"] = SESSION;
+      if (body !== undefined || PERSONAL.test(path)) headers["X-WMM-Token"] = TOKEN;
       var options = { headers: headers, credentials: "same-origin" };
       if (body !== undefined) {
         options.method = "POST";
-        headers["X-WMM-Token"] = TOKEN;
         headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(body);
       }

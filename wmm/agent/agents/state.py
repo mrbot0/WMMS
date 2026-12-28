@@ -6,20 +6,22 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List
+from typing import Any, Callable, Dict, List
 
 from . import AGENTS
 from .roster import HEIRS
 
 FILE = "agents.json"
-MODES = ("off", "propose", "safe")
+MODES = ("off", "propose", "safe", "reversible")
 CHOICES = ("auto", "ask", "off")  # of one action: as the rules say, always ask, never propose
 # Which agent looks again when something happens (the events of notify.EVENTS).
 ALERTS: Dict[str, str] = {"disk_low": "space", "connection_down": "internet", "config_changed": "access", "ransomware_canary": "antivirus", "early_warning": "disks",
                           "new_device": "lan", "unsafe_apps": "apps"}
 _LOCK = threading.RLock()
+PATIENCE = 5.0  # seconds: another program (the page, a round, the antivirus) holds the file only for a moment
 
 
 class StateError(ValueError):
@@ -40,26 +42,50 @@ def _clean(d) -> dict:
             "entries": {str(k): v for k, v in dizionario("entries").items() if v in ("ask", "off")},
             "worse": sorted({str(a) for a in d["worse"]}) if isinstance(d.get("worse"), list) else [],
             "bad": {a: male[a] for a in AGENTS if isinstance(male.get(a), int)}, "stopped": {a: fermi[a] for a in AGENTS if isinstance(fermi.get(a), dict)},
-            "last_daily": str(d.get("last_daily") or ""), "wake": {a: str(e) for a, e in dizionario("wake").items() if a in AGENTS}}
+            "last_daily": str(d.get("last_daily") or ""), "last_retry": str(d.get("last_retry") or ""), "wake": {a: str(e) for a, e in dizionario("wake").items() if a in AGENTS}}
+
+
+def _patiently(fai: Callable[[], Any]) -> Any:
+    fine = time.monotonic() + PATIENCE
+    while True:
+        try:
+            return fai()
+        except PermissionError:
+            if time.monotonic() > fine:
+                raise
+            time.sleep(0.05)
 
 
 def load(data_dir: Path) -> dict:
+    """The choices, to look at them: while they cannot be read nothing is allowed."""
     try:
-        return _clean(json.loads((Path(data_dir) / FILE).read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+        return _read(data_dir)
+    except OSError:
+        return _clean({})
+
+
+def _read(data_dir: Path) -> dict:
+    """The choices, to change them: a file that cannot be read now is not an empty one, or the others would be lost."""
+    try:
+        return _clean(json.loads(_patiently(lambda: (Path(data_dir) / FILE).read_text(encoding="utf-8"))))
+    except (FileNotFoundError, ValueError):
         return _clean({})
 
 
 def change(data_dir: Path, modifica: Callable[[dict], None]) -> dict:
     with _LOCK:
-        dati = load(data_dir)
+        dati = _read(data_dir)
         modifica(dati)
         percorso = Path(data_dir) / FILE
         percorso.parent.mkdir(parents=True, exist_ok=True)
         provvisorio = percorso.with_name(f"{FILE}.{os.getpid()}.tmp")
         provvisorio.write_text(json.dumps(_clean(dati), ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(provvisorio, percorso)
-        return load(data_dir)
+        try:
+            _patiently(lambda: os.replace(provvisorio, percorso))
+        except OSError:
+            provvisorio.unlink(missing_ok=True)
+            raise
+        return _clean(dati)
 
 
 def _agent(agent: str) -> str:

@@ -9,7 +9,7 @@ from . import observe
 from .observe import Proposal
 from .playbook import IMPACTS, STEPS
 
-MAX_ACTIONS, MAX_MINUTES = 5, 20
+MAX_ACTIONS, MAX_MINUTES = 12, 20
 CHOICE_HOURS = 30 * 24  # what a person ran by hand is not contradicted for this long
 # The first already does the others.
 COVERS: Dict[str, FrozenSet[str]] = {
@@ -39,12 +39,15 @@ def order(p: Proposal) -> tuple:
     return STEPS.index(p.entry.step), IMPACTS.index(p.entry.impact), p.action_id
 
 
-def arrange(proposte: Iterable[Proposal], runs: Dict[str, dict], adesso: datetime, alone: Callable[[Proposal], bool] = lambda p: False) -> Tuple[List[Proposal], List[Dropped]]:
+def arrange(proposte: Iterable[Proposal], runs: Dict[str, dict], adesso: datetime, alone: Callable[[Proposal], bool] = lambda p: False,
+            gain: Callable[[str], float] = lambda a: 0.0, done: Iterable[str] = ()) -> Tuple[List[Proposal], List[Dropped]]:
     """The proposals in order, without duplicates and opposites, and those left out with the reason.
-    `runs` is the last run of each fix; `alone` says which proposals may start without asking."""
+    `runs` is the last run of each fix; `alone` says which proposals may start without asking; `gain` what each fix brought on this
+    PC until now, to begin with what helps most; `done` what this round has already done, which it does not contradict."""
+    fatte = set(done)
     tenute: List[Proposal] = []
     fuori: List[Dropped] = []
-    tutte = sorted({p.action_id: p for p in proposte}.values(), key=order)
+    tutte = sorted({p.action_id: p for p in proposte}.values(), key=lambda p: (*order(p)[:2], -gain(p.action_id), p.action_id))
     for p in tutte:
         # What only asks does not hide what can be done now: the answer may never come.
         copre = next((q for q in tutte if p.action_id in COVERS.get(q.action_id, ()) and (alone(q) or not alone(p))), None)
@@ -53,22 +56,22 @@ def arrange(proposte: Iterable[Proposal], runs: Dict[str, dict], adesso: datetim
             continue
         altri = {a for g in CONTRARY if p.action_id in g for a in g} - {p.action_id}
         scelta = next((a for a in sorted(altri) if runs.get(a, {}).get("origin") != "agent" and observe.ran_since(runs, a, CHOICE_HOURS, adesso)), None)
-        opposta = next((q for q in tenute if q.action_id in altri), None)
+        opposta = next((q.action_id for q in tenute if q.action_id in altri), None) or next(iter(sorted(altri & fatte)), None)
         if scelta or opposta:
-            fuori.append((p, "your_choice" if scelta else "contrary", scelta or opposta.action_id))  # type: ignore[union-attr]
+            fuori.append((p, "your_choice" if scelta else "contrary", str(scelta or opposta)))
             continue
         tenute.append(p)
     return tenute, fuori
 
 
-def limit(proposte: Iterable[Proposal], minutes: Callable[[str], float]) -> Tuple[List[Proposal], List[Proposal]]:
-    """What one round does by itself, and what it leaves for the next."""
+def limit(proposte: Iterable[Proposal], minutes: Callable[[str], float], done: int = 0, spent: float = 0.0) -> Tuple[List[Proposal], List[Proposal]]:
+    """What one round does by itself, and what it leaves for the next. `done` and `spent`: what it has already done, and for how long."""
     ora: List[Proposal] = []
     dopo: List[Proposal] = []
-    passati = 0.0
+    passati = spent
     for p in proposte:
         durata = minutes(p.action_id)
-        if len(ora) < MAX_ACTIONS and passati + durata <= MAX_MINUTES:
+        if done + len(ora) < MAX_ACTIONS and passati + durata <= MAX_MINUTES:
             ora.append(p)
             passati += durata
         else:

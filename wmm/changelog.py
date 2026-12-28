@@ -2,6 +2,23 @@
 
 CHANGELOG = [
     {
+        "version": "2.30.0",
+        "date": "2026-12-28",
+        "title": "The agents do more by themselves, write it down and can put it back",
+        "highlights": [
+            "A new choice for each agent, Reversible: besides the safe things it does alone 29 more actions, which are settings written down before they change and caches that the programs make again",
+            "Agents › Register: every action with its reason, who decided it, the value before and after and what it brought. One button puts back one action, another the whole round",
+            "Agents › Models: eight recommended models to download from the page, with the one that suits this PC marked",
+        ],
+        "changes": [
+            "A round reads three areas at a time, does first what brought more on this PC, and reads again the areas it changed",
+            "A setting that did not help is put back by the agent itself; after two bad results the agent stops and tells you",
+            "Undo covers Defender, firewall, TCP and DNS too, and says when Windows did not take a value back",
+            "Updates, services, programs of others and what sends something of yours to another company still always ask",
+            "The README and the manuals describe the twenty agents, what they need and the recommended models",
+        ],
+    },
+    {
         "version": "2.29.0",
         "date": "2026-12-28",
         "title": "The program can be removed, whatever put it on the PC",

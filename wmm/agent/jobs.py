@@ -10,13 +10,13 @@ import time
 import uuid
 from pathlib import Path
 import re
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import wmm  # noqa: F401
 import ottimizza_pc as op
 from ottimizza_pc import Esito, SequenzaFermata, Stato
 
-from . import actions, undo, verify
+from . import actions, exact, undo, verify  # noqa: F401  (exact adds its kinds to the undo)
 from .core import STATUS, JobContext, translate
 from .store import Store
 
@@ -25,6 +25,7 @@ op.REGISTRO_PRIMA_DI_SCRIVERE = undo.before_write  # ottimizza_pc's own registry
 MAX_LOG_LINES = 2000
 LIST_LOG_LINES = 6
 KEEP_JOBS = 25
+SAME_POINT_MINUTES = 30  # a restore point made or checked this recently protects the next runs too
 
 
 class TaskRegistry:
@@ -188,6 +189,7 @@ class JobManager:
         self._busy = threading.Lock()
         self._process_lock = ProcessLock(store.path.with_suffix(".lock"))
         self._jobs: Dict[str, Job] = {}
+        self._protected = float("-inf")  # when a restore point was last found good
         self.current_id: Optional[str] = None
 
     @property
@@ -273,12 +275,14 @@ class JobManager:
         try:
             ctx = JobContext(job.write, self.preview)
             fermata = ""
-            if any(actions.CATALOG[a].risk != "safe" for a in job.action_ids):
+            if any(actions.CATALOG[a].risk != "safe" for a in job.action_ids) and (self.preview or time.monotonic() - self._protected > SAME_POINT_MINUTES * 60):
                 job.current = "restore_point"
                 job.write("== Creating a restore point ==")
                 try:
                     esito = op.punto_ripristino(ctx)
                     job.write(f"Restore point: {STATUS[esito.stato]} {translate(esito.nota)}".rstrip())
+                    if esito.stato is Stato.OK:
+                        self._protected = time.monotonic()
                 except SequenzaFermata as motivo:
                     fermata = f"Stopped: {translate(str(motivo))}"
                     job.write(fermata)
@@ -312,7 +316,7 @@ class JobManager:
         if not appsettings.load(cartella).get("auto_rollback"):
             return False
         try:
-            fatti, errori = undo.restore(modifiche)
+            fatti, errori = self._put_back(modifiche)
         except Exception as errore:  # noqa: BLE001 - the run result stays as it is
             job.write(f"Automatic undo failed: {errore}")
             return False
@@ -320,6 +324,13 @@ class JobManager:
         notify.safe_event(cartella, "auto_rollback", f"{action.title} made things worse ({verifica.get('before')} → {verifica.get('after')}) "
                           f"and was undone automatically ({fatti} values).", gruppo=action.id)
         return fatti > 0
+
+    @staticmethod
+    def _put_back(voci: Sequence[dict]) -> Tuple[int, List[str]]:
+        """Undo, and look again: what Windows did not take back is an error, not a success (2.30)."""
+        fatti, errori = undo.restore(voci)
+        rimaste = undo.left(voci) if fatti else []
+        return max(0, fatti - len(rimaste)), errori + rimaste
 
     @staticmethod
     def _after_fix(job: Job, controllo, giornale, esito: Esito) -> Tuple[list, Optional[dict]]:
@@ -357,7 +368,7 @@ class JobManager:
             return {"restored": 0, "errors": [], "preview": True, "entries": len(dati["entries"])}
         self._acquire()
         try:
-            fatti, errori = undo.restore(dati["entries"])
+            fatti, errori = self._put_back(dati["entries"])
             if fatti:
                 self.store.mark_undone(run_id)
         finally:

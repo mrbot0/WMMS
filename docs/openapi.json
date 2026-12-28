@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.29.0",
+  "version": "2.30.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -664,6 +664,104 @@
     }
    }
   },
+  "/api/v1/agents/models/pull": {
+   "get": {
+    "operationId": "agents_pull",
+    "summary": "How the download of a model is going",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "agents_pull_start",
+    "summary": "Downloads one of the recommended models with Ollama; only those of the list",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "agents.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/models/pull/stop": {
+   "post": {
+    "operationId": "agents_pull_stop",
+    "summary": "Stops the download; started again, it goes on from where it was",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "agents.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/agents/models/try": {
    "post": {
     "operationId": "agents_models_try",
@@ -879,6 +977,80 @@
       "schema": {
        "type": "string",
        "pattern": "^approve|refuse|again$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/register": {
+   "get": {
+    "operationId": "agents_register",
+    "summary": "The register: every action of the agents, with its reason, what was there before and after, what it brought and how to go back",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   }
+  },
+  "/api/v1/agents/rounds/{id}/undo": {
+   "post": {
+    "operationId": "agents_round_undo",
+    "summary": "Puts back everything one round changed, the last action first",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "history.undo"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d{1,9}$"
       }
      }
     ],

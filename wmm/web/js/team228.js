@@ -226,8 +226,8 @@
           '<details class="ag-entry"' + (own ? " open" : "") + "><summary><strong>A different model for one agent</strong>" + (own ? badge(String(own), "ok") : "") + '</summary><div class="tm-each">' + agents().map(function (a) {
             var mine = data.agents[a.id] || "";
             return '<label><span class="tm-by">' + UI.icon(a.icon) + raw(a.name) + '</span><select data-agent="' + a.id + '"' + ro + ">" + choices(mine === "none" ? "none" : mine, '<option value="">' + esc(I18N.t("Like the others")) + '</option><option value="none"' + (mine === "none" ? " selected" : "") + ">" + esc(I18N.t("No model: the playbook only")) + "</option>") + "</select></label>"; }).join("") + "</div></details>") +
-        UI.card("Models found", (data.servers.length ? '<ul class="ag-list">' + data.servers.map(server).join("") + "</ul>" : '<p class="empty">No model on this PC now.</p>') +
-          '<p class="modal-text"><span>These programs run a model on your PC, free and without sending anything out:</span> <span data-no-i18n>' + data.known.map(esc).join(", ") + '</span>. <span>Open one, download a model there, then press Look again. With 8 GB of memory choose a model of 3 or 4 billion parameters, with 16 GB one of 7 or 8.</span></p>') +
+        "<div data-pool></div>" + UI.card("Models found", (data.servers.length ? '<ul class="ag-list">' + data.servers.map(server).join("") + "</ul>" : '<p class="empty">No model on this PC now.</p>') +
+          '<p class="modal-text"><span>These programs run a model on your PC, free and without sending anything out:</span> <span data-no-i18n>' + data.known.map(esc).join(", ") + '</span>. <span>Open one, download a model there, then press Look again.</span></p>') +
         UI.card("Services on the internet", note("warning", "shield", "<strong>Your messages and what the agent reads go to the service you choose.</strong> <span>Names of people, networks and folders, addresses, serial numbers and keys are taken out first. The service may ask you to pay for each request.</span>") +
           (data.allowed ? "" : note("info", "info", "<span>Models outside this PC are turned off (Settings › Connections).</span>")) + '<ul class="ag-list">' + data.services.map(function (s) {
             if (s.id === "custom") return "";
@@ -236,6 +236,7 @@
           '<div class="form tm-form"><label>Requests in a day, at most<input type="number" min="1" max="5000" data-limit value="' + data.limit + '"' + ro + '><span class="hint"><span>Used today:</span> ' + data.used + "</span></label></div>") +
         UI.card("Another server", '<p class="modal-text">Any server that speaks like OpenAI: a PC of your network, a company server, vLLM, LiteLLM and others.</p><form class="form tm-form" data-url><label>Address<input value="' + esc(data.url) + '" placeholder="http://192.168.1.20:11434/v1"' + ro + '></label>' + (data.mine ? '<div class="tm-row"><button class="btn">Save</button></div>' : "") + "</form>" +
           (data.url && data.mine ? '<form class="tm-key" data-key="custom"><input type="password" autocomplete="off" placeholder="Key, if it wants one" aria-label="Key, if it wants one"><button class="btn btn-sm">Save the key</button></form>' : ""));
+      Agents230.pool(host.querySelector("[data-pool]"), data.pool, { mine: data.mine, chosen: function () { return data["default"]; }, use: function (id) { choose(id, { "default": id }); }, changed: function () { load(true); } });
     }
     function load(again) {
       if (!data) host.innerHTML = '<div class="card"><div class="card-body"><p class="tm-live"><span class="spinner"></span><span>Looking for the models…</span></p></div></div>';

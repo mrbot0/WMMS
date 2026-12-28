@@ -49,11 +49,19 @@
    "step": "tune",
    "when": [
     {
-     "advice": "integrity.trim"
+     "check": "bad"
+    },
+    {
+     "fact": "has_ssd",
+     "is": true
+    },
+    {
+     "fact": "disk_to_repair",
+     "is": false
     }
    ],
-   "because": "",
-   "benefit": "The SSD goes on writing at full speed. There is no measure before and after yet, so it asks.",
+   "because": "Windows has not optimized the drive of the system for a month.",
+   "benefit": "The SSD goes on writing at full speed. The check reads when Windows last optimized the drive.",
    "impact": "none",
    "consequence": "You notice nothing.",
    "avoid": [
@@ -93,11 +101,11 @@
    "step": "repair",
    "when": [
     {
-     "fact": "disk_check_failed",
+     "fact": "disk_to_repair",
      "is": true
     }
    ],
-   "because": "The last check of C: found errors.",
+   "because": "Windows marks C: as a drive to be repaired, or its last check found errors. Until then it is no longer optimized.",
    "benefit": "The next check of C: says whether the errors are gone",
    "impact": "interrupts",
    "consequence": "At the next restart, which you choose, the PC works for up to an hour before Windows starts. Make a copy of your files first.",

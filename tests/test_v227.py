@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "wmm" / "web"
 NOW = datetime(2026, 12, 27, 15, 0)
 ALONE = {"storage.delivery_optimization", "storage.wer", "storage.thumbnails", "storage.windows_logs", "storage.clear_ie_cache",
-         "cleanup.temp", "network.flush_dns", "security.update_signatures", "security.quick_scan", "security.restore_point", "integrity.time_sync"}
+         "cleanup.temp", "network.flush_dns", "security.update_signatures", "security.quick_scan", "security.restore_point", "integrity.time_sync",
+         "network.autotuning_normal", "integrity.trim", "integrity.disk_scan"}  # the last three since 2.30: a check for the disks, an exact undo for TCP
 CLEAR = {c: False for c in playbook.CONDITIONS}
 MB, GB = 1024 ** 2, 1024 ** 3
 
@@ -256,10 +257,12 @@ class Plan(unittest.TestCase):
     def test_limits(self):
         sette = [proposal(f"storage.{n}") for n in "abcdefg"]
         ora, dopo = coordinator.limit(sette, lambda a: 1)
-        self.assertEqual((len(ora), len(dopo)), (5, 2))
+        self.assertEqual((len(ora), len(dopo)), (7, 0))
+        self.assertEqual([len(x) for x in coordinator.limit(sette, lambda a: 1, done=9)], [3, 4])  # the round had already done nine
+        self.assertEqual([len(x) for x in coordinator.limit(sette, lambda a: 1, spent=18.0)], [2, 5])
         ora, dopo = coordinator.limit(sette[:4], {"storage.a": 12, "storage.b": 9, "storage.c": 8, "storage.d": 0.1}.get)
         self.assertEqual([p.action_id for p in ora], ["storage.a", "storage.c"])
-        self.assertEqual((coordinator.MAX_ACTIONS, coordinator.MAX_MINUTES), (5, 20))
+        self.assertEqual((coordinator.MAX_ACTIONS, coordinator.MAX_MINUTES), (12, 20))
 
     def test_the_names_exist(self):
         nomi = {a for g in coordinator.CONTRARY for a in g} | set(coordinator.COVERS) | {a for g in coordinator.COVERS.values() for a in g} | supervisor.NOTHING_TO_UNDO | observe.PERSONAL
@@ -297,7 +300,7 @@ class Supervision(unittest.TestCase):
         self.assertEqual(supervisor.refusals(entry("storage.wer", impact="removes"), self.fine()), ["impact"])
         self.assertEqual(supervisor.refusals(entry("storage.wer", impact="interrupts"), self.fine()), ["impact"])
         self.assertIn("too_long", supervisor.refusals(playbook.load("antivirus").entries["security.full_scan"], self.fine()))
-        self.assertIn("undo", supervisor.refusals(playbook.load("internet").entries["network.autotuning_normal"], self.fine()))
+        self.assertEqual(supervisor.refusals(playbook.load("internet").entries["network.autotuning_normal"], self.fine()), [])
         self.assertIn("undo", supervisor.refusals(playbook.load("backup").entries["security.enable_restore"], self.fine()))
         self.assertTrue(set(casi) <= set(supervisor.REASONS))
         self.assertTrue(supervisor.TEMPORARY <= set(supervisor.REASONS))
@@ -361,8 +364,8 @@ def fake_run(manager, ids, origin, results):
     return {"id": "x", "results": fuori}
 
 
-class Round(unittest.TestCase):
-    """Whole rounds, with readings and actions that are not real."""
+class Rounds(unittest.TestCase):
+    """What whole rounds need: readings and actions that are not real."""
     admin = True
 
     def setUp(self):
@@ -412,6 +415,8 @@ class Round(unittest.TestCase):
     def states(self):
         return {p["action_id"]: p["state"] for p in self.rounds.ledger.items(ledger.STATES)}
 
+
+class Round(Rounds):
     def test_off_means_off(self):
         with self.assertRaises(rounds.AgentsError):
             self.rounds.look("manual")
@@ -424,9 +429,9 @@ class Round(unittest.TestCase):
     def test_only_proposes(self):
         self.on(cleanup="propose")
         esito = self.rounds.look("manual")
-        self.assertEqual((self.ran, esito["waiting"], self.scanned), ([], 2, ["cleanup", "storage"]))
+        self.assertEqual((self.ran, esito["waiting"], sorted(self.scanned)), ([], 2, ["cleanup", "storage"]))
         v = self.rounds.view()
-        self.assertEqual({p["action_id"]: p["held"] for p in v["waiting"]}, {"storage.wer": ["mode"], "storage.browser_cache": ["mode", "risk", "undo"]})
+        self.assertEqual({p["action_id"]: p["held"] for p in v["waiting"]}, {"storage.wer": ["mode"], "storage.browser_cache": ["mode", "level"]})
         self.assertTrue(all(p["goal"] and p["benefit"] and p["back"] and p["title"] for p in v["waiting"]))
 
     def test_does_the_safe_things_and_asks_for_the_rest(self):
@@ -458,8 +463,8 @@ class Round(unittest.TestCase):
                     return dict(self.now)
                 piano = coordinator.limit
 
-                def limite(proposte, minuti):
-                    fuori = piano(proposte, minuti)
+                def limite(proposte, minuti, *fatto):
+                    fuori = piano(proposte, minuti, *fatto)
                     if stato == "expired":
                         risposta()
                     return fuori
@@ -690,10 +695,10 @@ class Round(unittest.TestCase):
             self.assertIsNone(self.rounds.tick())
             # Something was put off: it is tried again within the hours of the maintenance window.
             self.rounds.ledger.put(proposal("storage.wer"), "postponed", ["in_use"], 1)
-            self.assertEqual(self.rounds.tick(), "daily")
+            self.assertEqual(self.rounds.tick(), "retry")
             with mock.patch.object(appsettings, "in_window", return_value=False):
                 self.assertIsNone(self.rounds.tick())
-        self.assertEqual(partiti, [("daily", ["cleanup"])] * 2)
+        self.assertEqual(partiti, [("daily", ["cleanup"]), ("retry", ["cleanup"])])
 
     def test_an_alert_wakes_its_agent(self):
         self.on(cleanup="safe", internet="propose")

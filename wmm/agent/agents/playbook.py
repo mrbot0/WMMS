@@ -10,7 +10,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, FrozenSet, List, Tuple
 
 from .. import actions
 from .roster import TEAM
@@ -27,7 +27,7 @@ CONDITIONS = ("call", "full_screen", "in_use", "battery", "offline", "windows_up
 FACTS: Dict[str, Tuple[str, ...]] = {
     "storage": ("free_percent", "disk_gb", "has_ssd", "delivery_mb", "windows_logs_mb", "ie_cache_mb", "windows_old_gb", "restore_gb", "hiberfile_gb", "upgrade_gb"),
     "cleanup": ("crash_dumps_mb", "gpu_installers_mb", "dev_cache_mb", "chat_cache_mb", "launcher_cache_mb", "editor_cache_mb", "teams_cache_mb"),
-    "integrity": ("disk_errors", "hardware_errors", "disk_check_failed"),
+    "integrity": ("disk_errors", "hardware_errors", "disk_to_repair"),
     "services": ("search_auto", "spooler_stopped", "old_print_jobs"),
     "performance": ("prefetch_off", "power_saver", "game_mode_off", "extensions_hidden"),
     "network": ("connected", "internet_ok", "dns_ok", "has_wifi"),
@@ -163,6 +163,18 @@ def load(agent: str) -> Book:
             raise PlaybookError(f"The playbook of {TEAM[agent].name} cannot be read: {errore}") from None
         _BOOKS[agent] = read(agent, dati)
     return _BOOKS[agent]
+
+
+def opens() -> FrozenSet[str]:
+    """The actions after which another one can become the next step, because its playbook waits for them."""
+    fuori = set()
+    for agent in TEAM:
+        try:
+            voci = load(agent).entries.values()
+        except PlaybookError:
+            continue
+        fuori |= {a for v in voci for c in v.when for k in ("tried", "failed") for a in c.get(k, ())}
+    return frozenset(fuori)
 
 
 def owner(action_id: str) -> str:

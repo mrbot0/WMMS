@@ -19,7 +19,7 @@ REFUSED_DAYS = 30
 ASKED_DAYS = 7      # an answer to something asked for in the chat
 GRACE_SECONDS = 60  # between the yes of a person and the first line of the run
 AGENT, BY_HAND = "agent", "hand"  # in `decided_by`, besides the name of a person
-FIELDS = "id, action_id, agent, state, created, updated, why, template, figures, held, round_id, after_run, run_id, decided, decided_by"
+FIELDS = "id, action_id, agent, state, created, updated, why, template, figures, held, round_id, after_run, run_id, decided, decided_by, taken"
 
 
 def _marks(valori) -> str:
@@ -60,12 +60,19 @@ class Ledger:
         with self.store._db() as db:
             return db.execute("UPDATE agent_rounds SET status = 'interrupted', finished = ? WHERE machine_id = ? AND status = 'running'", (self._now(), self.machine_id)).rowcount
 
-    def last_round(self) -> Optional[dict]:
+    def _rounds(self, dove: str, *valori) -> List[dict]:
         with self.store._db() as db:
-            r = db.execute("SELECT id, origin, agents, started, finished, status, summary FROM agent_rounds WHERE machine_id = ? ORDER BY id DESC LIMIT 1", (self.machine_id,)).fetchone()
-        if r is None:
-            return None
-        return dict(r, agents=[a for a in r["agents"].split(",") if a], summary=json.loads(r["summary"] or "{}"))
+            righe = db.execute(f"SELECT id, origin, agents, started, finished, status, summary FROM agent_rounds WHERE machine_id = ? {dove}", (self.machine_id, *valori)).fetchall()
+        return [dict(r, agents=[a for a in r["agents"].split(",") if a], summary=json.loads(r["summary"] or "{}")) for r in righe]
+
+    def last_round(self) -> Optional[dict]:
+        return next(iter(self._rounds("ORDER BY id DESC LIMIT 1")), None)
+
+    def round(self, ident: int) -> Optional[dict]:
+        return next(iter(self._rounds("AND id = ?", ident)), None)
+
+    def rounds_since(self, since: str) -> List[dict]:
+        return self._rounds("AND started >= ? ORDER BY id DESC", since)
 
     # ---------- proposals ----------
 
@@ -87,7 +94,7 @@ class Ledger:
             return int(db.execute("INSERT INTO agent_proposals (state, updated, why, template, figures, held, round_id, machine_id, action_id, agent, created, after_run) "
                                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*dati, self.machine_id, p.action_id, p.agent, self._now(), self._last_run(db))).lastrowid or 0)
 
-    def mark(self, ident: int, state: str, held: Optional[List[str]] = None, by: Optional[str] = None, run_id: Optional[int] = None, only: Iterable[str] = STATES) -> bool:
+    def mark(self, ident: int, state: str, held: Optional[List[str]] = None, by: Optional[str] = None, run_id: Optional[int] = None, only: Iterable[str] = STATES, taken: Optional[str] = None) -> bool:
         with self.store._db() as db:
             campi: List[str] = ["state = ?", "updated = ?"]
             valori: List[object] = [state, self._now()]
@@ -99,6 +106,8 @@ class Ledger:
                 campi, valori = campi + ["after_run = ?"], valori + [self._last_run(db)]
             if run_id is not None:
                 campi, valori = campi + ["run_id = ?"], valori + [run_id]
+            if taken is not None:
+                campi, valori = campi + ["taken = ?"], valori + [taken]
             da = tuple(only)
             return db.execute(f"UPDATE agent_proposals SET {', '.join(campi)} WHERE id = ? AND state IN ({_marks(da)})", (*valori, ident, *da)).rowcount == 1
 
@@ -106,6 +115,11 @@ class Ledger:
         """Like mark, but only while the proposal waits for an answer: of a person and an agent, the first one counts.
         False when it came too late."""
         return self.mark(ident, state, held, by, only=("waiting", "postponed"))
+
+    def taken_back(self, run_id: int, by: str) -> None:
+        """Somebody put back what an action of the agents changed: the register says who."""
+        with self.store._db() as db:
+            db.execute("UPDATE agent_proposals SET taken = ? WHERE machine_id = ? AND run_id = ?", (by, self.machine_id, run_id))
 
     def get(self, ident: int) -> Optional[dict]:
         with self.store._db() as db:

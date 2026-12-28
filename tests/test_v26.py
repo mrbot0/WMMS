@@ -208,7 +208,7 @@ class RunnerWithChecks(unittest.TestCase):
         riga = self.store.runs("PC-1")[0]
         self.assertEqual(riga["verify"]["verdict"], "fixed")
         self.assertEqual(riga["undo_count"], 1)
-        with mock.patch.object(undo, "_delete_value") as elimina:
+        with mock.patch.object(undo, "_delete_value", side_effect=lambda *voce: self.registro.pop(voce)) as elimina:  # 2.30: the undo reads the value again
             esito = self.manager.undo_run(riga["id"])
         self.assertEqual(esito["restored"], 1)
         elimina.assert_called_once_with("HKEY_CURRENT_USER", "Software\\Test", "Value")

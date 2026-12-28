@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Callable, Dict, Optional
 
 VERDICTS = ("fixed", "already_ok", "not_fixed", "worse", "changed", "unchanged", "applied", "already_set", "freed", "nothing_freed", "unknown")
@@ -19,6 +20,7 @@ class Check:
     label: str
     script: str
     ok: Optional[Callable[[str], bool]] = None
+    value: Optional[tuple] = None  # (root, key, name): one registry value, read without starting PowerShell (2.30)
 
 
 def _service(name: str) -> str:
@@ -57,7 +59,8 @@ def _dns(*servers: str) -> Check:
 def _registry(path: str, name: str, label: str, ok: Optional[Callable[[str], bool]] = None) -> Check:
     script = (f"$v = (Get-ItemProperty '{path}' -Name '{name}' -ErrorAction SilentlyContinue).'{name}'; "
               "if ($null -eq $v) { 'absent' } else { \"$v\" }")
-    return Check(label, script, ok)
+    radice, chiave = path.split(":\\", 1)
+    return Check(label, script, ok, ({"HKLM": "HKEY_LOCAL_MACHINE", "HKCU": "HKEY_CURRENT_USER"}[radice], chiave, name))
 
 
 def _active_plan(guid: str) -> Check:
@@ -217,6 +220,24 @@ CHECKS.update({
                                       _equals("absent")),
 })
 
+TRIM_DAYS = 30  # Windows does it by itself every week: after a month something is wrong
+
+
+def _optimized(value: str) -> bool:
+    trovata = re.fullmatch(r"optimized (\d{4}-\d{2}-\d{2})", value)
+    return trovata is not None and datetime.now() - datetime.fromisoformat(trovata.group(1)) < timedelta(days=TRIM_DAYS)
+
+
+# 2.30: what Windows wrote the last time it optimized the drive of the system, whoever asked for it.
+LAST_OPTIMIZED = Check("Last optimization of the drive of Windows", r"""
+$e = Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Microsoft-Windows-Defrag'; Id=258,264} -MaxEvents 60 -ErrorAction SilentlyContinue |
+  Where-Object { "$($_.Properties[1].Value)" -like "*($env:SystemDrive)*" } | Select-Object -First 1
+if (-not $e) { 'never' } elseif ($e.Id -eq 258) { "optimized $($e.TimeCreated.ToString('yyyy-MM-dd'))" }
+elseif (@($e.Properties | ForEach-Object { "$($_.Value)" }) -match '0x89000015') { 'refused: the drive must be checked' } else { 'failed' }""", _optimized)
+# "OK", "Scan Needed", "Spot Fix Needed" or "Full Repair Needed": in English in every language, and without administrator rights.
+DRIVE_STATE = Check("State of the drive of Windows", "\"$((Get-Volume -DriveLetter $env:SystemDrive[0] -ErrorAction Stop).OperationalStatus)\"", _equals("OK"))
+CHECKS.update({"integrity.trim": LAST_OPTIMIZED, "integrity.disk_scan": DRIVE_STATE})
+
 # Cleanups are judged by the space they freed on C: (no PowerShell, read before and after the fix).
 SPACE_FIXES = frozenset({
     "cleanup.temp", "cleanup.components", "cleanup.recycle_bin", "cleanup.dumps", "cleanup.shader_cache", "cleanup.teams_cache",
@@ -247,8 +268,17 @@ def run_script(script: str, timeout: int = TIMEOUT) -> str:
     return (righe[-1] if righe else "no output")[:200]
 
 
+def _registry_text(value: tuple) -> str:
+    """What the script of _registry would print."""
+    from .undo import read_value
+    trovato = read_value(*value)
+    return "absent" if trovato is None else " ".join(map(str, trovato[0])) if isinstance(trovato[0], (list, bytes)) else str(trovato[0])
+
+
 def read(check: Check, runner: Optional[Callable[[str], str]] = None) -> Optional[str]:
     try:
+        if check.value and runner is None:
+            return _registry_text(check.value)
         return (runner or run_script)(check.script)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
