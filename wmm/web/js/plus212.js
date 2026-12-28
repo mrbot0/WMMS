@@ -386,7 +386,7 @@
       box.innerHTML = UI.card("Goals", UI.checklist(attivi.map(function (g) {
         var nome = nomi[g.metric] || "Score of " + (UI.AREA_LABEL[g.metric.slice(5)] || g.metric);
         return [nome + " " + (g.op === ">=" ? "at least" : "at most") + " " + g.value, g.ok == null ? "warning" : g.ok ? "ok" : "error",
-          g.ok == null ? "No data" : g.ok ? "Met" : "Not met", g.current == null ? "No scan yet" : "Now " + g.current];
+          g.ok == null ? "No data" : g.ok ? "Met" : "Not met", g.current == null ? (App.areas().length ? "No scan yet" : "") : "Now " + g.current];
       })), '<a class="btn btn-sm btn-ghost" href="#/settings?s=automation">Edit</a>');
     }, function () { /* optional card */ });
   }

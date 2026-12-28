@@ -234,7 +234,7 @@ Conveniences:
 
 - **Accounts and roles.**
   - Five built-in roles: Administrator, Technician, Operator, Viewer, Auditor.
-  - Custom roles with more than 100 permissions: what each role sees, runs and manages.
+  - Custom roles with more than 100 permissions: what each role sees, runs and manages. The shared pages (Dashboard, History, Reports...) tell only about the areas of the role.
   - Two-step verification, password policies, sessions.
   - Temporary roles that end by themselves, and periodic access reviews.
 - **Company sign-in** with Microsoft Entra ID (OpenID Connect with PKCE) or Windows and Active Directory accounts. The role comes from the groups.
@@ -310,6 +310,7 @@ wmm/
     jobs.py              one job at a time, automatic undo
     scheduler.py         Task Scheduler (also "when the PC is idle")
     accounts.py, governance.py, sso.py   accounts, roles, approvals, tokens, company sign-in
+    areas.py                             which areas a role sees, for every shared answer
     central.py, centralmove.py   central server, clients, campaigns, backup and move
     migrations.py        versioned databases, copied before every upgrade
     plus212.py, qrcode.py         2.12 features (diagnosis, files, rules, goals, QR label…)

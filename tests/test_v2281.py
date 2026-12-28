@@ -27,25 +27,37 @@ def report(area: str) -> str:
     return next(a.id for a in actions.by_area(area) if a.kind == "report")
 
 
+def fill(agent) -> dict:
+    """A scan, an improvement and a run of every area, and a run of no area; the runs by area."""
+    store, pc = agent.store, agent.machine_id
+    store.save_scan(pc, "system", 0, {"os": {"name": "Windows 11"}, "memory": {"total_gb": 16}, "disks": [{"name": "disk-of-storage"}],
+                                      "volumes": [{"letter": "C", "free_gb": 200.0, "total_gb": 400.0}], "security": {"defender": False, "firewall_off": True},
+                                      "stability": {"whea": 7}, "processes": [{"name": "eats-memory.exe"}], "updates": ["KB-waiting"]})
+    corse = {}
+    for a in (*actions.AREAS, "scripts"):
+        if a in SCORES:
+            store.save_scan(pc, a, SCORES[a], {"recoverable_bytes": 5, "pending": [{"title": "u"}], "items": [{"enabled": True}], "targets": [{"name": "t", "avg": 3}],
+                                               "recommendations": [{"area": a, "title": f"Improve {mark(a)}", "reason": "r", "impact": "high", "risk": "safe", "priority": 1,
+                                                                    "action_id": report(a)}]})
+        n = store.open_run(pc, report(a) if a in SCORES else "scripts.run", "manual")
+        store.close_run(n, "error", f"note {mark(a)}", 0, f"log {mark(a)}")
+        corse[a] = n
+    appsettings.save(agent.data_dir, {"goals": [{"metric": m, "op": ">=", "value": 1} for m in ("overall", "open_issues", "area:storage", "area:cleanup")]})
+    return corse
+
+
+def without(*aree, tranne=()) -> list:
+    """The permissions of the Operator, and more pages, without anything of some areas."""
+    tutti = set(accounts.BUILTIN["operator"]["permissions"]) | {"view.settings", "view.fleet", "view.toolbox", "view.schedules"} | set(tranne)
+    return [p for p in tutti if p in tranne or not any(p == f"view.{a}" or p.startswith(f"run.{a}.") for a in aree)]
+
+
 class Base(test_v29.ApiBase):
     """A PC with a scan, an improvement and a run of every area; the accounts are turned on by `on`."""
 
     def setUp(self):
         super().setUp()
-        store, pc = self.agent.store, self.agent.machine_id
-        store.save_scan(pc, "system", 0, {"os": {"name": "Windows 11"}, "memory": {"total_gb": 16}, "disks": [{"name": "disk-of-storage"}],
-                                          "volumes": [{"letter": "C", "free_gb": 200.0, "total_gb": 400.0}], "security": {"defender": False, "firewall_off": True},
-                                          "stability": {"whea": 7}, "processes": [{"name": "eats-memory.exe"}], "updates": ["KB-waiting"]})
-        self.runs = {}
-        for a in (*actions.AREAS, "scripts"):
-            if a in SCORES:
-                store.save_scan(pc, a, SCORES[a], {"recoverable_bytes": 5, "pending": [{"title": "u"}], "items": [{"enabled": True}], "targets": [{"name": "t", "avg": 3}],
-                                                   "recommendations": [{"area": a, "title": f"Improve {mark(a)}", "reason": "r", "impact": "high", "risk": "safe", "priority": 1,
-                                                                        "action_id": report(a)}]})
-            n = store.open_run(pc, report(a) if a in SCORES else "scripts.run", "manual")
-            store.close_run(n, "error", f"note {mark(a)}", 0, f"log {mark(a)}")
-            self.runs[a] = n
-        appsettings.save(self.agent.data_dir, {"goals": [{"metric": m, "op": ">=", "value": 1} for m in ("overall", "open_issues", "area:storage", "area:cleanup")]})
+        self.runs = fill(self.agent)
         for patch in (mock.patch.object(type(self.agent), "services_audit", return_value=None), mock.patch.object(type(self.agent), "processes_audit", return_value=None),
                       mock.patch.object(boost, "read_state", return_value=dict(STATE)), mock.patch("wmm.server.routes212.apps.read_installed", return_value=[])):
             patch.start()
@@ -60,12 +72,6 @@ class Base(test_v29.ApiBase):
         ruolo = ruolo or conti.create_role({"name": "Role of " + nome, "permissions": sorted(permessi)})["id"]
         conti.create_user({"username": nome, "role_id": ruolo, "password": PW})
         return conti.login(nome, PW)["token"]
-
-    @staticmethod
-    def without(*aree, tranne=()) -> list:
-        """The permissions of the Operator, and more pages, without anything of some areas."""
-        tutti = set(accounts.BUILTIN["operator"]["permissions"]) | {"view.settings", "view.fleet", "view.toolbox", "view.schedules"} | set(tranne)
-        return [p for p in tutti if p in tranne or not any(p == f"view.{a}" or p.startswith(f"run.{a}.") for a in aree)]
 
     def raw(self, percorso: str, sessione: str = "") -> tuple:
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
@@ -104,7 +110,7 @@ class RoleAreas(Base):
 
     def test_a_shared_page_says_nothing_of_a_hidden_area(self):
         self.on()
-        anna = self.person("anna", permessi=self.without("storage", "security"))
+        anna = self.person("anna", permessi=without("storage", "security"))
         for via in self.SHARED:
             stato, corpo = self.raw(via, anna)
             testo = corpo.decode("utf-8", "replace")
@@ -117,7 +123,7 @@ class RoleAreas(Base):
 
     def test_the_numbers_of_the_dashboard(self):
         self.on()
-        d = self.get("/dashboard", self.person("anna", permessi=self.without("storage", "security")))
+        d = self.get("/dashboard", self.person("anna", permessi=without("storage", "security")))
         viste = [a for a in actions.AREAS if a not in ("storage", "security")]
         self.assertEqual((sorted(d["scores"]), sorted(d["scanned"]), sorted(d["trends"])), (sorted([*viste, "overall"]), sorted(viste), sorted(viste)))
         self.assertTrue(d["partial"])
@@ -130,7 +136,7 @@ class RoleAreas(Base):
 
     def test_the_state_of_the_pc_follows_the_pages_that_show_it(self):
         self.on()
-        chiavi = lambda *aree: set(self.get("/dashboard", self.person("p-" + "-".join(a[:4] for a in aree), permessi=self.without(*aree)))["system"])  # noqa: E731
+        chiavi = lambda *aree: set(self.get("/dashboard", self.person("p-" + "-".join(a[:4] for a in aree), permessi=without(*aree)))["system"])  # noqa: E731
         tutte = {"os", "memory", "disks", "volumes", "security", "stability", "processes", "updates"}
         self.assertEqual(chiavi("storage"), tutte)  # System Integrity shows the disks and Cleanup the free space
         self.assertEqual(chiavi("storage", "integrity"), tutte - {"disks", "stability"})
@@ -148,12 +154,13 @@ class RoleAreas(Base):
         self.assertEqual({r["area"] for r in self.get("/history", luca)["runs"]}, {"scripts"})
         self.assertEqual(self.get("/export/all.json", luca)["areas"], {})
         self.assertEqual(self.get("/boost", luca)["items"], [])
+        self.assertEqual({g["metric"]: (g["current"], g["ok"]) for g in self.get("/plus/goals", luca)["goals"]}, {"overall": (None, None), "open_issues": (None, None)})
         for via in ("/dashboard", "/recommendations", "/history", "/export/all.json", "/export/all.csv", "/activity", "/plus/changes?since=2020-01-01", "/boost"):
             self.assertIsNone(re.search("mark-of-(?!scripts)", self.raw(via, luca)[1].decode("utf-8", "replace")), via)
 
     def test_a_hidden_area_asked_by_name(self):
         capo = self.on()
-        anna = self.person("anna", permessi=self.without("storage"))
+        anna = self.person("anna", permessi=without("storage"))
         for via in ("/history?area=storage", "/export/storage.csv", "/export/storage.json", "/areas/storage"):
             self.assertEqual((self.raw(via, capo)[0], self.raw(via, anna)[0]), (200, 403), via)
         self.assertEqual({r["area"] for r in self.get("/history?area=cleanup", anna)["runs"]}, {"cleanup"})
@@ -167,7 +174,7 @@ class RoleAreas(Base):
 
     def test_the_limit_counts_the_runs_that_are_shown(self):
         self.on()
-        anna = self.person("anna", permessi=self.without("storage"))
+        anna = self.person("anna", permessi=without("storage"))
         for _ in range(12):
             n = self.agent.store.open_run(self.agent.machine_id, "storage.volume_report", "manual")
             self.agent.store.close_run(n, "ok", "", 0, "")
@@ -176,15 +183,15 @@ class RoleAreas(Base):
 
     def test_the_scan_of_everything_answers_with_what_is_seen(self):
         self.on()
-        anna = self.person("anna", permessi=self.without("storage"))
+        anna = self.person("anna", permessi=without("storage"))
         with mock.patch.object(self.agent, "_scan"):
             stato, d, _ = self.call("POST", "/scan", {}, anna)
         self.assertEqual((stato, "storage" in d["scores"]), (200, False))
 
     def test_the_runs_of_this_session(self):
         capo = self.on()
-        anna = self.person("anna", permessi=self.without("storage"))
-        aiuto = self.person("aiuto", permessi=self.without("storage", tranne=("run.storage.report",)))
+        anna = self.person("anna", permessi=without("storage"))
+        aiuto = self.person("aiuto", permessi=without("storage", tranne=("run.storage.report",)))
         nascosta, mista, sua = self.job(report("storage")), self.job(report("cleanup"), report("storage")), self.job(report("cleanup"))
         self.assertEqual({j["id"] for j in self.get("/activity", capo)["jobs"]}, {nascosta, mista, sua})
         self.assertEqual({j["id"] for j in self.get("/activity", anna)["jobs"]}, {sua})
@@ -195,7 +202,7 @@ class RoleAreas(Base):
 
     def test_what_is_running_now(self):
         self.on()
-        anna = self.person("anna", permessi=self.without("storage"))
+        anna = self.person("anna", permessi=without("storage"))
         n = self.job(report("storage"))
         self.agent.jobs._jobs[n].active, self.agent.jobs.current_id = True, n
         with mock.patch.object(type(self.agent.jobs), "busy", new=True):
@@ -208,7 +215,7 @@ class RoleAreas(Base):
 
     def test_goals_boost_and_other_summaries(self):
         capo = self.on()
-        anna = self.person("anna", permessi=self.without("storage", "startup"))
+        anna = self.person("anna", permessi=without("storage", "startup"))
         for chi, tutto in ((capo, True), (anna, False)):
             obiettivi = {g["metric"]: g["current"] for g in self.get("/plus/goals", chi)["goals"]}
             self.assertEqual("area:storage" in obiettivi, tutto)
@@ -224,7 +231,7 @@ class RoleAreas(Base):
 
     def test_the_package_for_support_and_the_report(self):
         capo = self.on()
-        anna = self.person("anna", permessi=self.without("storage"))
+        anna = self.person("anna", permessi=without("storage"))
         for chi, tutto in ((capo, True), (anna, False)):
             stato, corpo = self.raw("/plus/diagnostic.zip", chi)
             self.assertEqual(stato, 200)
@@ -245,7 +252,7 @@ class RoleAreas(Base):
     def test_the_digest_leaves_out_what_it_cannot_say(self):
         """A zero would read as "nothing happened": the line of a hidden area is not there."""
         capo = self.on()
-        anna = self.person("anna", permessi=self.without("network", "security", "integrity"))
+        anna = self.person("anna", permessi=without("network", "security", "integrity"))
         for chi, tutto in ((capo, True), (anna, False)):
             d = self.get("/digest", chi)
             self.assertEqual((d["partial"], [d["data"][k] is None for k in ("outages", "drift", "bsod")]), (not tutto, [not tutto] * 3))

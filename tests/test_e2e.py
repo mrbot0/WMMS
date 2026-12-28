@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import time
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -26,6 +27,7 @@ NAVIGATION_SCRIPT = Path(__file__).parent / "e2e" / "navigation_check.js"
 EVERYONE_SCRIPT = Path(__file__).parent / "e2e" / "everyone_check.js"
 LANGUAGE_SCRIPT = Path(__file__).parent / "e2e" / "language_check.js"
 AGENTS_SCRIPT = Path(__file__).parent / "e2e" / "agents_check.js"
+ROLES_SCRIPT = Path(__file__).parent / "e2e" / "roles_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -191,6 +193,33 @@ class Console(unittest.TestCase):
             self.fail(f"no result from the flows check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito, indent=1))
         self.assertGreaterEqual(esito.get("steps", 0), 9)
+
+    def test_roles_with_some_areas(self):
+        """2.28.1: the shared pages for a role that sees six areas, for one that sees none and for the Auditor, on a PC scanned on two days."""
+        from tests import test_v2281
+        self.agent.preview = self.agent.jobs.preview = True
+        conti, store, pc = self.agent.accounts, self.agent.store, self.agent.machine_id
+        test_v2281.fill(self.agent)
+        with store._db() as db:  # the first scans become the ones of yesterday, so that before and after have two days to compare
+            db.execute("UPDATE scans SET created = ?", ((datetime.now() - timedelta(days=1)).isoformat(timespec="seconds"),))
+        for a, punti in test_v2281.SCORES.items():
+            store.save_scan(pc, a, punti + 1, store.last_scan(pc, a)["data"])
+        conti.setup("admin", "Adm1n!Aree2026")
+        for nome, ruolo in (("sara", test_v2281.without("storage", "security", "integrity")), ("nino", ["view.dashboard", "view.history", "view.recommendations", "view.activity"])):
+            conti.create_user({"username": nome, "role_id": conti.create_role({"name": "Role " + nome, "permissions": sorted(ruolo)})["id"], "password": "Ar3a!Pochi2026"})
+        conti.create_user({"username": "rita", "role_id": "auditor", "password": "Ar3a!Pochi2026"})
+        with mock.patch.object(type(self.agent), "services_audit", return_value=None), mock.patch.object(type(self.agent), "processes_audit", return_value=None), \
+                mock.patch("wmm.agent.boost.read_state", return_value=dict(test_v2281.STATE)):
+            risultato = subprocess.run(["node", str(ROLES_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token, json.dumps({k: [n, "Ar3a!Pochi2026"] for k, n in (("some", "sara"), ("none", "nino"), ("all", "rita"))})]
+                                       + [x for x in [os.environ.get("WMM_PICTURES")] if x], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the check of the roles: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertGreater(esito["steps"], 40)
+        self.assertEqual(left_in_english(esito["misses"]), [])
+        self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
 
     def test_speed_and_files(self):
         """2.20: the new tabs of Performance and Storage with a slow day, a game and a locked file, in Italian."""

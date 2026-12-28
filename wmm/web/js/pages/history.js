@@ -42,6 +42,8 @@
       // #/history?area=cleanup opens the runs of one area (area pages link here).
       var fromUrl = /[?&]area=(\w+)/.exec(location.hash);
       if (fromUrl && UI.AREAS.indexOf(fromUrl[1]) >= 0) filters.area = fromUrl[1];
+      if (filters.area && !App.state.areas) return App.refreshScores().then(function () { App.state.areas = App.areas(); return self.render(el, App); });
+      if (App.areas().indexOf(filters.area) < 0) filters.area = "";  // 2.28.1: a link to an area this role does not see
       return API.get("/history?limit=5000" + (filters.area ? "&area=" + filters.area : "")).then(function (h) {
         var midnight = new Date(); midnight.setHours(0, 0, 0, 0);
         var since = filters.days === "today" ? midnight.getTime() : filters.days ? Date.now() - Number(filters.days) * 86400e3 : 0;

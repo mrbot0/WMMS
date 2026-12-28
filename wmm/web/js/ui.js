@@ -271,8 +271,8 @@
 
   /* 2.28.1: the areas an answer speaks about (the ones the role does not show are not in its maps), and the line that says so. */
   function areasOf(map) { return AREAS.filter(function (a) { return a in (map || {}); }); }
-  function areasNote(partial) {
-    return partial ? '<div class="callout callout-info">' + icon("lock") + "<div><span>You see only the areas your role allows.</span></div></div>" : "";
+  function areasNote(partial, more) {
+    return partial ? '<div class="callout callout-info">' + icon("lock") + "<div><span>You see only the areas your role allows.</span>" + (more ? " <span>" + esc(more) + "</span>" : "") + "</div></div>" : "";
   }
 
   function statusIcon(tone) {

@@ -180,7 +180,7 @@
       (state.health ? '<a class="st" href="#/settings" title="Health check">' + '<span class="led' + (state.health.summary.error ? " off" : "") + '"' +
         (state.health.summary.warning && !state.health.summary.error ? ' style="background:var(--warning);box-shadow:0 0 0 3px var(--warning-soft)"' : "") + "></span>Health: " +
         (state.health.summary.error ? state.health.summary.error + " failed" : state.health.summary.warning ? state.health.summary.warning + " warnings" : "all checks passed") + "</a>" : "") +
-      '<span class="st">Oldest area scan: ' + esc(times.length ? UI.relative(times[0]) : "never") + "</span>" +
+      (areas().length ? '<span class="st">Oldest area scan: ' + esc(times.length ? UI.relative(times[0]) : "never") + "</span>" : "") +
       (state.scanning ? '<span class="st"><span class="led busy"></span>Scanning all areas…</span>' : "") +
       (running ? '<a class="st" href="#/activity"><span class="led busy"></span>Run in progress · ' + Math.round(state.job.percent || 0) + "% (" + state.job.done + "/" + state.job.total + ")</a>" : "") +
       '<span class="grow"></span>' + (info.version ? '<button type="button" class="st st-copy" data-whatsnew title="What\'s new">v' + esc(info.version) + " · " +
@@ -189,12 +189,16 @@
       '<button type="button" class="st st-copy" data-copy-id title="Copy the machine ID">' + esc(info.machine_id || "") + "</button>";
   }
 
+  /* The areas the role of this person may know about (2.28.1): the ones the dashboard speaks of, or its pages until it answers. */
+  function areas() { return state.areas || UI.AREAS.filter(Auth.canSee); }
+
   function refreshScores() {
     return API.get("/dashboard").then(function (d) {
       state.scores = {};
       UI.AREAS.forEach(function (a) { state.scores[a] = d.scores[a]; });
       state.scores.dashboard = d.scores.overall;
       state.scanned = d.scanned;
+      state.areas = UI.areasOf(d.scanned);
       state.agentsWaiting = d.agents_waiting || 0;
       renderNav();
       renderStatus();
@@ -462,8 +466,8 @@
     return Object.keys(set);
   }
 
-  function refreshAreas(areas) {
-    Promise.all(areas.map(function (a) { return API.post("/areas/" + a + "/scan"); })).then(function () {
+  function refreshAreas(changed) {  // the scan of an area the role does not see is refused, and it would show nothing
+    Promise.all(areas().filter(function (a) { return changed.indexOf(a) >= 0; }).map(function (a) { return API.post("/areas/" + a + "/scan"); })).then(function () {
       refreshScores();
       render();
     }, function () { render(); });
@@ -937,7 +941,7 @@
     state: state, render: render, isCurrent: isCurrent, onLeave: onLeave, runActions: runActions, runSafe: runSafe, schedule: schedule,
     countAgents: function (n) { if ((state.agentsWaiting || 0) !== n) { state.agentsWaiting = n; renderNav(); } },
     renderNav: function () { renderNav(); }, renderStatus: function () { renderStatus(); }, current: function () { return current(); },
-    scanAll: scanAll, setSubtitle: setSubtitle, action: action, commands: commands, pageTitle: pageTitle, refreshScores: refreshScores,
+    areas: areas, scanAll: scanAll, setSubtitle: setSubtitle, action: action, commands: commands, pageTitle: pageTitle, refreshScores: refreshScores,
     order: order, copyText: copyText, saveText: saveText, toggleCards: toggleCards, actionDetail: actionDetail,
     favorites: favorites, toggleFavorite: toggleFavorite, applyLook: function () { applyLook(); }, togglePrivacy: function () { togglePrivacy(); },
     quiet: function () { return quiet(); }, desktopNotify: function (t, x) { desktopNotify(t, x); }, chime: function (ok) { chime(ok); },
@@ -953,8 +957,8 @@
     if (days == null) days = 7;
     if (!days || state.scanning || document.hidden || !state.info || !state.info.admin || state.info.preview || !API.hasToken()) return;
     if (state.job && state.job.active) return;
-    var never = UI.AREAS.every(function (a) { return !state.scanned[a]; });
-    var old = UI.AREAS.filter(function (a) { return !state.scanned[a] || Date.now() - new Date(state.scanned[a]).getTime() > days * 86400e3; });
+    var never = areas().every(function (a) { return !state.scanned[a]; });
+    var old = areas().filter(function (a) { return !state.scanned[a] || Date.now() - new Date(state.scanned[a]).getTime() > days * 86400e3; });
     if (never || !old.length) return;
     state.scanning = true;
     renderStatus();

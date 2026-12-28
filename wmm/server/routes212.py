@@ -32,7 +32,7 @@ class AgentPlus:
         punteggi = {a: s["score"] for a, s in ultime.items() if s}
         valori: Dict[str, Optional[float]] = {f"area:{a}": punteggi.get(a) for a in ultime}
         valori["overall"] = advisor.overall_score(punteggi) if punteggi else None
-        valori["open_issues"] = sum(len((s.get("data") or {}).get("recommendations", [])) for s in ultime.values() if s)
+        valori["open_issues"] = sum(len((s.get("data") or {}).get("recommendations", [])) for s in ultime.values() if s) if ultime else None  # none of them is of this user: zero would read as "all solved"
         sistema = self.store.last_scan(self.machine_id, "system")
         c = next((v for v in ((sistema or {}).get("data") or {}).get("volumes") or [] if v.get("letter") == "C"), None)
         valori["c_free_gb"] = c.get("free_gb") if c else None

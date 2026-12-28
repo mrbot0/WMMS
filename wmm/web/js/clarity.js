@@ -75,18 +75,18 @@
     Object.keys(s).forEach(function (k) { if (s[k] > now) out[k] = s[k]; });
     return out;
   }
-  function nextCard(steps) {
+  function nextCard(steps, partial) {  // partial: a role that sees only some areas cannot be told that the whole PC is in order
     var off = snoozed(), left = (steps || []).filter(function (s) { return !off[s.id]; }), s = left[0];
     if (!s) {
       return '<section class="card next-card next-ok" data-card="dashboard|To do now" aria-label="To do now"><span class="next-icon">' + UI.icon("check") + '</span><div class="grow"><small>To do now</small>' +
-        "<h2>Nothing: this PC is in order</h2><p>The console looks again by itself and tells you here.</p></div></section>";
+        "<h2>" + (partial ? "Nothing in the areas you see" : "Nothing: this PC is in order") + "</h2><p>The console looks again by itself and tells you here.</p></div></section>";
     }
     return '<section class="card next-card next-' + esc(s.tone) + '" data-card="dashboard|To do now" aria-label="To do now" data-next="' + esc(s.id) + '"><span class="next-icon">' + UI.icon(s.kind === "restart" ? "power" : s.kind === "scan" ? "refresh" : s.tone === "info" ? "sparkle" : "alert") +
       '</span><div class="grow"><small>To do now</small><h2>' + esc(s.title) + "</h2><p>" + esc(s.text) + '</p><div class="next-actions">' +
       '<button type="button" class="btn btn-primary" data-next-go>' + esc(s.button) + '</button><button type="button" class="btn btn-ghost" data-next-later title="Hide it until tomorrow">Later</button>' +
       (left.length > 1 ? '<a class="muted small" href="#/recommendations">' + esc("then " + (left.length - 1) + " more") + "</a>" : "") + "</div></div></section>";
   }
-  function bindNext(box, steps, App) {
+  function bindNext(box, steps, App, partial) {
     if (!box) return;
     box.addEventListener("click", function (e) {
       var card = e.target.closest("[data-next]");
@@ -96,7 +96,7 @@
         var off = snoozed();
         off[s.id] = Date.now() + 20 * 3600e3;
         Components.store("nextSnooze", off);
-        box.innerHTML = nextCard(steps);
+        box.innerHTML = nextCard(steps, partial);
         return;
       }
       if (!e.target.closest("[data-next-go]")) return;

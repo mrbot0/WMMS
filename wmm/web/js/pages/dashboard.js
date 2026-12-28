@@ -62,12 +62,15 @@
     return '<div class="boost-compact"><p><strong>' + esc(todo ? todo + " can be improved." : "this PC is already in order.") + "</strong> <span>" + esc(b.items.length + " checks on what slows a PC down: ").replace(/: $/, "") + "</span></p>" +
       (b.items.some(function (x) { return x.actions.length; }) ? UI.button("Boost now", "data-boost-run", "btn-primary btn-lg", "bolt") : "") + "</div>" +
       (todo ? '<label class="boost-measure"><input type="checkbox" data-boost-measure' + (Components.store("boostMeasure") ? " checked" : "") + "><span>Measure the speed before and after (10 seconds each)</span></label>" : "") +
-      '<details class="boost-more"' + (boostOpen ? " open" : "") + "><summary>The ten checks</summary>" + boostBody(b) + "</details>";
+      '<details class="boost-more"' + (boostOpen ? " open" : "") + "><summary>" + (b.items.length === 10 ? "The ten checks" : "The checks") + "</summary>" + boostBody(b) + "</details>";
   }
   function startBoost(el, App) {
     var box = el.querySelector("#boost");
     if (!box) return;
-    function draw() { box.innerHTML = boostCompact(boostLast); }
+    function draw() {
+      if (boostLast && !boostLast.items.length) box.closest(".boost-card").remove();  // no check is of an area this role sees
+      else box.innerHTML = boostCompact(boostLast);
+    }
     box.addEventListener("toggle", function (e) { if (e.target.classList.contains("boost-more")) boostOpen = e.target.open; }, true);
     function load(fresh) {
       return API.get("/boost" + (fresh ? "?fresh=1" : "")).then(function (b) { boostLast = b; draw(); },
@@ -123,6 +126,8 @@
         var seen9 = UI.areasOf(d.scanned), sees = function (a) { return seen9.indexOf(a) >= 0; };  // 2.28.1: the areas of this role
         var scanned = seen9.filter(function (a) { return d.scores[a] != null; });
         App.setSubtitle(os.name ? os.name + " · build " + os.build : "");
+        var catScores = {};
+        seen9.forEach(function (a) { catScores[a] = d.scores[a]; });
 
         if (!scanned.length && seen9.length) {
           el.innerHTML = UI.areasNote(d.partial) + '<section class="card"><div class="empty-state">' + UI.icon("dashboard") +
@@ -130,7 +135,7 @@
             "It takes one to three minutes and changes nothing on this PC.</p>" +
             '<button class="btn btn-primary btn-lg" id="first-scan" type="button">' + UI.icon("refresh") + "Run the first full scan</button>" +
             '<p style="margin-top:14px"><button class="btn btn-ghost" type="button" data-guide-open="dashboard">' + UI.icon("support") + "How the console works</button></p></div></section>" +
-            '<div class="section-title">' + UI.icon("dashboard") + 'All categories<span class="extra">Every page is already available</span></div>' + Hubs.overview({});
+            '<div class="section-title">' + UI.icon("dashboard") + 'All categories<span class="extra">Every page is already available</span></div>' + Hubs.overview(catScores);
           el.querySelector("#first-scan").addEventListener("click", App.scanAll);
           return;
         }
@@ -154,8 +159,8 @@
             (d.scores.overall > visitBefore.score ? '<span class="delta-up">▲ +' + (d.scores.overall - visitBefore.score) + "</span>"
               : d.scores.overall < visitBefore.score ? '<span class="delta-down">▼ ' + (d.scores.overall - visitBefore.score) + "</span>" : '<span class="delta-flat">no change</span>') + "</span> · " : "";
         if (d.scores.overall != null && (!visitBefore || Date.now() - visitBefore.at > 3600e3)) Components.store("lastVisit", { at: Date.now(), score: d.scores.overall });
-        var toolbar = '<div class="dash-toolbar"><span>' + sinceVisit + "Updated " + esc(new Date().toLocaleTimeString(I18N.locale())) + " · oldest area scan " +
-          esc(UI.relative(scanned.map(function (a) { return d.scanned[a]; }).sort()[0])) + "</span>" +
+        var toolbar = '<div class="dash-toolbar"><span>' + sinceVisit + "Updated " + esc(new Date().toLocaleTimeString(I18N.locale())) +
+          (scanned.length ? " · oldest area scan " + esc(UI.relative(scanned.map(function (a) { return d.scanned[a]; }).sort()[0])) : "") + "</span>" +
           (weakest ? '<a class="btn btn-sm" href="#/' + weakest + '" title="The area with the lowest score">' + UI.icon(weakest) + "Weakest: " + esc(UI.AREA_LABEL[weakest]) + " " + d.scores[weakest] + "</a>" : "") +
           '<button type="button" class="btn btn-sm" id="dash-copy" title="Overall health, every area and the top improvements as text">' +
           UI.icon("copy") + 'Copy status</button><label><span class="switch"><input type="checkbox" id="dash-auto"' + (auto ? " checked" : "") +
@@ -200,7 +205,7 @@
         }).join("") + "</div>";
 
         var kpis = '<div class="grid grid-6">' +
-          UI.kpi("Free on C:", c.free_gb != null ? Components.num(c.free_gb) + " <small>GB</small>" : "—", cFree != null ? cFree + "% of " + esc(c.total_gb) + " GB" : "", UI.toneOf(cFree, 25, 15)) +
+          (d.partial && !s.volumes ? "" : UI.kpi("Free on C:", c.free_gb != null ? Components.num(c.free_gb) + " <small>GB</small>" : "—", cFree != null ? cFree + "% of " + esc(c.total_gb) + " GB" : "", UI.toneOf(cFree, 25, 15))) +
           UI.kpi("Free memory", mem.free_gb != null ? Components.num(mem.free_gb) + " <small>GB</small>" : "—", memFree != null ? memFree + "% of " + esc(mem.total_gb) + " GB" : "", UI.toneOf(memFree, 20, 10)) +
           UI.kpi("Uptime", os.uptime_hours != null ? (os.uptime_hours >= 48 ? Components.num(Math.round(os.uptime_hours / 24)) + " <small>days</small>" : Components.num(os.uptime_hours) + " <small>h</small>") : "—",
             s.reboot_pending ? "Restart pending" : "No restart pending", s.reboot_pending || os.uptime_hours >= 168 ? "warning" : "info") +
@@ -273,9 +278,7 @@
           esc(settings.notes || "") + '</textarea><div class="notes-foot"><span class="muted small" id="notes-state">Saved on this device</span>' +
           '<button class="btn btn-sm btn-primary" type="button" id="notes-save">' + UI.icon("check") + "Save notes</button></div>";
         var hidden = hiddenSections(), show = function (key, html) { return hidden.indexOf(key) >= 0 ? "" : html; };
-        var catScores = {};
-        seen9.forEach(function (a) { catScores[a] = d.scores[a]; });
-        var now = show("next", '<div id="next-step">' + Clarity.nextCard(d.next) + "</div>") +
+        var now = show("next", '<div id="next-step">' + Clarity.nextCard(d.next, d.partial) + "</div>") +
           show("boost", '<section class="card boost-card" data-card="dashboard|Boost"><header class="card-head"><h2>' + UI.icon("bolt") + 'Boost</h2><a class="btn btn-sm btn-ghost" href="#/performance">Open Performance</a></header><div class="card-body" id="boost"></div></section>');
         el.innerHTML = UI.areasNote(d.partial) + toolbar + pinnedRow + (now ? '<div class="now-row">' + now + "</div>" : "") + "<div data-plus-host></div>" + (seen9.length ? hero : "") +
           show("categories", section("dashboard", "All categories", 'Click a category for its page, or go straight to a page · <a href="#" data-guide-open="dashboard">How to use the console</a>') +
@@ -406,7 +409,7 @@
           }
           App.copyText(lines.join("\n"), "Status");
         });
-        Clarity.bindNext(el.querySelector("#next-step"), d.next || [], App);
+        Clarity.bindNext(el.querySelector("#next-step"), d.next || [], App, d.partial);
         startBoost(el, App);
         if (hidden.indexOf("live") < 0) startLive(el, App);
         // App.render stops this page's timers and live loop before drawing it again.
