@@ -83,6 +83,7 @@ class AgentCare:
             a = agente._installed(i)
             if not a["uninstall"] or a["broken"]:
                 raise ApiError(409, f"{a['name']} has no uninstaller: use Remove entry if the program is already gone.")
+            agente._not_this_console(a)
             voci.append({"id": a["id"], "name": a["name"], "app": a})
         agente._uninstalls.pop("list", None)
 

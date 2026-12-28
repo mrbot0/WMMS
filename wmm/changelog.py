@@ -2,6 +2,22 @@
 
 CHANGELOG = [
     {
+        "version": "2.29.0",
+        "date": "2026-12-28",
+        "title": "The program can be removed, whatever put it on the PC",
+        "highlights": [
+            "Settings › This agent › Uninstall: it says what goes and what stays, then the console closes and the program is removed",
+            "The copy installed with start_wmm.bat is now listed in Windows › Installed apps too, with an uninstaller of its own: before, only the setup and the MSI could be removed",
+        ],
+        "changes": [
+            "History, settings and backups stay unless you ask to delete them: without them the changes made to Windows can no longer be undone from the console",
+            "The uninstallation says no while a maintenance is in progress, instead of cutting it halfway",
+            "The MSI closes the consoles and removes schedules, firewall rules and decoy files, can be removed on a PC where Python is gone, and an update with it no longer deletes the background agent",
+            "For scripts and Intune: /DELETEDATA with the setup, DELETEDATA=1 with the MSI, python wmm.py --uninstall --quiet for the copy without setup",
+            "Started from its own page of the programs, the uninstaller no longer closes itself together with the console",
+        ],
+    },
+    {
         "version": "2.28.2",
         "date": "2026-12-28",
         "title": "The Auditor can make the reports again",

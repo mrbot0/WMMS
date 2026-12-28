@@ -157,6 +157,11 @@ from .routes224 import RULES as _NAV_RULES  # noqa: E402
 
 RULES.update(_NAV_RULES)
 
+# 2.29: the routes of wmm/server/routes226.py (the removal of the program)
+from .routes226 import RULES as _START_RULES  # noqa: E402
+
+RULES.update(_START_RULES)
+
 # 2.27: the routes of wmm/server/routes227.py (the agents)
 from .routes227 import PERSONAL as _AGENTS_PERSONAL, RULES as _AGENTS_RULES  # noqa: E402
 

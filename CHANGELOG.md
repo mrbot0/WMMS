@@ -3,6 +3,35 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.29.0 — 2026-12-28
+
+**The program can be removed, whatever put it on the PC.**
+
+- **What was missing**: the copy installed by `start_wmm.bat` or by *Fix automatically* had no uninstaller and was not in Windows ›
+  Installed apps. The MSI left its schedules, firewall rules and decoy files behind, and could not be removed without Python 3.12.
+  The uninstaller of the setup could cut a maintenance halfway. The console had no way to start any of them.
+- **`wmm/uninstall.py`** knows who installed the program (`kind`: setup, msi, copy, folder) and removes it the right way: it hands
+  over to `unins000.exe` or to `msiexec`, or does the work itself for a copy. A folder, this project included, is never touched.
+- **Settings › This agent › Uninstall** (`GET` and `POST /api/v1/agent/uninstall`, only administrators): what goes, what stays, the
+  programs still without internet, a box for the data that is never ticked by itself. The console closes, another process waits for
+  its end and goes on.
+- **Windows › Installed apps** lists the copy without setup. Its line is refreshed at every start, and goes away when the setup takes over.
+- Files are deleted by name: whatever else is in the folder stays, and a link is removed without touching what it points to.
+- `packaging/WindowsMaintenanceManager.iss`: a check for a run in progress before anything, `/DELETEDATA` and `/KEEPDATA`.
+- `packaging/wmm.wxs`: `RemoveTraces` runs `wmm.py --before-uninstall`; `DELETEDATA=1`; the removal works without Python; an update
+  (`UPGRADINGPRODUCTCODE`) no longer deletes the task of the background agent.
+- `setup.remove`: a console that is an ancestor of the uninstaller is closed without its children, and the tasks of another
+  installation that is still there are left alone.
+- **The MSI installs the program where it says**: on GitHub, whose temporary folder has a short name (`RUNNER~1`), `tools/build_msi.ps1`
+  put every file in a folder called `.0`, and nothing started. Found by the new check that installs the MSI for real.
+- A console opened a moment ago is making its restore point (`run_brief` in `/agent/info`): setup and uninstaller wait for it, up
+  to two minutes, instead of refusing.
+- **Who may remove it**: this console is never removed from Applications, not even alone; `POST /agent/uninstall` follows the rules of
+  Settings › Runs (reason, name of the PC, high-risk changes: with the data it is one); and Windows › Installed apps never gets a line
+  that starts a Python which standard users can change, because Windows runs that line as administrator.
+- Tests: `tests/test_v229.py`, `tests/e2e/removal_check.js`, and on GitHub the real thing: `tests/setup/try_msi.ps1` (new) and
+  `tests/setup/try_setup.ps1` (removal asked from the console, copy without setup).
+
 ## 2.28.2 — 2026-12-28
 
 **The Auditor can make the reports again.**

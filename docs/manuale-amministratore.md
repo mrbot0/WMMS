@@ -41,6 +41,28 @@ Impostazioni › Aggiornamenti controlla le release su GitHub.
 
 I dati in `dati\` non vengono mai toccati.
 
+### 2.4 Disinstallazione
+
+Si disinstalla da **Impostazioni › Questo agente › Disinstalla** (serve il ruolo Amministratore) oppure da Windows › Impostazioni › App › App installate, dove il programma compare comunque sia stato installato. Dalla console, dal setup e dalla copia senza setup la disinstallazione viene rifiutata mentre è in corso una manutenzione; con l'MSI, avviato da Windows o da Intune, no: conviene farlo fuori dalla finestra di manutenzione.
+
+| Va via | Resta |
+|---|---|
+| Programma, collegamenti, console aperte | Le modifiche fatte a Windows: prima si annullano da Cronologia quelle che non si vogliono tenere |
+| Pianificazioni e agente in background | Cronologia, impostazioni e backup (`dati\`), a meno che non si chieda di eliminarli |
+| Regole del firewall e file trappola | Python e i programmi lasciati senza internet (si ridà da Rete › Programmi) |
+
+Senza domande, per gli script e per Intune:
+
+| Installato con | Comando | Per eliminare anche i dati |
+|---|---|---|
+| Setup | `"C:\Program Files\WindowsMaintenanceManager\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES` | `/DELETEDATA` |
+| MSI | `msiexec /x WindowsMaintenanceManager-<versione>.msi /qn` | `DELETEDATA=1` |
+| `start_wmm.bat` | `python "C:\Program Files\WindowsMaintenanceManager\wmm.py" --uninstall --quiet` | `--delete-data` |
+
+- **Server centrale:** il PC resta nell'elenco finché non lo si toglie da lì.
+- **Una copia che parte dalla sua cartella** non è installata: basta chiuderla ed eliminare la cartella.
+- Se `dati\` resta, contiene `uninstall.log` con quello che è stato tolto (copia senza setup).
+
 ## 3. Account, ruoli e permessi
 
 Gli account sono spenti di default: chi apre la console sul PC la usa senza accesso. Per accenderli: Impostazioni › Account › Attiva gli account. Il primo utente creato è l'Amministratore.

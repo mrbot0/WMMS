@@ -28,6 +28,7 @@ EVERYONE_SCRIPT = Path(__file__).parent / "e2e" / "everyone_check.js"
 LANGUAGE_SCRIPT = Path(__file__).parent / "e2e" / "language_check.js"
 AGENTS_SCRIPT = Path(__file__).parent / "e2e" / "agents_check.js"
 ROLES_SCRIPT = Path(__file__).parent / "e2e" / "roles_check.js"
+REMOVAL_SCRIPT = Path(__file__).parent / "e2e" / "removal_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -193,6 +194,22 @@ class Console(unittest.TestCase):
             self.fail(f"no result from the flows check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito, indent=1))
         self.assertGreaterEqual(esito.get("steps", 0), 9)
+
+    def test_removal_of_the_program(self):
+        """2.29: the question of the uninstallation, for a PC where the program is installed (this folder is not)."""
+        self.agent.preview = self.agent.jobs.preview = True
+        cosa = {"kind": "copy", "root": r"C:\Program Files\WindowsMaintenanceManager", "data_dir": r"C:\Program Files\WindowsMaintenanceManager\dati", "data_size": 12 * 1024 * 1024,
+                "tasks": ["WMM-Autostart", "WMM-Schedule-1"], "decoys": 4, "blocked": ["game.exe"], "refusal": ""}
+        with mock.patch("wmm.uninstall.facts", return_value=cosa):
+            risultato = subprocess.run(["node", str(REMOVAL_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token] + [x for x in [os.environ.get("WMM_PICTURES")] if x], capture_output=True,
+                                       text=True, encoding="utf-8", errors="replace", timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the check of the removal: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertGreater(esito["steps"], 12)
+        self.assertEqual(left_in_english(esito["misses"]), [])
 
     def test_roles_with_some_areas(self):
         """2.28.1: the shared pages for a role that sees six areas, for one that sees none and for the Auditor, on a PC scanned on two days."""

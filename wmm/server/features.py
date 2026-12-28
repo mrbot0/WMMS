@@ -839,8 +839,16 @@ class AgentFeatures:
             raise ApiError(404, "Program not found: it may be already removed. Scan again.")
         return voce
 
+    @staticmethod
+    def _not_this_console(voce: dict) -> None:
+        """This program is not one of the many: its removal closes the console, and only administrators may ask for it (2.29)."""
+        cartella = os.path.normcase(str(voce.get("folder") or "")).rstrip("\\")
+        if voce["name"].startswith(wmm.APP_NAME) or cartella == os.path.normcase(str(wmm.ROOT)).rstrip("\\"):
+            raise ApiError(409, "This console is removed only from Settings › This agent › Uninstall.")
+
     def app_uninstall(self, app_id: str, senza_punto: bool = False) -> dict:
         voce = self._installed(app_id)
+        self._not_this_console(voce)
         if not voce["uninstall"]:
             raise ApiError(409, f"{voce['name']} has no uninstaller: use Remove entry if the program is already gone.")
         esito = self._logged_change("apps.uninstall", f"Start the uninstaller of {voce['name']} {voce['version']}".strip(),

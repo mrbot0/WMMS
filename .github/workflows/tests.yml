@@ -44,6 +44,7 @@ jobs:
         run: python -c "import json,pathlib; [json.loads(pathlib.Path(f).read_text(encoding='utf-8').split(' = ',1)[1].rstrip().rstrip(';')) for f in ('wmm/web/js/i18n_pages.js','wmm/web/js/i18n_tools.js')]"
 
   # 2.11: the MSI must build on every change (WiX on the runner); the file is kept for 7 days for a manual test.
+  # 2.29: it is used for real too: installation, update, removal with and without the data.
   msi:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -60,13 +61,21 @@ jobs:
           $msi = Get-ChildItem dist -Filter *.msi | Select-Object -First 1
           if (-not $msi -or $msi.Length -lt 100KB) { throw "The MSI was not built." }
           Write-Host "$($msi.Name): $([math]::Round($msi.Length / 1MB, 1)) MB"
+          ./tools/build_msi.ps1 -OutDir newer -Version 99.0.0
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./tests/setup/try_msi.ps1 -Msi (Get-ChildItem dist -Filter *.msi | Select-Object -First 1).FullName -Newer (Get-ChildItem newer -Filter *.msi).FullName -Logs msi-logs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: msi
-          path: dist/*.msi
+          path: |
+            dist/*.msi
+            msi-logs
           retention-days: 7
 
-  # 2.26: the setup is built and used for real on a Windows without Python: installation, start, update, repair, removal.
+  # 2.26: the setup is built and used for real on a Windows without Python: installation, start, update, repair, removal,
+  # also asked from the console and for the copy made without the setup (2.29).
   setup:
     runs-on: windows-latest
     timeout-minutes: 30

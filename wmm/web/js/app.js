@@ -24,6 +24,7 @@
     "apps.update": { id: "apps.update", title: "App updated (winget)", area: "updates", risk: "moderate" },
     "integrity.system_restore": { id: "integrity.system_restore", title: "System Restore opened", area: "integrity", risk: "safe" },
     "agent.update": { id: "agent.update", title: "Program updated", area: "integrity", risk: "moderate" },
+    "agent.uninstall": { id: "agent.uninstall", title: "Program removed from this PC", area: "integrity", risk: "moderate" },
     "integrity.fleet_firewall": { id: "integrity.fleet_firewall", title: "Firewall rule for the PC summary", area: "security", risk: "moderate" },
     "apps.leftovers": { id: "apps.leftovers", title: "Program leftovers removed", area: "startup", risk: "moderate" },
     "performance.profile": { id: "performance.profile", title: "Profile turned on", area: "performance", risk: "safe" },
@@ -681,6 +682,17 @@
     }).catch(function (e) { UI.toast(e.message, "error"); });
   }
 
+  /* The last screen: this console has closed and nothing on the page answers any more. */
+  function goodbye(title, html) {
+    state.stopped = true;
+    clearInterval(state.poll);
+    var screen = document.createElement("div");
+    screen.className = "offline";
+    screen.innerHTML = '<section class="card stopped-card"><span class="stopped-icon">' + UI.icon("power") + '</span><h2 style="margin:14px 0 6px">' + title + '</h2><p class="muted">' + html + "</p></section>";
+    document.body.appendChild(screen);
+    document.title = "Stopped · Windows Maintenance Manager";
+  }
+
   /* Power button: stops every WMM process on this PC (other consoles, scheduled runs, this agent). */
   function powerOff() {
     var running = state.job && state.job.active;
@@ -695,17 +707,8 @@
     ).then(function (ok) {
       if (!ok) return;
       return API.post("/agent/shutdown").then(function (r) {
-        state.stopped = true;
-        clearInterval(state.poll);
-        var screen = document.createElement("div");
-        screen.className = "offline";
-        screen.innerHTML = '<section class="card stopped-card"><span class="stopped-icon">' + UI.icon("power") + "</span>" +
-          '<h2 style="margin:14px 0 6px">Windows Maintenance Manager is stopped</h2><p class="muted">' +
-          (r.stopped_processes ? r.stopped_processes + " other process(es) stopped. " : "") +
-          (r.run_interrupted ? "The run in progress was interrupted. " : "") +
-          "You can close this tab. Start the console again with start_wmm.bat.</p></section>";
-        document.body.appendChild(screen);
-        document.title = "Stopped · Windows Maintenance Manager";
+        goodbye("Windows Maintenance Manager is stopped", (r.stopped_processes ? r.stopped_processes + " other process(es) stopped. " : "") +
+          (r.run_interrupted ? "The run in progress was interrupted. " : "") + "You can close this tab. Start the console again with start_wmm.bat.");
       }, function (e) { UI.toast(e.message, "error"); });
     });
   }
@@ -859,6 +862,9 @@
     if (state.info && state.info.admin && !state.info.preview && API.hasToken()) {
       list.push({ group: "Commands", title: "Stop Windows Maintenance Manager", icon: "power", keywords: "shutdown quit exit kill power off", run: powerOff });
     }
+    if (state.info && state.info.admin && API.hasToken() && Removal.allowed()) {
+      list.push({ group: "Commands", title: "Uninstall Windows Maintenance Manager", icon: "x", keywords: "remove program delete", run: Removal.ask });
+    }
     state.playbooks.forEach(function (b) {
       list.push({ group: "Playbooks", title: "Run playbook: " + b.title, sub: b.actions.length + " actions", icon: "playbooks", keywords: b.description,
         run: function () { runActions(b.actions); } });
@@ -937,7 +943,7 @@
   Components.notifications.badge();
 
   var App = window.App = {
-    announce: announce, openDrawer: openDrawer, follow: follow, pollActivity: pollActivity, requestAccess: requestAccess, restartAsAdmin: restartAsAdmin,
+    goodbye: goodbye, announce: announce, openDrawer: openDrawer, follow: follow, pollActivity: pollActivity, requestAccess: requestAccess, restartAsAdmin: restartAsAdmin,
     state: state, render: render, isCurrent: isCurrent, onLeave: onLeave, runActions: runActions, runSafe: runSafe, schedule: schedule,
     countAgents: function (n) { if ((state.agentsWaiting || 0) !== n) { state.agentsWaiting = n; renderNav(); } },
     renderNav: function () { renderNav(); }, renderStatus: function () { renderStatus(); }, current: function () { return current(); },

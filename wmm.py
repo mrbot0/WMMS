@@ -8,6 +8,7 @@ Usage:
   python wmm.py --run-schedule ID   run a scheduled action (used by Task Scheduler)
   python wmm.py --install           install to C:\\Program Files\\WindowsMaintenanceManager
   python wmm.py --auto-install      install or update that copy, then start it (start_wmm.bat)
+  python wmm.py --uninstall         remove the installed copy (it asks first; --quiet does not and keeps the data)
 
 The setup and the uninstaller use --before-setup, --after-setup and --before-uninstall (wmm/setup.py).
 
@@ -56,6 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--before-setup", action="store_true", help=argparse.SUPPRESS)  # with --target: see wmm/setup.py
     parser.add_argument("--after-setup", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--before-uninstall", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--busy", action="store_true", help=argparse.SUPPRESS)  # with --before-uninstall: only says if a run is in progress
+    parser.add_argument("--uninstall", action="store_true", help="remove the installed copy from this PC (wmm/uninstall.py)")
+    parser.add_argument("--quiet", action="store_true", help="with --uninstall: no questions, the data stays")
+    parser.add_argument("--delete-data", action="store_true", help="with --uninstall: history, settings and backups go too")
+    parser.add_argument("--after", type=int, default=0, metavar="PID", help=argparse.SUPPRESS)  # the console that asked for it, about to close
     parser.add_argument("--lang", choices=("it", "en"), default="", help=argparse.SUPPRESS)
     parser.add_argument("--autostart", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)
@@ -145,12 +151,13 @@ def put_in_order() -> None:
     """At the start of the installed copy: its tasks and its version in Windows, in the background (wmm/setup.py)."""
     import threading
 
-    from wmm import setup
+    from wmm import setup, uninstall
 
     def lavoro() -> None:
         try:
             setup.repair(sys.executable, str(ROOT / "wmm.py"))
             setup.show_version(ROOT)
+            uninstall.register(ROOT, sys.executable)
         except (OSError, RuntimeError, subprocess.SubprocessError) as errore:
             print(f"Check of the scheduled tasks: {errore}")
     threading.Thread(target=lavoro, name="wmm-repair", daemon=True).start()
@@ -188,7 +195,7 @@ def restart_as_admin(*extra: str) -> bool:
 
 
 def install(target: Optional[str]) -> int:
-    from wmm import installer, setup
+    from wmm import installer, setup, uninstall
     from wmm.agent import scheduler
 
     destinazione = Path(target) if target else installer.default_target(os.environ)
@@ -214,9 +221,24 @@ def install(target: Optional[str]) -> int:
         print("when needed and makes every start use it.")
     if same_folder(destinazione, installed_target()):
         setup.desktop_icon(destinazione)
+        try:
+            uninstall.register(destinazione, sys.executable)
+        except OSError as errore:
+            print(f"Not in the list of Windows > Installed apps: {errore}")
     print(f"Start the console from: {destinazione / 'start_wmm.bat'}")
     print("Schedules created before the installation show 'Program moved': press Resync on each of them.")
     return 0
+
+
+def remove_program(opzioni: argparse.Namespace) -> int:
+    from wmm import uninstall
+    sys.dont_write_bytecode = True  # nothing new in a folder that is going away
+    if sys.stdout is None:
+        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    if not core.is_admin() and uninstall.kind(ROOT) != "folder":  # a folder has nothing to remove: it only says so
+        return uninstall.DONE if restart_as_admin() else uninstall.REFUSED
+    os.chdir(uninstall._elsewhere())
+    return uninstall.main(ROOT, opzioni.delete_data, opzioni.quiet, opzioni.after)
 
 
 def run_schedule(schedule_id: int) -> int:
@@ -324,7 +346,11 @@ def main(argomenti: Optional[Sequence[str]] = None) -> int:
             sys.stdout.reconfigure(errors="replace")  # the log of the setup has the code page of the PC
         if opzioni.before_setup:
             return setup.before(Path(opzioni.target or installed_target()))
+        if opzioni.before_uninstall and opzioni.busy:
+            return setup.BUSY if setup.busy(ROOT) else setup.READY
         return setup.after(ROOT, opzioni.lang, opzioni.autostart) if opzioni.after_setup else setup.remove(ROOT)
+    if opzioni.uninstall:
+        return remove_program(opzioni)
     # pythonw.exe has no stdout at all: hidden mode gives it the log file.
     if opzioni.background:
         opzioni.hidden, opzioni.no_browser = True, True
