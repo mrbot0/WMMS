@@ -325,7 +325,7 @@ class Uninstall(unittest.TestCase):
                     mock.patch.object(shutdown, "wmm_processes", return_value=[{"pid": 7, "command": f'"{root}\\wmm.py"'}, {"pid": 8, "command": r'"D:\x\wmm.py"'}]), \
                     mock.patch.object(shutdown, "kill_tree") as uccidi, mock.patch.object(setup.subprocess, "run") as comando:
                 self.assertEqual(setup.remove(root, lambda riga: None), 0)
-            self.assertIn("'\\WindowsMaintenanceManager\\*'", script.call_args[0][0])
+            self.assertIn("'\\WindowsMaintenanceManager\\*'", script.call_args_list[0][0][0])
             uccidi.assert_called_once_with(7)
             regole = [c.args[0][-1] for c in comando.call_args_list]
             self.assertIn("name=" + phone.FIREWALL_RULE, regole)

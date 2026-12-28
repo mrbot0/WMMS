@@ -32,6 +32,7 @@ EVENTS = {
     "ransomware_canary": "Decoy files were touched: possible ransomware",
     "auto_rollback": "A fix made things worse and was undone",
     "goal_missed": "A goal of this PC is not met",
+    "agent_stopped": "An agent stopped after two bad results",
 }
 EVENTS_IT = {
     "run_failed": "Un'esecuzione pianificata non è riuscita", "disk_low": "Il disco di sistema è quasi pieno",
@@ -40,7 +41,7 @@ EVENTS_IT = {
     "connection_down": "La connessione a internet è caduta", "early_warning": "Segni che una parte del PC potrebbe guastarsi presto",
     "ransomware_canary": "File trappola toccati: possibile ransomware",
     "auto_rollback": "Una correzione ha peggiorato le cose ed è stata annullata",
-    "goal_missed": "Un obiettivo di questo PC non è rispettato",
+    "goal_missed": "Un obiettivo di questo PC non è rispettato", "agent_stopped": "Un agente si è fermato dopo due esiti cattivi",
 }
 SECRETS = ("telegram_token", "smtp_password")
 FIELDS = {

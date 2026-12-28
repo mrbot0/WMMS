@@ -80,6 +80,7 @@ class AgentPlus:
             plus212.process_rules(self.data_dir, regole, lambda aid: self.jobs.start([aid], "rule", True))
         agente: Any = self
         agente.speed_tick()
+        agente.agents_tick()
         if self.accounts.enabled:
             plus212.end_delegations(self.accounts, self.data_dir)
         adesso = datetime.now().timestamp()

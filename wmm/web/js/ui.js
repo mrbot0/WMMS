@@ -93,6 +93,7 @@
   };
   ICONS.fleet = '<rect x="2" y="4" width="9" height="7" rx="1.5"/><rect x="13" y="4" width="9" height="7" rx="1.5"/><rect x="7.5" y="15" width="9" height="6" rx="1.5"/>' +
     '<path d="M6.5 11v2h11v-2M12 13v2"/>';
+  ICONS.agents = '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M2 13v3M22 13v3M9.5 16.5h5"/><circle cx="12" cy="3" r="1"/><circle cx="9" cy="12.5" r="1"/><circle cx="15" cy="12.5" r="1"/>';
   ICONS.camera = '<path d="M4 8a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M15 11l5-3v8l-5-3"/>';
   ICONS.mic = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>';
   ICONS.swap = '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>';
@@ -505,7 +506,7 @@
     return '<button type="button" class="btn ' + (cls || "") + '" ' + (attrs || "") + ">" + (iconName ? icon(iconName) : "") + esc(label) + "</button>";
   }
 
-  var ORIGIN_LABEL = { manual: "Manual", auto: "Automatic", schedule: "Scheduled" };
+  var ORIGIN_LABEL = { manual: "Manual", auto: "Automatic", schedule: "Scheduled", agent: "Agent" };
 
   function runsTable(runs, actionTitle, options) {
     options = options || {};

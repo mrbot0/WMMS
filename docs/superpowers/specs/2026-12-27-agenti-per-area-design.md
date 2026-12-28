@@ -1,6 +1,6 @@
 # Agenti per area, con playbook e livelli di orchestrazione
 
-Stato: **da approvare**. Niente di quello che segue è costruito.
+Stato: **approvato il 27 dicembre 2026**. Il primo passo è la 2.27 (`docs/superpowers/plans/2026-12-27-agenti-2.27.md`).
 
 ## Che cosa vuoi, e perché
 

@@ -1,0 +1,73 @@
+"""One plan from the proposals of all the agents: no duplicates, no opposites, the right order, a limit for each round.
+Nothing here reads the PC or changes it: the same proposals give the same plan."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Callable, Dict, FrozenSet, Iterable, List, Tuple
+
+from . import observe
+from .observe import Proposal
+from .playbook import IMPACTS, STEPS
+
+MAX_ACTIONS, MAX_MINUTES = 5, 20
+CHOICE_HOURS = 30 * 24  # what a person ran by hand is not contradicted for this long
+# The first already does the others.
+COVERS: Dict[str, FrozenSet[str]] = {
+    "storage.optimize_all": frozenset({"storage.trim_ssd", "storage.defrag_hdd"}),
+    "security.full_scan": frozenset({"security.quick_scan"}),
+    "network.reset": frozenset({"network.winsock_reset", "network.reset_tcpip", "network.renew_ip"}),
+    "network.optimize": frozenset({"network.flush_dns", "network.autotuning_normal"}),
+}
+# Of each group one at a time: they undo each other, or one makes the other useless.
+CONTRARY: Tuple[FrozenSet[str], ...] = tuple(frozenset(g) for g in (
+    {"network.dns_auto", "network.dns_cloudflare", "network.dns_google", "network.dns_quad9", "network.dns_adguard"},
+    {"network.prefer_ipv4", "network.ipv6_default"},
+    {"storage.reserved_storage_off", "storage.reserved_storage_on"},
+    {"storage.hiberfile_reduced", "performance.hibernation_off", "performance.hibernation_on"},
+    {"storage.delete_oldest_restore_point", "security.restore_point"},
+    {"performance.power_high", "performance.power_balanced", "performance.power_ultimate"},
+    {"performance.fast_startup_off", "performance.fast_startup_on"},
+))
+Dropped = Tuple[Proposal, str, str]  # (proposal, "covered" | "contrary" | "your_choice", the other action)
+
+
+def order(p: Proposal) -> tuple:
+    """Protection first, then repairs, updates, cleanups and settings; with the same step, what costs less."""
+    return STEPS.index(p.entry.step), IMPACTS.index(p.entry.impact), p.action_id
+
+
+def arrange(proposte: Iterable[Proposal], runs: Dict[str, dict], adesso: datetime, alone: Callable[[Proposal], bool] = lambda p: False) -> Tuple[List[Proposal], List[Dropped]]:
+    """The proposals in order, without duplicates and opposites, and those left out with the reason.
+    `runs` is the last run of each fix; `alone` says which proposals may start without asking."""
+    tenute: List[Proposal] = []
+    fuori: List[Dropped] = []
+    tutte = sorted({p.action_id: p for p in proposte}.values(), key=order)
+    for p in tutte:
+        # What only asks does not hide what can be done now: the answer may never come.
+        copre = next((q for q in tutte if p.action_id in COVERS.get(q.action_id, ()) and (alone(q) or not alone(p))), None)
+        if copre:
+            fuori.append((p, "covered", copre.action_id))
+            continue
+        altri = {a for g in CONTRARY if p.action_id in g for a in g} - {p.action_id}
+        scelta = next((a for a in sorted(altri) if runs.get(a, {}).get("origin") != "agent" and observe.ran_since(runs, a, CHOICE_HOURS, adesso)), None)
+        opposta = next((q for q in tenute if q.action_id in altri), None)
+        if scelta or opposta:
+            fuori.append((p, "your_choice" if scelta else "contrary", scelta or opposta.action_id))  # type: ignore[union-attr]
+            continue
+        tenute.append(p)
+    return tenute, fuori
+
+
+def limit(proposte: Iterable[Proposal], minutes: Callable[[str], float]) -> Tuple[List[Proposal], List[Proposal]]:
+    """What one round does by itself, and what it leaves for the next."""
+    ora: List[Proposal] = []
+    dopo: List[Proposal] = []
+    passati = 0.0
+    for p in proposte:
+        durata = minutes(p.action_id)
+        if len(ora) < MAX_ACTIONS and passati + durata <= MAX_MINUTES:
+            ora.append(p)
+            passati += durata
+        else:
+            dopo.append(p)
+    return ora, dopo

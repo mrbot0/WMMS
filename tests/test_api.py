@@ -72,6 +72,7 @@ class ApiTests(unittest.TestCase):
             time.sleep(0.05)
         self.server.shutdown()
         self.server.server_close()
+        self.agent.stop_enterprise()
         for patch in self.patches:
             patch.stop()
         self.tmp.cleanup()

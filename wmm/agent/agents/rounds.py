@@ -1,0 +1,330 @@
+"""A round from start to end: read the areas, propose, put in order, decide what may start alone, run it one action at a
+time and look at the result of each one. Also what the page shows, and the answers of the person."""
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set
+
+from .. import actions, appsettings, notify, undo, verify
+from ..jobs import JobManager, ProcessLock, RunInProgress
+from ..store import Store
+from . import AREAS, coordinator, ledger, observe, playbook, state, supervisor
+from .observe import Proposal
+
+IDLE_MINUTES = 10       # the daily round waits until nobody has used the PC for this long
+EVERY_HOURS = 20        # once a day, whatever the hour of yesterday
+RETRY_HOURS = 1         # what was put off is tried again
+ALERT_GAP_MINUTES = 15  # between a round and the next one started by an alert
+
+
+class AgentsError(Exception):
+    """The agents cannot do it now: the text says why."""
+
+
+class Rounds:
+    """`scan` reads an area like the button of its page; `busy_with` lists what else is running on this PC."""
+
+    def __init__(self, data_dir: Path, store: Store, machine_id: str, jobs: JobManager, scan: Callable[[str], dict], admin: bool = False,
+                 busy_with: Callable[[], List[dict]] = lambda: []):
+        self.data_dir, self.store, self.machine_id, self.jobs, self.scan, self.admin, self.busy_with = Path(data_dir), store, machine_id, jobs, scan, admin, busy_with
+        self.ledger = ledger.Ledger(store, machine_id)
+        self.running: Optional[dict] = None  # what the page shows while a round goes on
+        self._lock = threading.Lock()
+        self._process_lock = ProcessLock(Path(store.path).with_suffix(".agents.lock"))
+        self._last_end = 0.0
+        if self._process_lock.acquire():
+            try:
+                self.ledger.close_interrupted()
+            finally:
+                self._process_lock.release()
+
+    # ---------- a round ----------
+
+    def start(self, origin: str, areas: Optional[Iterable[str]] = None) -> None:
+        """A round in its own thread."""
+        scelte = self._begin(origin, areas)
+        threading.Thread(target=self._go, args=(origin, scelte), name="wmm-agents", daemon=True).start()
+
+    def look(self, origin: str, areas: Optional[Iterable[str]] = None) -> dict:
+        """The same, and wait for the end."""
+        return self._go(origin, self._begin(origin, areas))
+
+    def _begin(self, origin: str, areas: Optional[Iterable[str]]) -> List[str]:
+        d = state.load(self.data_dir)
+        if not d["on"]:
+            raise AgentsError("The agents are off.")
+        scelte = [a for a in AREAS if d["modes"][a] != "off" and a not in d["stopped"] and (areas is None or a in areas)]
+        if not scelte:
+            raise AgentsError("No agent is on.")
+        if not self._lock.acquire(blocking=False):
+            raise AgentsError("The agents are already looking.")
+        if not self._process_lock.acquire():
+            self._lock.release()
+            raise AgentsError("The agents are already looking.")
+        self.running = {"origin": origin, "areas": scelte, "started": datetime.now().isoformat(timespec="seconds"), "step": "read", "area": scelte[0], "action": ""}
+        return scelte
+
+    def _go(self, origin: str, areas: List[str]) -> dict:
+        esito: dict = {"areas": areas, "done": [], "failed": [], "waiting": 0, "postponed": 0, "unread": {}, "dropped": []}
+        ident, stato = 0, "error"
+        try:
+            ident = self.ledger.open_round(origin, areas)
+            if origin == "daily":
+                state.change(self.data_dir, lambda d: d.update(last_daily=datetime.now().isoformat(timespec="seconds")))
+            state.change(self.data_dir, lambda d: [d["wake"].pop(a, None) for a in areas])  # type: ignore[arg-type,return-value]
+            self._round(ident, areas, esito)
+            stato = "ok" if state.load(self.data_dir)["on"] else "stopped"
+        except Exception as errore:
+            esito["error"] = f"{type(errore).__name__}: {errore}"
+        finally:
+            try:
+                if ident:
+                    self.ledger.close_round(ident, stato, esito)
+            finally:
+                self._last_end = time.time()
+                self.running = None
+                self._process_lock.release()
+                self._lock.release()
+        return dict(esito, status=stato)
+
+    def _round(self, ident: int, areas: List[str], esito: dict) -> None:
+        self.settle()
+        proposte: List[Proposal] = []
+        letto_bene: List[str] = []
+        for area in areas:
+            self._step("read", area=area)
+            if not state.load(self.data_dir)["on"]:
+                return
+            try:
+                nuove, avviso = self.propose(area)
+            except Exception as errore:
+                esito["unread"][area] = str(errore) or type(errore).__name__
+                continue
+            proposte += nuove
+            if avviso:
+                esito["unread"][area] = avviso
+            else:
+                letto_bene.append(area)
+        self._step("plan")
+        runs, adesso = self._runs(), datetime.now()
+        zitte = self.silent(runs, adesso)
+        s = self.situation()
+        ferme = {p.action_id: supervisor.refusals(p.entry, self._of(s, p.area)) for p in proposte}
+        ordine, fuori = coordinator.arrange([p for p in proposte if p.action_id not in zitte], runs, adesso, alone=lambda p: not ferme[p.action_id])
+        esito["dropped"] = [{"action_id": p.action_id, "why": codice, "other": altra} for p, codice, altra in fuori]
+        subito, dopo = coordinator.limit([p for p in ordine if not ferme[p.action_id]], self.jobs._expected_minutes)
+        for p in dopo:
+            ferme[p.action_id] = ["limit"]
+        numeri = {p.action_id: self.ledger.put(p, self._held_state(ferme[p.action_id]), ferme[p.action_id], ident) for p in ordine}
+        self.ledger.expire(letto_bene, [p.action_id for p in ordine])
+        for p in subito:
+            self._alone(p, numeri[p.action_id], esito)
+        aperte = self.ledger.items(("waiting", "postponed"))
+        esito["waiting"], esito["postponed"] = (sum(p["state"] == s for p in aperte) for s in ("waiting", "postponed"))
+
+    @staticmethod
+    def _held_state(motivi: List[str]) -> str:
+        return "postponed" if motivi and all(m in supervisor.TEMPORARY for m in motivi) else "waiting"
+
+    def _step(self, passo: str, area: str = "", action: str = "") -> None:
+        if self.running is not None:
+            self.running = dict(self.running, step=passo, area=area, action=action)
+
+    def propose(self, area: str) -> tuple:
+        """What the agent of an area proposes now, and what could not be read (then nothing old is taken away)."""
+        libro = playbook.load(area)
+        dati = self.scan(area)["data"]
+        fatti = observe.facts(area, dati, observe.measure(area), self.admin)
+        consigli = {r["id"]: r["reason"] for r in dati.get("recommendations") or []}
+        spente = {a for a, v in state.load(self.data_dir)["entries"].items() if v == "off"}
+        controlli = observe.read_checks(a for a, v in libro.entries.items() if a not in spente and any("check" in c for c in v.when))
+        proposte = observe.proposals(libro, fatti, consigli, controlli, self._runs(), datetime.now(), personal=not observe.as_system())
+        return [p for p in proposte if p.action_id not in spente], "; ".join(str(e) for e in dati.get("errors") or [])
+
+    def _runs(self) -> Dict[str, dict]:
+        return self.store.last_runs_by_action(self.machine_id)
+
+    def silent(self, runs: Dict[str, dict], adesso: datetime) -> Set[str]:
+        """No is no, for thirty days; taking back what an agent did is a no as well."""
+        limite, d = adesso - timedelta(days=ledger.REFUSED_DAYS), state.load(self.data_dir)
+        tolte = {a for a, r in runs.items() if r.get("undone") and a not in d["worse"] and datetime.fromisoformat(r["undone"]) > limite}
+        return set(self.ledger.refused(adesso)) | tolte
+
+    # ---------- what may start alone ----------
+
+    def situation(self) -> supervisor.Situation:
+        """This moment, for every area; _of adds what depends on the area."""
+        d, app, ora = state.load(self.data_dir), appsettings.load(self.data_dir), observe.conditions()
+        occupato: Set[str] = {"network", "disk"} if ora["windows_update"] is not False else set()
+        if self.jobs.busy or any(v["kind"] != "scan" for v in self.busy_with()):
+            occupato = {"network", "disk"}
+        return supervisor.Situation(admin=self.admin or self.jobs.preview, ask={a for a, v in d["entries"].items() if v == "ask"}, worse=set(d["worse"]), conditions=ora, busy=occupato,
+                                    approval_levels=list(app.get("approval_levels") or []), window_open=appsettings.in_window(app["maint_window"]))
+
+    def _of(self, s: supervisor.Situation, area: str) -> supervisor.Situation:
+        d = state.load(self.data_dir)
+        s.mode, s.stopped = d["modes"][area] if d["on"] else "off", area in d["stopped"]
+        return s
+
+    def _alone(self, p: Proposal, numero: int, esito: dict) -> None:
+        """One action without asking. Everything is looked at again: minutes may have passed since the plan."""
+        motivi = supervisor.refusals(p.entry, self._of(self.situation(), p.area))
+        if motivi:
+            self.ledger.mark(numero, self._held_state(motivi), held=motivi)
+            return
+        self._step("run", area=p.area, action=p.action_id)
+        self.ledger.mark(numero, "approved", held=[], by=ledger.AGENT)
+        try:
+            r = self.jobs.run_sync([p.action_id], "agent", False)["results"][0]
+        except RunInProgress:
+            self.ledger.mark(numero, "postponed", held=["busy"])
+            return
+        male = supervisor.outcome(r)
+        self.ledger.mark(numero, "failed" if male == "bad" else "done", run_id=r.get("run_id"))
+        peggio = (r.get("verify") or {}).get("verdict") == "worse"
+        annullata = peggio and self._take_back(r)
+        esito["failed" if male == "bad" else "done"].append({"action_id": p.action_id, "area": p.area, "run_id": r.get("run_id"), "bytes_freed": r.get("bytes_freed") or 0, "undone": annullata})
+        if state.record(self.data_dir, p.area, p.action_id, male, peggio, supervisor.BAD_ENOUGH):
+            notify.safe_event(self.data_dir, "agent_stopped", f"Agent of {actions.AREA_TITLES[p.area]}: stopped after two bad results, the last one with {actions.CATALOG[p.action_id].title}.",
+                              gruppo=f"{p.area}:{datetime.now().isoformat(timespec='minutes')}")
+
+    def _take_back(self, r: dict) -> bool:
+        if not r.get("undo_count") or not r.get("run_id"):
+            return False
+        try:
+            return bool(self.jobs.undo_run(r["run_id"])["restored"])
+        except (KeyError, ValueError, RunInProgress):
+            return False  # nothing to put back, or already done by the settings of the runs
+
+    # ---------- when ----------
+
+    def tick(self) -> Optional[str]:
+        """Every minute: a round when an alert went out, or once a day while nobody uses the PC. Returns what it started."""
+        d = state.load(self.data_dir)
+        if not d["on"] or self.running or self.jobs.busy:
+            return None
+        accesi = [a for a in AREAS if d["modes"][a] != "off" and a not in d["stopped"]]
+        svegliati = [a for a in accesi if a in d["wake"]]
+        origine = ""
+        if svegliati and time.time() - self._last_end > ALERT_GAP_MINUTES * 60:
+            origine = "alert"
+        elif accesi and self._due(d):
+            origine, svegliati = "daily", accesi
+        if not origine:
+            return None
+        try:
+            self.start(origine, svegliati)
+        except AgentsError:
+            return None
+        return origine
+
+    def _due(self, d: dict) -> bool:
+        try:
+            passate = (datetime.now() - datetime.fromisoformat(d["last_daily"])).total_seconds() / 3600
+        except ValueError:
+            passate = float(EVERY_HOURS)
+        if passate < RETRY_HOURS:
+            return False
+        if passate < EVERY_HOURS and not (self.ledger.items(("postponed",), 1) and appsettings.in_window(appsettings.load(self.data_dir)["maint_window"])):
+            return False
+        return observe.idle_minutes() >= IDLE_MINUTES and observe.READINGS["battery"]() is False
+
+    # ---------- the person ----------
+
+    def stop(self) -> None:
+        """Nothing else starts; the action already running reaches its end, because half a repair is worse than a whole one."""
+        state.set_on(self.data_dir, False)
+
+    def settle(self) -> None:
+        self.ledger.settle(self._runs(), self.jobs.busy)
+
+    def open_one(self, ident: int) -> dict:
+        self.settle()
+        p = self.ledger.get(ident)
+        if p is None:
+            raise KeyError(ident)
+        if p["state"] not in ("waiting", "postponed"):
+            raise AgentsError("This proposal is no longer open.")
+        return p
+
+    def approve(self, ident: int, avvia: Callable[[str], str], chi: str) -> str:
+        """`avvia` starts the action like the console does, with the same rules; returns the id of the run."""
+        p = self.open_one(ident)
+        self.ledger.mark(ident, "approved", by=chi)
+        try:
+            return avvia(p["action_id"])
+        except Exception:
+            self.ledger.mark(ident, p["state"], held=p["held"], by="")
+            raise
+
+    def refuse(self, ident: int, chi: str) -> None:
+        self.open_one(ident)
+        self.ledger.mark(ident, "refused", by=chi)
+
+    def ask_again(self, ident: int) -> None:
+        """The person thinks again about a no: the next round may propose it."""
+        p = self.ledger.get(ident)
+        if p is None:
+            raise KeyError(ident)
+        if p["state"] != "refused":
+            raise AgentsError("This proposal is no longer open.")
+        self.ledger.mark(ident, "expired")
+
+    # ---------- the page ----------
+
+    def card(self, p: dict) -> dict:
+        """A proposal with everything a person needs to decide."""
+        a = actions.CATALOG.get(p["action_id"])
+        v = playbook.load(p["area"]).entries.get(p["action_id"])
+        fuori = {k: p[k] for k in ("id", "action_id", "area", "state", "created", "updated", "why", "template", "figures", "held", "run_id", "decided", "decided_by")}
+        fuori.update(title=a.title if a else p["action_id"], risk=a.risk if a else "", minutes=round(self.jobs._expected_minutes(a.id), 1) if a else None,
+                     description=a.description if a else "", undo=p["action_id"] in undo.TOUCHES or p["action_id"] in undo.SERVICE_TOUCHES)
+        if v:
+            fuori.update({k: getattr(v, k) for k in ("goal", "benefit", "impact", "consequence", "back", "step")}, avoid=list(v.avoid))
+        return fuori
+
+    def view(self) -> dict:
+        self.settle()
+        d, runs = state.load(self.data_dir), self._runs()
+        ordine: Callable[[dict], Any] = lambda c: (playbook.STEPS.index(c.get("step", "tune")), playbook.IMPACTS.index(c.get("impact", "none")), c["action_id"])
+        aperte = sorted((self.card(p) for p in self.ledger.items(("waiting", "postponed", "approved"))), key=ordine)
+        oggi = datetime.now().date().isoformat()
+        fatte = []
+        for p in self.ledger.items(("done", "failed"), 60):
+            r = runs.get(p["action_id"]) or {}
+            fatte.append(dict(self.card(p), run=r if r.get("id") == p["run_id"] else None))
+        agenti = []
+        for area in AREAS:
+            scansione = self.store.last_scan(self.machine_id, area)
+            try:
+                libro = playbook.load(area)
+                numeri, guasto = {"entries": len(libro.entries), "alone": [self._short(a) for a in supervisor.alone(area)]}, ""
+            except playbook.PlaybookError as errore:
+                numeri, guasto = {"entries": 0, "alone": []}, str(errore)
+            agenti.append(dict(numeri, area=area, title=actions.AREA_TITLES[area], mode=d["modes"][area], score=scansione["score"] if scansione else None,
+                               scanned=scansione["created"] if scansione else None, stopped=d["stopped"].get(area), error=guasto,
+                               open=sum(p["area"] == area for p in aperte)))
+        return {"on": d["on"], "running": self.running, "last": self.ledger.last_round(), "admin": self.admin, "preview": self.jobs.preview, "agents": agenti,
+                "waiting": [p for p in aperte if p["state"] != "postponed"], "postponed": [p for p in aperte if p["state"] == "postponed"],
+                "today": [p for p in fatte if (p["updated"] or "").startswith(oggi)], "recent": [p for p in fatte if not (p["updated"] or "").startswith(oggi)][:15],
+                "refused": [dict(self.card(p), until=p["until"]) for p in self.ledger.refused().values()], "reasons": supervisor.REASONS,
+                "limits": {"actions": coordinator.MAX_ACTIONS, "minutes": coordinator.MAX_MINUTES, "refused_days": ledger.REFUSED_DAYS, "idle": IDLE_MINUTES}}
+
+    @staticmethod
+    def _short(action_id: str) -> dict:
+        return {"id": action_id, "title": actions.CATALOG[action_id].title}
+
+    def book(self, area: str) -> dict:
+        """The playbook as the console shows it: what the agent knows, what it never proposes, and what the person held back."""
+        libro, d = playbook.load(area), state.load(self.data_dir)
+        voci = []
+        for a, v in sorted(libro.entries.items(), key=lambda x: (playbook.STEPS.index(x[1].step), playbook.IMPACTS.index(x[1].impact), x[0])):
+            c = actions.CATALOG[a]
+            voci.append({"action_id": a, "title": c.title, "risk": c.risk, "minutes": c.minutes, "goal": v.goal, "step": v.step, "benefit": v.benefit, "impact": v.impact, "consequence": v.consequence,
+                         "avoid": list(v.avoid), "back": v.back, "every_hours": v.every_hours, "checked": a in verify.CHECKS or a in verify.SPACE_FIXES,
+                         "alone": not supervisor.by_nature(a) and v.impact in supervisor.ALONE_IMPACTS, "choice": d["entries"].get(a, "auto"), "worse": a in d["worse"]})
+        return {"area": area, "title": actions.AREA_TITLES[area], "entries": voci,
+                "unused": [dict(self._short(a), why=t) for a, t in libro.unused.items()]}

@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 
 const BASE = process.argv[2];
 const TOKEN = process.argv[3];
-const PAGES = ["dashboard", "recommendations", "performance", "cleanup", "storage", "startup", "apps", "services", "integrity", "security",
+const PAGES = ["dashboard", "recommendations", "agents", "performance", "cleanup", "storage", "startup", "apps", "services", "integrity", "security",
   "updates", "network", "hardware", "events", "processes", "registry", "netscan", "toolbox", "activity", "playbooks", "schedules", "fleet", "enterprise",
   "scripts", "history", "reports", "support", "settings", "users"];
 const TABS = "[data-page-tab], [data-etab], [data-utab], [data-tab], [data-sect]";

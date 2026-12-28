@@ -91,6 +91,7 @@
       if (item[0] === "activity" && state.activeCount) chip = '<span class="nav-live" title="Operations in progress">' + state.activeCount + "</span>";
       if (item[0] === "toolbox" && Object.keys(state.actions).length) chip = '<span class="nav-score none" title="Tools">' + Object.keys(state.actions).length + "</span>";
       if (item[0] === "apps" && state.appsRisk) chip = '<span class="nav-score error" title="Unsafe programs">' + state.appsRisk + "</span>";
+      if (item[0] === "agents" && state.agentsWaiting) chip = '<span class="nav-score none" title="Waiting for you">' + state.agentsWaiting + "</span>";
       return '<a href="#/' + item[0] + '" class="nav-item' + (item[0] === page ? " active" : "") + '"' + (item[0] === page ? ' aria-current="page"' : "") +
         ' title="' + esc(item[1]) + '">' + UI.icon(item[0]) + '<span class="nav-label">' + esc(item[1]) + "</span>" + chip + "</a>";
     };
@@ -194,6 +195,7 @@
       UI.AREAS.forEach(function (a) { state.scores[a] = d.scores[a]; });
       state.scores.dashboard = d.scores.overall;
       state.scanned = d.scanned;
+      state.agentsWaiting = d.agents_waiting || 0;
       renderNav();
       renderStatus();
       return d;
@@ -933,6 +935,7 @@
   var App = window.App = {
     announce: announce, openDrawer: openDrawer, follow: follow, pollActivity: pollActivity, requestAccess: requestAccess, restartAsAdmin: restartAsAdmin,
     state: state, render: render, isCurrent: isCurrent, onLeave: onLeave, runActions: runActions, runSafe: runSafe, schedule: schedule,
+    countAgents: function (n) { if ((state.agentsWaiting || 0) !== n) { state.agentsWaiting = n; renderNav(); } },
     renderNav: function () { renderNav(); }, renderStatus: function () { renderStatus(); }, current: function () { return current(); },
     scanAll: scanAll, setSubtitle: setSubtitle, action: action, commands: commands, pageTitle: pageTitle, refreshScores: refreshScores,
     order: order, copyText: copyText, saveText: saveText, toggleCards: toggleCards, actionDetail: actionDetail,

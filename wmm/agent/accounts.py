@@ -28,7 +28,7 @@ from . import migrations, notify
 # ---------- the catalog of permissions ----------
 
 PAGES = [
-    ("dashboard", "Dashboard"), ("recommendations", "Recommendations"), ("performance", "Performance"), ("cleanup", "Cleanup"),
+    ("dashboard", "Dashboard"), ("recommendations", "Recommendations"), ("agents", "Agents"), ("performance", "Performance"), ("cleanup", "Cleanup"),
     ("storage", "Storage"), ("startup", "Startup & Apps"), ("apps", "Applications"), ("services", "Services"), ("integrity", "System Integrity"),
     ("security", "Security"), ("updates", "Updates & Drivers"), ("network", "Network"), ("hardware", "Hardware"), ("events", "Event Viewer"),
     ("processes", "Task Manager"), ("registry", "Registry"), ("netscan", "Network scanner"), ("toolbox", "Toolbox"), ("activity", "Activity"),
@@ -79,6 +79,8 @@ CAPABILITIES = [
     ("compliance.manage", "System", "Create baselines and fix what does not comply"),
     ("incidents.manage", "Operations", "Take charge of alerts and close them"),
     ("integrations.manage", "Settings", "Ticketing, SIEM and HTTPS"),
+    # 2.27
+    ("agents.manage", "Operations", "Turn the agents on and off and say what they may do"),
 ]
 
 
@@ -110,7 +112,7 @@ BUILTIN = {
                    "color": "blue", "permissions": sorted(set(_pages(*[p for p, _ in PAGES if p != "users"])) | set(_runs("report", "safe", "moderate", "high")) |
                                                          {c for c, g, _ in CAPABILITIES if g not in ("Users",)} - {"settings.security", "data.backup"})},
     "operator": {"name": "Operator", "description": "Scans, reports and safe fixes on the area pages; no system tools or settings.",
-                 "color": "green", "permissions": sorted(set(_pages(*AREA_PAGES, "hardware", "toolbox", "activity", "playbooks", "history", "reports", "support")) |
+                 "color": "green", "permissions": sorted(set(_pages(*AREA_PAGES, "agents", "hardware", "toolbox", "activity", "playbooks", "history", "reports", "support")) |
                                                        set(_runs("report", "safe")) | {"scan.run", "export.data", "network.scan"})},
     "viewer": {"name": "Viewer", "description": "Sees the state of the PC and the reports; runs only read-only reports.",
                "color": "gray", "permissions": sorted(set(_pages(*AREA_PAGES, "hardware", "history", "reports", "support")) | set(_runs("report")))},

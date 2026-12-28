@@ -155,4 +155,10 @@ RULES.update(_HELP_RULES)
 from .routes224 import RULES as _NAV_RULES  # noqa: E402
 
 RULES.update(_NAV_RULES)
+
+# 2.27: the routes of wmm/server/routes227.py (the agents)
+from .routes227 import PERSONAL as _AGENTS_PERSONAL, RULES as _AGENTS_RULES  # noqa: E402
+
+RULES.update(_AGENTS_RULES)
+PERSONAL |= _AGENTS_PERSONAL
 PUBLIC |= _ENTERPRISE_PUBLIC

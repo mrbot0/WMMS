@@ -121,7 +121,16 @@ Check (-not (Get-TaskXml)) "the tasks are gone"
 Check (-not (Test-Path "$env:PUBLIC\Desktop\Windows Maintenance Manager.lnk")) "the shortcuts are gone"
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python stays: other programs may use it"
 
-Write-Host "`n6. Pictures of the setup, for who reads the result"
+Write-Host "`n6. Installation from the folder, without the setup"
+Start-Process "$PSScriptRoot\..\..\start_wmm.bat" -ArgumentList "--hidden", "--no-browser" -WindowStyle Hidden
+$info = Wait-Info 120
+Check ($null -ne $info) "the console answers"
+Check (Test-Path "$app\wmm.py") "it is installed in Program Files"
+$icon = "$env:PUBLIC\Desktop\Windows Maintenance Manager.lnk"
+Check ((Test-Path $icon) -and (New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath -eq "$app\start_wmm.bat") "the desktop has the console here too"
+Get-CimInstance Win32_Process -Filter "Name like 'py%'" | Where-Object { $_.CommandLine -like "*wmm.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+Write-Host "`n7. Pictures of the setup, for who reads the result"
 function Save-Screen([string]$Name) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds

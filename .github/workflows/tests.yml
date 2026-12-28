@@ -81,6 +81,9 @@ jobs:
           if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
           python tools/build_release.py release
           ./tools/build_installer.ps1 -Release release
+      # 2.27: the agents act for real too, before the setup takes Python away.
+      - name: The agents clean, propose and undo
+        run: python tests/setup/try_agents.py
       - name: Install, start, update, repair and uninstall
         shell: pwsh
         run: ./tests/setup/try_setup.ps1 -Setup (Get-ChildItem release -Filter *-Setup-*.exe | Select-Object -First 1).FullName -Logs setup-logs

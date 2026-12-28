@@ -52,6 +52,7 @@ from .routes222 import CARE_ROUTES, AgentCare, HandlerCare
 from .routes223 import HELP_ROUTES, AgentHelp, HandlerHelp
 from .routes224 import NAV_ROUTES, AgentNav, HandlerNav
 from .routes226 import START_ROUTES, AgentStart, HandlerStart, dress
+from .routes227 import AGENT_ROUTES, AgentAgents, HandlerAgents
 
 WEB = Path(wmm.__file__).resolve().parent / "web"
 STATIC_FILES: Dict[str, Path] = {p.relative_to(WEB).as_posix(): p for p in WEB.rglob("*") if p.is_file() and p.name != "index.html"}
@@ -86,7 +87,7 @@ def _delay(corpo: dict) -> int:
         raise ApiError(400, "The delay must be a number of minutes.") from None
 
 
-class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, AgentPlus, AgentEnterprise, AgentFeatures):
+class Agent(AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, AgentPlus, AgentEnterprise, AgentFeatures):
     def __init__(self, data_dir: Path, preview: bool, admin: bool):
         self.data_dir = Path(data_dir)
         self.preview = preview
@@ -286,6 +287,7 @@ class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, Ag
                 "security_issues": sum(1 for r in raccomandazioni if r["area"] == "security"),
                 "network": dati("network", "targets"),
             },
+            "agents_waiting": self.agents_waiting(),
             "runs": self.store.runs(self.machine_id, limit=10),
             "activity": self.store.runs(self.machine_id, limit=2000),
             "trends": {area: self.store.trend(self.machine_id, area) for area in actions.AREAS},
@@ -505,7 +507,7 @@ class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, Ag
         if area and area not in actions.AREAS:
             raise ApiError(404, f"Unknown area: {area}")
         return {
-            "runs": self.store.runs(self.machine_id, area=area, limit=limit),
+            "runs": self.agents_of_runs(self.store.runs(self.machine_id, area=area, limit=limit)),
             "trends": {a: self.store.trend(self.machine_id, a, limit=90) for a in actions.AREAS},
         }
 
@@ -686,7 +688,7 @@ class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, Ag
         self.tasks.step(task_id, testo)
 
     def _protect_worker(self) -> None:
-        from wmm import installer, runtime
+        from wmm import installer, runtime, setup
         task_id = self.tasks.start("fix", "Protect the installation for schedules", 4)
         run_id = self.store.open_run(self.machine_id, "integrity.protect_install", "manual")
         stato, nota = "error", ""
@@ -709,6 +711,7 @@ class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, Ag
             self._protect_log(f"Program protected: {script}")
             runtime.record(radice, python)
             self._protect_log(f"Every start now uses {python} ({runtime.PYTHON_FILE} next to the program)")
+            setup.desktop_icon(radice, self._protect_log)
             self._protect_step(task_id, "Schedules registered with the protected Python")
             for voce in self.store.schedules():
                 try:
@@ -869,7 +872,7 @@ class Agent(AgentStart, AgentNav, AgentHelp, AgentCare, AgentNet, AgentSpeed, Ag
 Route = Tuple[str, "re.Pattern[str]", Callable]
 
 
-class Handler(HandlerStart, HandlerNav, HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, HandlerFeatures, BaseHTTPRequestHandler):
+class Handler(HandlerAgents, HandlerStart, HandlerNav, HandlerHelp, HandlerCare, HandlerNet, HandlerSpeed, HandlerBackups, HandlerPlus, HandlerEnterprise, AccountsHandler, HandlerFeatures, BaseHTTPRequestHandler):
     agent: Agent
     server_version = "WMM/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -1493,7 +1496,7 @@ ROUTES: List[Route] = [
     _route("DELETE", r"/schedules/(\d+)", Handler.delete_schedule),
     _route("POST", r"/schedules/(\d+)/resync", Handler.resync_schedule),
     _route("POST", r"/schedules/(\d+)/test", Handler.test_schedule),
-] + [_route(m, s, f) for m, s, f in START_ROUTES] + [_route(m, s, f) for m, s, f in NAV_ROUTES] + [_route(m, s, f) for m, s, f in HELP_ROUTES] + [_route(m, s, f) for m, s, f in CARE_ROUTES] + [_route(m, s, f) for m, s, f in NET_ROUTES] + [_route(m, s, f) for m, s, f in SPEED_ROUTES] + [_route(m, s, f) for m, s, f in BACKUP_ROUTES] + [_route(m, s, f) for m, s, f in PLUS_ROUTES] + [_route(m, s, f) for m, s, f in ENTERPRISE_ROUTES] + [_route(m, s, f) for m, s, f in ACCOUNT_ROUTES] + [_route(m, s, f) for m, s, f in FEATURE_ROUTES]
+] + [_route(m, s, f) for m, s, f in AGENT_ROUTES] + [_route(m, s, f) for m, s, f in START_ROUTES] + [_route(m, s, f) for m, s, f in NAV_ROUTES] + [_route(m, s, f) for m, s, f in HELP_ROUTES] + [_route(m, s, f) for m, s, f in CARE_ROUTES] + [_route(m, s, f) for m, s, f in NET_ROUTES] + [_route(m, s, f) for m, s, f in SPEED_ROUTES] + [_route(m, s, f) for m, s, f in BACKUP_ROUTES] + [_route(m, s, f) for m, s, f in PLUS_ROUTES] + [_route(m, s, f) for m, s, f in ENTERPRISE_ROUTES] + [_route(m, s, f) for m, s, f in ACCOUNT_ROUTES] + [_route(m, s, f) for m, s, f in FEATURE_ROUTES]
 
 
 DISCONNECTED = (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError)
