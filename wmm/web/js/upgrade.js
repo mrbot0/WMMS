@@ -136,13 +136,13 @@
   function takePendingApp() { var id = pendingApp; pendingApp = null; return id; }
   // Read once the console is idle: the first read scans the programs (a few seconds) without slowing the start.
   setTimeout(function () {
-    if (!apps) API.get("/apps").then(setApps, function () { /* shown on the page itself */ });
+    if (!apps && Auth.canSee("apps")) API.get("/apps").then(setApps, function () { /* shown on the page itself */ });
   }, 15000);
 
   /* ---------- a new version of the program (checked once a day, never at the start) ---------- */
   setTimeout(function () {
     var last = store("updateChecked") || 0;
-    if (Date.now() - last < 24 * 3600 * 1000) return;
+    if (Date.now() - last < 24 * 3600 * 1000 || !Auth.can("view.settings")) return;
     store("updateChecked", Date.now());
     API.get("/update/check").then(function (r) {
       if (!r.available) return;

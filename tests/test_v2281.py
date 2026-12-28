@@ -304,6 +304,50 @@ class BuiltIn(Base):
             self.assertEqual(self.get("/dashboard", chi)["partial"], not vede)
 
 
+class SavedArea(Base):
+    """2.28.2: the last scan of an area as a report needs it, for who may know the results and not open the page: the Auditor."""
+
+    def test_the_auditor_reads_the_last_scan_of_every_area(self):
+        capo = self.on()
+        rita = self.person("rita", "auditor")
+        for a in actions.AREAS:
+            d = self.get(f"/areas/{a}/saved", rita)
+            self.assertEqual((d["area"], d["score"], d["recommendations"][0]["title"]), (a, SCORES[a], f"Improve {mark(a)}"))
+            pagina = self.get(f"/areas/{a}", capo)
+            pagina.pop("actions")  # the tools are of the page, a report does not list them
+            self.assertEqual(d, pagina)
+
+    def test_it_never_starts_a_scan(self):
+        """The page of an area that was never scanned scans it; the Auditor may not start a scan, and a report does not do it on the sly."""
+        self.on()
+        rita = self.person("rita", "auditor")
+        with self.agent.store._db() as db:
+            db.execute("DELETE FROM scans WHERE area = 'network'")
+        with mock.patch.object(type(self.agent), "scan", side_effect=AssertionError("a scan started")):
+            self.assertEqual(self.raw("/areas/network/saved", rita)[0], 404)
+            self.assertEqual(self.raw("/areas/nothing/saved", rita)[0], 404)
+            self.assertEqual(self.raw("/areas/storage", rita)[0], 403)
+            self.assertEqual(self.call("POST", "/areas/storage/scan", {}, rita)[0], 403)
+
+    def test_the_others_get_no_more_than_before(self):
+        self.on()
+        conti = self.agent.accounts
+        anna, bruno = self.person("anna", permessi=without("storage")), self.person("bruno", permessi=["view.dashboard", "view.cleanup"])
+        rosa = self.person("rosa", conti.copy_role("auditor", "Second auditor")["id"])
+        for chi, area, atteso in ((anna, "storage", 403), (anna, "cleanup", 200), (rosa, "cleanup", 403), (bruno, "cleanup", 403)):
+            stato, corpo = self.raw(f"/areas/{area}/saved", chi)
+            self.assertEqual(stato, atteso, (area, corpo[:200]))
+            self.assertEqual(mark(area).encode() in corpo, atteso == 200)
+        self.assertEqual(self.raw("/areas/storage/saved")[0], 401)
+        rita = conti.session(self.person("rita", "auditor"))
+        for ambiti, atteso in ((["view.history"], 403), (["view.reports"], 200)):  # a token of the Auditor stays inside its scopes
+            t = governance.create_token(conti, rita, "t" + ambiti[0], ambiti)["token"]
+            self.assertEqual(self.request("GET", "/api/v1/areas/storage/saved", token=False, headers={"Authorization": f"Bearer {t}"})[0], atteso)
+
+    def test_without_accounts(self):
+        self.assertEqual(self.get("/areas/storage/saved")["score"], SCORES["storage"])
+
+
 class Rules(unittest.TestCase):
     def test_the_area_of_an_action(self):
         vede = lambda a: a != "storage"  # noqa: E731

@@ -53,7 +53,7 @@ Gli account sono spenti di default: chi apre la console sul PC la usa senza acce
 | Tecnico | Tutte le pagine e gli strumenti, pianificazioni, script, registro e altri PC; niente utenti, ruoli o criteri. |
 | Operatore | Scansioni, report e correzioni sicure nelle pagine delle aree. |
 | Visualizzatore | Vede lo stato del PC e i report; esegue solo report in sola lettura. |
-| Revisore | Cronologia, report, utenti e registro di controllo, in sola lettura. Non apre le pagine delle aree, ma legge i risultati di tutte. |
+| Revisore | Cronologia, report, utenti e registro di controllo, in sola lettura. Non apre le pagine delle aree e non avvia scansioni, ma legge i risultati di tutte e ne crea i report, dall'ultima scansione salvata. |
 
 Nella pagina **Utenti e ruoli** si creano ruoli nuovi, anche copiando un ruolo esistente, e si sceglie permesso per permesso:
 

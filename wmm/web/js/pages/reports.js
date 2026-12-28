@@ -27,7 +27,8 @@
     render: function (el, App) {
       var self = this;
       if (!App.state.areas) return App.refreshScores().then(function () { App.state.areas = App.areas(); return self.render(el, App); });
-      var scopes = ["visit", "full", "dashboard"].concat(App.areas());  // 2.28.1: only the areas of this role
+      // 2.28.1: only the areas of this role. The report of an area never scanned scans it: not for who cannot open its page (2.28.2).
+      var scopes = ["visit", "full", "dashboard"].concat(App.areas().filter(function (a) { return Auth.canSee(a) || (App.state.scanned || {})[a]; }));
       App.setSubtitle("Customer-ready reports with charts, exportable as HTML, PDF, CSV and JSON");
       el.innerHTML = UI.pageHeader("Reports", "Reports are generated from the latest scans and the history of this device", "") + UI.areasNote(App.areas().length < UI.AREAS.length) +
         '<div class="grid grid-1-2"><div>' + UI.card("Report options",

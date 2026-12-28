@@ -244,13 +244,24 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
     def area_view(self, area: str) -> dict:
         if area not in actions.AREAS:
             raise ApiError(404, f"Unknown area: {area}")
-        scansione = self._last_or_scan(area)
+        risultati = self._results(area, self._last_or_scan(area))
         ultimi = self.store.last_runs_by_action(self.machine_id)
-        azioni = [dict(a.as_dict(), last_run=ultimi.get(a.id)) for a in actions.by_area(area)]
+        return dict(risultati, actions=[dict(a.as_dict(), last_run=ultimi.get(a.id)) for a in actions.by_area(area)])
+
+    def area_saved(self, area: str) -> dict:
+        """What the last scan of an area found, for a report; unlike the page of the area it never starts one."""
+        if area not in actions.AREAS:
+            raise ApiError(404, f"Unknown area: {area}")
+        scansione = self.store.last_scan(self.machine_id, area)
+        if not scansione:
+            raise ApiError(404, "This area has not been scanned yet.")
+        return self._results(area, scansione)
+
+    def _results(self, area: str, scansione: dict) -> dict:
         dati = dict(scansione["data"])
         return {
             "area": area, "created": scansione["created"], "score": scansione["score"],
-            "recommendations": dati.pop("recommendations", []), "data": dati, "actions": azioni,
+            "recommendations": dati.pop("recommendations", []), "data": dati,
             "trend": self.store.trend(self.machine_id, area),
             "runs": self.store.runs(self.machine_id, area=area, limit=20),
         }
@@ -1160,6 +1171,11 @@ class Handler(HandlerTeam, HandlerAgents, HandlerStart, HandlerNav, HandlerHelp,
     def area(self, query, area):
         self._json(200, self.agent.area_view(area))
 
+    def area_saved(self, query, area):
+        """The last scan of an area, for the reports of who may know the results but opens no page of an area (2.28.2: the Auditor)."""
+        self._see_area(area)
+        self._json(200, self.agent.area_saved(area))
+
     def _see_area(self, area: Optional[str]) -> None:
         """The refusal of the page of an area, for the other ways to ask for it by name."""
         if area in actions.AREAS and not accounts.sees(self.user, str(area)):
@@ -1494,6 +1510,7 @@ ROUTES: List[Route] = [
     _route("GET", "/dashboard", Handler.dashboard),
     _route("POST", "/scan", Handler.scan_all),
     _route("GET", f"/areas/{AREA}", Handler.area),
+    _route("GET", f"/areas/{AREA}/saved", Handler.area_saved),
     _route("POST", f"/areas/{AREA}/scan", Handler.scan_area),
     _route("GET", "/actions", Handler.list_actions),
     _route("GET", "/changelog", Handler.changelog),

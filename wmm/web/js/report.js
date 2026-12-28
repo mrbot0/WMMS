@@ -291,7 +291,8 @@
       var info = r[0], settings = r[1], dash = r[2];
       // The full report covers the areas already scanned: building it never starts a slow scan.
       var areas = scope === "full" ? AREAS.filter(function (a) { return dash.scores[a] != null; }) : AREAS.indexOf(scope) >= 0 ? [scope] : [];
-      return Promise.all(areas.map(function (a) { return API.get("/areas/" + a); }).concat([withSummary ? API.get("/history?limit=50") : Promise.resolve(null)])).then(function (rest) {
+      // 2.28.2: who may know the results of an area and not open its page (the Auditor) reads the last scan.
+      return Promise.all(areas.map(function (a) { return API.get("/areas/" + a + (Auth.canSee(a) ? "" : "/saved")); }).concat([withSummary ? API.get("/history?limit=50") : Promise.resolve(null)])).then(function (rest) {
         var history = rest.pop(), views = {};
         areas.forEach(function (a, n) { views[a] = rest[n]; });
         var body = "";
