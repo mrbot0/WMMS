@@ -1,5 +1,6 @@
 """Tests for 2.28: the team of twenty agents, talking with them, the models that make them think, what they look up and write down, their tasks."""
 import ast
+import importlib.util
 import json
 import re
 import tempfile
@@ -23,6 +24,7 @@ from wmm.agent.agents import scrub as scrub_module
 from wmm.agent.agents.scrub import scrub
 from wmm.agent.store import Store
 from wmm.server import permissions
+from wmm.server.routes228 import rights
 
 FOUND = {"title": "How to fix it", "url": "https://learn.microsoft.com/en-us/windows/fix", "source": "Microsoft Learn", "text": "Restart the service.", "about": 1.0}
 
@@ -815,6 +817,44 @@ class Api(unittest.TestCase):
         self.assertEqual((d["notes"], d["tasks"]), ([], []))
         self.call("DELETE", "/notes/99", None, 404)
         self.call("DELETE", "/tasks/99", None, 404)
+
+    def test_the_messages_of_the_trial_on_github(self):
+        spec = importlib.util.spec_from_file_location("try_agents", ROOT / "tests" / "setup" / "try_agents.py")
+        prova = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(prova)
+        for a in AGENTS:
+            state.set_mode(self.agent.data_dir, a, "propose")
+        state.set_on(self.agent.data_dir, True)
+        with mock.patch("builtins.print") as detto:
+            prova.converse(self.agent)
+        self.assertEqual((prova.bad, [r["action_id"] for r in self.agent.store.runs(self.agent.machine_id, limit=5)]), (0, ["storage.volume_report"]), detto.call_args_list)
+
+    def test_a_role_without_an_area_hears_nothing_of_it(self):
+        conti, pw = self.agent.accounts, "Pr0va!Lunga2026"
+        conti.setup("boss", pw)
+        operatore = conti.get_role("operator")["permissions"]
+        ruolo = conti.create_role({"name": "Rete", "permissions": [p for p in operatore if p != "view.storage"]})
+        conti.create_user({"username": "anna", "role_id": ruolo["id"], "password": pw})
+        chi = {n: {"headers": {"X-WMM-Session": conti.login(n, pw)["token"]}} for n in ("boss", "anna")}
+        c = self.agent.chats
+        numero = c.rounds.ledger.ask(ledger.Proposal("storage.wer", "cleanup", playbook.load("cleanup").entries["storage.wer"], "300 MB of reports", "300 MB of reports"), [])
+        c.doubt("cleanup", "storage.wer", "error 0x80070020")
+        c.doubt("internet", "network.flush_dns", "error 0x80070021")
+        for nome, vede in (("boss", True), ("anna", False)):
+            v = self.answer("team", "Come sta il PC?", **chi[nome])
+            self.assertEqual(str(numero) in v["cards"], vede, v)
+            self.assertEqual("wer" in json.dumps(v["cards"]), vede)
+            detto = [b["template"] for m in v["messages"] if m["side"] == "agent" for b in m["content"]["blocks"]]
+            self.assertEqual(detto, ["One proposal of the team waits for you." if vede else "Nothing waits for you in the areas your role allows."])
+            self.assertEqual(sorted(n["agent"] for n in self.call("GET", "/notes", **chi[nome])["notes"]), ["cleanup", "internet"] if vede else ["internet"])
+            self.assertEqual(rights(conti.acting(next(u["id"] for u in conti.users() if u["username"] == nome))).run("storage.wer"), vede)
+        nota = next(n["id"] for n in c.notes.items() if n["agent"] == "cleanup")
+        self.call("DELETE", f"/notes/{nota}", None, 404, **chi["anna"])
+        # A card seen when the role still allowed it goes away with the permission.
+        conti.update_role(ruolo["id"], {"permissions": operatore})
+        self.assertIn(str(numero), self.answer("team", "Come sta il PC?", **chi["anna"])["cards"])
+        conti.update_role(ruolo["id"], {"permissions": [p for p in operatore if p != "view.storage"]})
+        self.assertEqual(self.call("GET", "/talks/team", **chi["anna"])["cards"], {})
 
     def test_with_accounts_each_one_has_their_own(self):
         conti = self.agent.accounts

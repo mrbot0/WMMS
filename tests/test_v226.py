@@ -16,7 +16,7 @@ from unittest import mock
 import wmm  # noqa: F401  (puts the suite folder on the path)
 from tests import test_api
 from wmm import runtime, setup
-from wmm.agent import appsettings, autostart, digest, phone, scheduler, service, shutdown, tray
+from wmm.agent import appsettings, autostart, digest, health, phone, scheduler, service, shutdown, tray
 from wmm.server import api, permissions
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -368,12 +368,11 @@ class Start(unittest.TestCase):
                 self.assertIsNone(setup.open_port(cartella), falsa)
 
     def test_another_program_on_the_port(self):
+        # Not one that Windows picks: up there it keeps whole blocks of ports for Hyper-V and Docker, and the spare ones can all be in them.
+        porta = next(p for p in range(21000, 41000, 500) if all(health.check_port(x)["status"] == "ok" for x in setup.ports(p)[:3]))
         with socket.socket() as occupata:
-            occupata.bind(("127.0.0.1", 0))
+            occupata.bind(("127.0.0.1", porta))
             occupata.listen()
-            porta = occupata.getsockname()[1]
-            if porta > 65000:
-                self.skipTest("no room for the other ports")
             self.assertIn(self.cli.free_port(porta), setup.ports(porta)[1:])
             self.cli.FIXED_PORT = True  # the check after an update waits on that port, and no other
             self.assertEqual(self.cli.free_port(porta), porta)

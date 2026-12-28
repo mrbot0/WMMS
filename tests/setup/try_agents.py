@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 import wmm  # noqa: E402,F401  (puts the suite folder on the path)
 from wmm.agent import jobs  # noqa: E402
-from wmm.agent.agents import AGENTS, observe, research, state, supervisor  # noqa: E402
+from wmm.agent.agents import AGENTS, chat, observe, research, state, supervisor  # noqa: E402
 from wmm.server import api  # noqa: E402
 
 REPORTS = Path(os.environ["ProgramData"]) / "Microsoft" / "Windows" / "WER" / "ReportArchive" / "WMM-trial"
@@ -45,6 +45,18 @@ def fill(file: Path, megabytes: int) -> Path:
     return file
 
 
+def converse(agente) -> None:
+    """Three messages to the team. They change nothing while the agents only propose: tests/test_v228.py sends them too, so that
+    this script does not fall behind the program between one run on GitHub and the next."""
+    for domanda, attesa in (("Quanto spazio è rimasto su C:?", "check"), ("Elimina le segnalazioni errori", "card"), ("Ricordati che questo PC è una prova", "text")):
+        agente.chats.send("local", "team", domanda, "it", chat.Rights(lambda a: True), wait=True)
+        risposta = agente.chats.view("local", "team")["messages"][-1]
+        tipi = [b["kind"] for b in risposta["content"]["blocks"]] + (["card"] if risposta["content"]["cards"] else [])
+        print("  ", risposta["agent"], json.dumps(risposta["content"], ensure_ascii=False)[:600])
+        check(attesa in tipi, f"{domanda} -> {attesa}")
+    check(any("prova" in n["answer"] for n in agente.chats.notes.items()), "what it was told is in the notes")
+
+
 def main() -> int:
     if os.environ.get("GITHUB_ACTIONS") != "true":
         print("Only on a GitHub runner: this script lets the agents change the PC it runs on.")
@@ -70,14 +82,8 @@ def main() -> int:
         check({"storage.wer", "storage.windows_logs", "security.disable_llmnr"} <= set(aperte), "the agents see the reports, the logs and the settings")
 
         print("\n2. A question and an order in the chat, without a model")
-        for domanda, attesa in (("Quanto spazio è rimasto su C:?", "check"), ("Elimina le segnalazioni errori", "card"), ("Ricordati che questo PC è una prova", "text")):
-            agente.chats.send("local", "team", domanda, "it", lambda a: True, wait=True)
-            risposta = agente.chats.view("local", "team")["messages"][-1]
-            tipi = [b["kind"] for b in risposta["content"]["blocks"]] + (["card"] if risposta["content"]["cards"] else [])
-            print("  ", risposta["agent"], json.dumps(risposta["content"], ensure_ascii=False)[:600])
-            check(attesa in tipi, f"{domanda} -> {attesa}")
+        converse(agente)
         check(rapporto.exists(), "an order waits for a yes while the agent only proposes")
-        check(any("prova" in n["answer"] for n in agente.chats.notes.items()), "what it was told is in the notes")
         try:  # the two sites are not ours: what they answer is shown, and only a wrong shape is a problem
             trovati = research.search(dati, "Windows Update errore 0x80070005", "it")
             print("  ", json.dumps(trovati, ensure_ascii=False)[:600])
