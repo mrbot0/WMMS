@@ -4,6 +4,7 @@ that changes the registry, and its undo; since 2.30 a round that turns the firew
 round put back. It changes the PC it runs on, so it refuses to run anywhere else."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -177,7 +178,26 @@ def main() -> int:
             else:
                 check(legge() == com_era, f"{azione} changed nothing here")
 
-        print("\n7. Stop")
+        print("\n7. The memory step, started by Task Scheduler as SYSTEM like the schedules of the console (2.30.1)")
+        said = dati / "memory.txt"
+        prova = dati / "memory.py"
+        prova.write_text(f"import sys\nsys.path.insert(0, {str(ROOT)!r})\nimport wmm\nfrom unittest import mock\nfrom wmm.agent import tools\n"
+                         f"r = tools.free_standby_memory(mock.Mock(modifica=lambda d: True))\nopen({str(said)!r}, 'w').write(r.stato.name + ' ' + r.nota)\n", encoding="utf-8")
+        nome = "WMM-trial-memory"
+        subprocess.run(["schtasks", "/Create", "/F", "/TN", nome, "/RU", "SYSTEM", "/SC", "ONCE", "/ST", "00:00", "/TR", f'"{sys.executable}" "{prova}"'], check=True, capture_output=True)
+        try:
+            subprocess.run(["schtasks", "/Run", "/TN", nome], check=True, capture_output=True)
+            fine = time.monotonic() + 60
+            while not (said.exists() and said.read_text()) and time.monotonic() < fine:
+                time.sleep(0.5)
+        finally:
+            subprocess.run(["schtasks", "/Delete", "/F", "/TN", nome], capture_output=True)
+        detto = said.read_text() if said.exists() else "nothing"
+        check(detto.startswith("OK "), f"as SYSTEM: {detto}")
+        esito = agente.jobs.run_sync(["performance.free_memory"], "user", False)["results"][0]
+        check(esito["status"] == "ok", f"as an administrator: {json.dumps(esito)}")
+
+        print("\n8. Stop")
         agente.agents.stop()
         check(agente.agents.tick() is None and not agente.agents.view()["on"], "nothing starts any more")
     print(f"\n{bad} problems" if bad else "\nEverything as expected.")

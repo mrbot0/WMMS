@@ -15,7 +15,7 @@ from unittest import mock
 import wmm  # noqa: F401  (puts the suite folder on the path)
 from tests import test_api, test_v227
 from tests.test_v227 import ALONE, CLEAR, GB, MB, entry, fake_run, proposal
-from wmm.agent import actions, appsettings, doh, exact, tools, undo, verify
+from wmm.agent import actions, appsettings, core, doh, exact, tools, undo, verify
 from wmm.agent.agents import AGENTS, coordinator, gains, models, observe, playbook, pool, register, roster, rounds, state, supervisor
 from wmm.agent.jobs import JobContext
 from wmm.server import api, permissions
@@ -268,6 +268,26 @@ class NeverLower(unittest.TestCase):
         actions.CATALOG["security.ransomware_audit"].run(ctx)
         script = base64.b64decode(ctx.comando.call_args.args[0][-1]).decode("utf-16-le")
         self.assertLess(script.index("-in 1, 3"), script.index("Set-MpPreference"))
+
+
+class Privilege(unittest.TestCase):
+    """2.30.1: "Free standby memory" had never worked, for anybody: the quick maintenance of noon ended with an error every day."""
+
+    def test_windows_gives_what_the_program_has(self):
+        self.assertTrue(tools._enable_privilege("SeChangeNotifyPrivilege"))  # every program has it
+        self.assertFalse(tools._enable_privilege("SeCreateTokenPrivilege"))  # nobody has it, not even an administrator
+        self.assertFalse(tools._enable_privilege("SeDoesNotExistPrivilege"))
+
+    @unittest.skipUnless(core.is_admin(), "only an administrator has this privilege")
+    def test_an_administrator_may_empty_the_memory(self):
+        self.assertTrue(tools._enable_privilege("SeProfileSingleProcessPrivilege"))
+
+    def test_the_step_says_what_happened(self):
+        ctx = mock.Mock(modifica=lambda d: True)
+        for permesso, risposta, stato in ((True, 0, "OK"), (True, -1073741727, "ERRORE"), (False, 0, "ERRORE")):
+            with mock.patch.object(tools, "_enable_privilege", return_value=permesso), mock.patch.object(tools, "_purge_standby", return_value=risposta) as svuota:
+                esito = tools.free_standby_memory(ctx)
+            self.assertEqual((esito.stato.name, svuota.call_count), (stato, int(permesso)))
 
 
 class Gains(unittest.TestCase):

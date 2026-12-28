@@ -3,6 +3,17 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.30.1 — 2026-12-28
+
+**Free standby memory works.**
+
+- **What happened**: `tools._enable_privilege` passed the handle of the process to Windows without declaring its type. On 64 bits it arrived
+  cut to 32, `OpenProcessToken` answered "handle not valid" (6), and the step said that the privilege was missing, also to an administrator
+  and to SYSTEM. The step had never worked, and every quick maintenance and routine that contains it ended with an error.
+- **Now** every type is declared, and the error is read the way ctypes keeps it. The note no longer compares the free memory before and
+  after, which counts the standby memory too and does not change: the check reads the standby memory itself.
+- Tests: `tests/test_v230.py::Privilege`; on GitHub `tests/setup/try_agents.py` runs the step as SYSTEM from Task Scheduler and as an administrator.
+
 ## 2.30.0 — 2026-12-28
 
 **The agents do more by themselves, write it down and can put it back.**
