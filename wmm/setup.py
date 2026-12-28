@@ -5,7 +5,8 @@
 - `after`: called once the files are in place: language, protected folder, the Python of every start, scheduled tasks.
 - `repair`: the tasks of Task Scheduler that point to a Python or a folder that is no longer there. At every start of the
   installed copy too, because Python can be updated or removed by somebody else.
-- `remove`: called by the uninstaller: consoles, tasks, firewall rules and decoy files. The data folder is not its business.
+- `remove`: called by every uninstaller (wmm/uninstall.py): consoles, tasks, firewall rules and decoy files. The data folder
+  is not its business.
 
 The exit codes of `before` are read by packaging/WindowsMaintenanceManager.iss."""
 from __future__ import annotations
@@ -13,12 +14,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
 import urllib.request
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Set
 from xml.sax.saxutils import escape, unescape
 
 from . import APP_NAME, VERSION
@@ -39,12 +41,28 @@ WORDS = {
            "blocked": "The console cannot start:", "busy": "A maintenance run is in progress. Wait for its end, then try again.",
            "open": "An older console is still open. Close it with the power button at the top right, then try again.",
            "failed": "The installation did not succeed. The details are in the window or in dati\\wmm-console.log.",
-           "icon": "Maintenance console for this PC"},
+           "icon": "Maintenance console for this PC",
+           "remove": "Remove Windows Maintenance Manager from this PC?\n\nIts consoles are closed; its schedules, firewall rules and shortcuts go away. "
+                     "The changes made to Windows stay as they are.",
+           "remove_data": "Delete the history, the settings and the backups of the console too?\n\nWithout this data the changes made to Windows can no "
+                          "longer be undone from the console, even if you install it again.",
+           "removed": "Windows Maintenance Manager was removed.",
+           "removed_kept": "The history, the settings and the backups are still in {folder}",
+           "removed_left": "Not deleted, because another program is using them:",
+           "not_installed": "This copy runs from a folder and is not installed: delete the folder. An installed copy is removed from Settings > Apps of Windows."},
     "it": {"declined": "La console lavora su tutto il PC, per questo Windows chiede i diritti di amministratore. Aprila di nuovo e rispondi Sì.",
            "blocked": "La console non può partire:", "busy": "È in corso una manutenzione. Aspetta la fine, poi riprova.",
            "open": "C'è ancora aperta una console precedente. Chiudila con il pulsante di spegnimento in alto a destra, poi riprova.",
            "failed": "L'installazione non è riuscita. I dettagli sono nella finestra o in dati\\wmm-console.log.",
-           "icon": "Console di manutenzione di questo PC"},
+           "icon": "Console di manutenzione di questo PC",
+           "remove": "Vuoi togliere Windows Maintenance Manager da questo PC?\n\nLe sue console vengono chiuse; pianificazioni, regole del firewall e "
+                     "collegamenti spariscono. Le modifiche fatte a Windows restano come sono.",
+           "remove_data": "Vuoi eliminare anche la cronologia, le impostazioni e i backup della console?\n\nSenza questi dati le modifiche fatte a "
+                          "Windows non si potranno più annullare dalla console, nemmeno reinstallandola.",
+           "removed": "Windows Maintenance Manager è stato rimosso.",
+           "removed_kept": "La cronologia, le impostazioni e i backup sono ancora in {folder}",
+           "removed_left": "Non eliminati, perché un altro programma li sta usando:",
+           "not_installed": "Questa copia parte da una cartella e non è installata: elimina la cartella. Una copia installata si toglie da Impostazioni > App di Windows."},
 }
 
 
@@ -124,14 +142,19 @@ def usual_port(target: Path) -> int:
     return appsettings.load(Path(target) / "dati")["console_port"] or DEFAULT_PORT
 
 
+def busy(target: Path, aperte: Optional[List[dict]] = None) -> bool:
+    """Is a maintenance run in progress, in a console of this folder or in a schedule? Nothing may cut it halfway."""
+    solita, aperte = usual_port(target), consoles(target) if aperte is None else aperte
+    porte = {port_of(p["command"], solita) for p in aperte} | {solita, open_port(Path(target) / "dati") or solita}
+    return any("--run-schedule" in p["command"] for p in aperte) or any((ask(porta) or {}).get("run_active") for porta in sorted(porte))
+
+
 def before(target: Path, log: Callable[[str], None] = print, wait: float = 15.0) -> int:
     from .agent import service, shutdown
     from .server import api  # noqa: F401  (the new version loads with this Python, or nothing is touched)
     solita = usual_port(target)
     aperte = consoles(target)
-    porte = {port_of(p["command"], solita) for p in aperte} | {solita, open_port(Path(target) / "dati") or solita}
-    risposte = {porta: ask(porta) for porta in sorted(porte)}
-    if any("--run-schedule" in p["command"] for p in aperte) or any((r or {}).get("run_active") for r in risposte.values()):
+    if busy(target, aperte):
         log("A maintenance run is in progress: nothing was changed.")
         return BUSY
     if any("--background" in p["command"] for p in aperte):
@@ -157,6 +180,8 @@ SCRIPT_TASKS = r"""
 SCRIPT_REMOVE = r"""
 foreach ($f in $args_folders) {
   Get-ScheduledTask -TaskPath $f -ErrorAction SilentlyContinue | ForEach-Object {
+    $of = [regex]::Match("$($_.Actions.Arguments)", '"([^"]*\\wmm\.py)"').Groups[1].Value
+    if ($of -and $of -ne "$args_root\wmm.py" -and (Test-Path -LiteralPath $of)) { return }  # of another installation, still there
     $_ | Stop-ScheduledTask -ErrorAction SilentlyContinue
     $_ | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
     "$($_.TaskPath)$($_.TaskName)" }
@@ -237,7 +262,7 @@ def _icon(root: Path, script: str, text: str = "") -> str:
     from .agent import scheduler
     # Windows writes the long name in a shortcut, and the folder may be known by its short one (C:\\Users\\RUNNER~1): both are this installation.
     valori = {"icon": ICON, "root": str(root), "real": os.path.realpath(root), "text": text}
-    return scheduler._powershell("".join(f"$args_{k} = '" + re.sub("(['\u2018-\u201b])", r"\1\1", v) + "'\n" for k, v in valori.items()) + script)
+    return scheduler._powershell("".join(f"$args_{k} = {_quote(v)}\n" for k, v in valori.items()) + script)
 
 
 def desktop_icon(root: Path, log: Callable[[str], None] = print) -> bool:
@@ -260,7 +285,7 @@ def desktop_icon(root: Path, log: Callable[[str], None] = print) -> bool:
 # ---------- after the files are in place, and before they go ----------
 
 def after(root: Path, lang: str = "", autostart: bool = False, log: Callable[[str], None] = print) -> int:
-    from . import runtime, swap
+    from . import runtime, swap, uninstall
     from .agent import appsettings, scheduler, service
     from .agent import autostart as avvio
     root, script = Path(root), str(Path(root) / "wmm.py")
@@ -289,16 +314,38 @@ def after(root: Path, lang: str = "", autostart: bool = False, log: Callable[[st
                 codice = 1
     if service.status()["installed"]:
         service._schtasks("/Run", "/TN", service.TASK)
+    uninstall.register(root, sys.executable)  # the line of a copy made before without the setup: there is one of the setup now
     return codice
+
+
+def _parents() -> Dict[int, int]:
+    from .agent import process_audit
+    return process_audit.read_parents()
+
+
+def _above(pid: int) -> Set[int]:
+    """The processes this one descends from: the console, when the uninstaller was started from its page of the programs."""
+    genitori, sopra = _parents(), set()  # type: ignore[var-annotated]
+    while (pid := genitori.get(pid, 0)) and pid not in sopra:
+        sopra.add(pid)
+    return sopra
+
+
+def _quote(text: str) -> str:
+    return "'" + re.sub("(['\u2018-\u201b])", r"\1\1", text) + "'"
 
 
 def remove(root: Path, log: Callable[[str], None] = print) -> int:
     from .agent import canary, fleet, lanspeed, phone, scheduler, shutdown
-    for nome in (scheduler._powershell(_folders() + SCRIPT_REMOVE) or "").splitlines():
+    for nome in (scheduler._powershell(_folders() + f"$args_root = {_quote(str(root))}\n" + SCRIPT_REMOVE) or "").splitlines():
         if nome.strip():
             log(f"Task removed: {nome.strip()}")
+    sopra = _above(os.getpid())
     for p in consoles(root):
-        shutdown.kill_tree(p["pid"])
+        if p["pid"] in sopra:  # with everything it started, this uninstaller would go too
+            subprocess.run(["taskkill", "/F", "/PID", str(p["pid"])], capture_output=True, creationflags=NO_WINDOW)
+        else:
+            shutdown.kill_tree(p["pid"])
     _icon(root, SCRIPT_NO_ICON)
     (Path(root) / "dati" / ICON_NOTE).unlink(missing_ok=True)  # an installation made later starts from the beginning
     for regola in (fleet.FIREWALL_RULE, phone.FIREWALL_RULE, lanspeed.RULE):
@@ -306,6 +353,9 @@ def remove(root: Path, log: Callable[[str], None] = print) -> int:
     tolte = canary.remove(Path(root) / "dati") if canary.state(Path(root) / "dati")["decoys"] else 0
     if tolte:
         log(f"Decoy files of the ransomware protection removed: {tolte}")
+    sys.dont_write_bytecode = True
+    for cartella in list(Path(root).glob("__pycache__")) + list((Path(root) / "wmm").rglob("__pycache__")):  # Windows Installer deletes only the files it brought
+        shutil.rmtree(cartella, ignore_errors=True)
     return READY
 
 

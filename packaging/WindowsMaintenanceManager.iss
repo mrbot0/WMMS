@@ -6,7 +6,8 @@
 ; data folder (dati) on upgrade, and on uninstall unless the person asks to delete it.
 ; 2.26: the person chooses the language, which becomes the language of the console; Python is found, or downloaded from
 ; python.org when it is missing; an open console is closed and opened again; what is left to do in Windows (tasks,
-; permissions) is done by wmm/setup.py. The whole journey is tried by the job "setup" of .github/workflows/tests.yml.
+; permissions) is done by wmm/setup.py. 2.29: the uninstaller waits for the end of a maintenance, and takes from the console
+; the answer about the data (/DELETEDATA, /KEEPDATA; wmm/uninstall.py). The whole journey is tried by the job "setup" of .github/workflows/tests.yml.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -95,6 +96,8 @@ english.AfterWarning=The console is installed, but something is left to do: open
 italian.AfterWarning=La console è installata, ma resta qualcosa da sistemare: apri Impostazioni › Questo agente e premi Correggi automaticamente.
 english.MsiInstalled=This PC already has the console installed by its organization (MSI package). Update it from the console, or remove it first from Settings › Apps.
 italian.MsiInstalled=Su questo PC la console è già installata dall'organizzazione (pacchetto MSI). Aggiornala dalla console, oppure prima toglila da Impostazioni › App.
+english.BusyUninstall=The console is running a maintenance. Wait for its end, then uninstall it again. Nothing was changed.
+italian.BusyUninstall=La console sta eseguendo una manutenzione. Aspetta la fine, poi ripeti la disinstallazione. Non è stato modificato niente.
 english.DeleteData=Delete the history, the settings and the backups of the console too?%n%nThe changes made to Windows stay as they are. Without this data they can no longer be undone from the console, even if you install it again.
 italian.DeleteData=Vuoi eliminare anche la cronologia, le impostazioni e i backup della console?%n%nLe modifiche fatte a Windows restano come sono. Senza questi dati non si potranno più annullare dalla console, nemmeno reinstallandola.
 
@@ -115,6 +118,7 @@ Name: "{app}\dati"; Flags: uninsneveruninstall
 Type: filesandordirs; Name: "{app}\wmm"
 Type: filesandordirs; Name: "{app}\wmm.new"
 Type: filesandordirs; Name: "{app}\wmm.old"
+Type: filesandordirs; Name: "{app}\__pycache__"
 Type: files; Name: "{app}\python.path"
 
 [Tasks]
@@ -355,6 +359,41 @@ begin
     Exec(ExpandConstant('{app}\start_wmm.bat'), '--hidden --no-browser', ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code);
 end;
 
+{ A maintenance cut halfway may leave Windows with work half done: here nothing has been touched yet. }
+function InitializeUninstall(): Boolean;
+var
+  Code: Integer;
+begin
+  Result := True;
+  Python := FindPython();
+  if Python = '' then
+    Exit;
+  if Exec(Python, '-I "' + ExpandConstant('{app}\wmm.py') + '" --before-uninstall --busy', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = Busy) then
+  begin
+    SuppressibleMsgBox(CustomMessage('BusyUninstall'), mbCriticalError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+function HasOption(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+{ The console has already asked; a silent uninstallation keeps the data unless /DELETEDATA says otherwise. }
+function DataToo(): Boolean;
+begin
+  if HasOption('/DELETEDATA') or HasOption('/KEEPDATA') then
+    Result := HasOption('/DELETEDATA') and not HasOption('/KEEPDATA')
+  else
+    Result := SuppressibleMsgBox(CustomMessage('DeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
@@ -363,14 +402,13 @@ begin
   Data := ExpandConstant('{app}\dati');
   if CurUninstallStep = usUninstall then
   begin
-    Python := FindPython();
     if Python = '' then
       Log('Python is gone: the scheduled tasks of the console, if any, are left in Task Scheduler.')
     else if Exec(Python, '-I "' + ExpandConstant('{app}\wmm.py') + '" --before-uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code) then
       Log('Consoles, tasks and rules removed: exit code ' + IntToStr(Code));
   end;
   if (CurUninstallStep = usPostUninstall) and DirExists(Data) then
-    if SuppressibleMsgBox(CustomMessage('DeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+    if DataToo() then
     begin
       DelTree(Data, True, True, True);
       RemoveDir(ExpandConstant('{app}'));

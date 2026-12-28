@@ -125,7 +125,7 @@
     "Adware and unwanted programs": "Adware e programmi indesiderati", "Remote access": "Accesso remoto",
     "Optimizers and driver updaters": "Ottimizzatori e aggiornatori di driver", "Unknown publisher": "Editore sconosciuto",
     "Support ending soon": "Supporto in scadenza", "How the verdict works": "Come funziona il giudizio", "App updates (winget)": "Aggiornamenti app (winget)",
-    "Update all": "Aggiorna tutto", "Microsoft Store apps": "App del Microsoft Store", "Clear cache": "Svuota cache", "Clear all caches": "Svuota tutte le cache",
+    "Help": "Aiuto", "Update all": "Aggiorna tutto", "Microsoft Store apps": "App del Microsoft Store", "Clear cache": "Svuota cache", "Clear all caches": "Svuota tutte le cache",
     "Setup files left in Downloads": "File di installazione rimasti in Download", "Update the rules": "Aggiorna le regole", "Preinstalled extra": "Extra preinstallato",
     "Application": "Applicazione", "Driver / system": "Driver / sistema", "Optimizer": "Ottimizzatore", "Unwanted": "Indesiderato",
     "No use recorded": "Nessun uso registrato", "Startup": "Avvio", "Open": "Aperto", "Registry key": "Chiave di registro", "This account only": "Solo questo account",
@@ -301,6 +301,8 @@
     return who.split(/ and (?:of )?/).map(function (x) { return x === "this PC" ? (of ? "di " : "") + "questo PC" : of ? "dell'altro PC" : "l'altro PC"; }).join(" e ");
   }
   var RULES = [
+    [/^(\d+) tasks? in Task Scheduler$/, function (m, n) { return n + " attività nell'Utilità di pianificazione"; }],
+    [/^(\d+) decoy files? of the ransomware protection$/, "$1 file trappola della protezione dal ransomware"],
     [/^User profile: very large, measured for (\d+) s \(sizes are a minimum\)$/, "Profilo utente: molto grande, misurato per $1 s (le dimensioni sono un minimo)"],
     [/^(.+): very large folder, measured for (\d+) s \(the value is a minimum\)$/, "$1: cartella molto grande, misurata per $2 s (il valore è un minimo)"],
     [/^Windows\.old: measured for (\d+) s \(size is a minimum\)$/, "Windows.old: misurata per $1 s (la dimensione è un minimo)"], [/^of (\d+) installed$/, "di $1 installati"],

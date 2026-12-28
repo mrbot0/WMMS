@@ -101,3 +101,11 @@
 }
 @media print { .ag-chat { display: none; } }
 .ag-text p.ag-by { margin-top: 2px; font-size: 12.5px; color: var(--text-3); }
+
+/* 2.29: what the uninstallation takes away and what it leaves */
+.removal h3 { margin: 14px 0 4px; font-size: 13.5px; }
+.removal-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.removal .callout { margin-top: 14px; }
+.removal-data { display: flex; gap: 10px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; align-items: flex-start; }
+.removal-data input { margin-top: 3px; flex: none; }
+.removal-data .cell-sub { display: block; margin-top: 3px; font-weight: 400; overflow-wrap: anywhere; }

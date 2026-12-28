@@ -1,16 +1,17 @@
 <#
   Builds the MSI of Windows Maintenance Manager with the WiX Toolset (v4 or v5: dotnet tool install --global wix).
-  Usage:  .\tools\build_msi.ps1 [-Sign -CertThumbprint <thumbprint>] [-OutDir release]
+  Usage:  .\tools\build_msi.ps1 [-Sign -CertThumbprint <thumbprint>] [-OutDir release] [-Version 99.0.0: only to try an update]
   In CI (2.11) the certificate comes from WMM_SIGN_PFX / WMM_SIGN_PASSWORD, like tools\build_installer.ps1.
   Output: dist\WindowsMaintenanceManager-<version>.msi
 #>
-param([switch]$Sign, [string]$CertThumbprint = "", [string]$OutDir = "")
+param([switch]$Sign, [string]$CertThumbprint = "", [string]$OutDir = "", [string]$Version = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$version = (Select-String -Path "$root\wmm\__init__.py" -Pattern 'VERSION = "([\d.]+)"').Matches[0].Groups[1].Value
+$number = (Select-String -Path "$root\wmm\__init__.py" -Pattern 'VERSION = "([\d.]+)"').Matches[0].Groups[1].Value
+if ($Version) { $number = $Version }
 if (-not (Get-Command wix -ErrorAction SilentlyContinue)) { throw "WiX is not installed: dotnet tool install --global wix" }
 
-$stage = Join-Path $env:TEMP "wmm-msi-$version"
+$stage = Join-Path $env:TEMP "wmm-msi-$number"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage | Out-Null
 # Only the program: no data, tests, caches or git history.
@@ -33,8 +34,8 @@ Set-Content -Path "$stage\WmmFiles.wxs" -Value $xml.ToString() -Encoding UTF8
 
 $dest = if ($OutDir) { $OutDir } else { "$root\dist" }
 New-Item -ItemType Directory $dest -Force | Out-Null
-$out = Join-Path (Resolve-Path $dest) "WindowsMaintenanceManager-$version.msi"
-wix build "$root\packaging\wmm.wxs" "$stage\WmmFiles.wxs" -d Version=$version -arch x64 -o $out
+$out = Join-Path (Resolve-Path $dest) "WindowsMaintenanceManager-$number.msi"
+wix build "$root\packaging\wmm.wxs" "$stage\WmmFiles.wxs" -d Version=$number -arch x64 -o $out
 if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
 $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue | ForEach-Object Source
 if (-not $signtool) {

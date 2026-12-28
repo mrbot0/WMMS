@@ -23,9 +23,9 @@ let steps = 0, step = "start";
   page.on("pageerror", (e) => errors.push(step + ": " + e.message));
 
   const check = (ok, problem) => { steps++; if (!ok) failures.push({ step: step, problem: problem }); };
-  const shows = async (selector, text) => {
+  const shows = async (selector, text, timeout) => {
     steps++;
-    await page.waitForFunction(([s, t]) => { const e = document.querySelector(s); return e && e.innerText.toLowerCase().indexOf(t.toLowerCase()) >= 0; }, [selector, text])
+    await page.waitForFunction(([s, t]) => { const e = document.querySelector(s); return e && e.innerText.toLowerCase().indexOf(t.toLowerCase()) >= 0; }, [selector, text], timeout ? { timeout: timeout } : undefined)
       .catch(async () => { throw new Error("«" + text + "» is not in " + selector + ": " + (await page.innerText(selector, { timeout: 500 }).catch(() => "(missing)")).slice(0, 500)); });
   };
   const picture = async (name) => { if (PICTURES) { await page.waitForTimeout(300); await page.screenshot({ path: PICTURES + "/" + name + ".png" }); } };
@@ -75,7 +75,7 @@ let steps = 0, step = "start";
 
     step = "a doubt";
     await ask("Che cosa vuol dire l'errore 0x80070005 di Windows Update?");
-    await said("Non ero sicuro, quindi ho cercato");
+    await shows("[data-talk]", "Non ero sicuro, quindi ho cercato", 60000);  // before looking it up the agent really reads some checks of this PC
     await answered(3);
     check(await page.getAttribute(".tm-found a", "href") === "https://learn.microsoft.com/it-it/troubleshoot/windows-client/update", "the source is not a link to its page");
     check(await page.locator("[data-talk] script").count() === 0 && !(await page.evaluate(() => window.hacked)), "something in a page of the internet ran");

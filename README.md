@@ -163,6 +163,27 @@ Settings › This agent looks for new versions on GitHub. **Update now** does ev
 **Go back to version …** returns to the version you had before. Copies installed with the MSI update with the MSI, whose
 signature is checked too. A copy started from the project folder is updated with git and `start_wmm.bat`.
 
+### Uninstallation
+
+From **Settings › This agent › Uninstall**, or from Windows › Settings › Apps › Installed apps: the program is listed there however it
+was installed. Both say no when a maintenance is in progress.
+
+| Goes | Stays |
+|---|---|
+| The program, its shortcuts, its consoles | The changes made to Windows: undo first, from History, the ones you do not want |
+| Its tasks in Task Scheduler, the background agent | History, settings and backups (`dati`), unless you ask to delete them too |
+| Its firewall rules and the decoy files | Python, and the programs you left without internet (Network › Programs gives it back) |
+
+Without questions, for scripts and for Intune (the data stays unless the option says otherwise):
+
+| Installed with | Command |
+|---|---|
+| The setup | `"C:\Program Files\WindowsMaintenanceManager\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES` and, for the data, `/DELETEDATA` |
+| The MSI | `msiexec /x WindowsMaintenanceManager-<version>.msi /qn` and, for the data, `DELETEDATA=1` |
+| `start_wmm.bat` | `python "C:\Program Files\WindowsMaintenanceManager\wmm.py" --uninstall --quiet` and, for the data, `--delete-data` |
+
+A copy that only runs from its folder is not installed: close it and delete the folder.
+
 To publish a version: Actions › Release › Run workflow (or push a `v2.18.0` tag). With the repository variable
 `AUTO_RELEASE` set to `true`, every new version that reaches `main` is published by itself.
 
@@ -283,6 +304,7 @@ python wmm.py --no-browser          do not open the browser
 python wmm.py --install             install or update the protected copy in Program Files
 python wmm.py --auto-install        install or update, then start the installed copy (used by start_wmm.bat)
 python wmm.py --background          background agent: schedules, alerts and central server without a console
+python wmm.py --uninstall           remove the installed copy (it asks first; --quiet does not, --delete-data deletes the data too)
 python wmm.py --install-background  install the background agent task (as administrator)
 python wmm.py --apply-config FILE   apply a configuration backup (silent installations)
 python wmm.py --run-schedule ID     run a schedule and exit (used by Task Scheduler)
@@ -303,6 +325,7 @@ wmm.py                   entry point (console, installation, schedules, backgrou
 ottimizza_pc.py          original maintenance engine, reused by the suite
 wmm/
   prepare.ps1, setup.py    finds or installs Python; what setup, starts and uninstallation put in order
+  uninstall.py             removes the program, whatever put it on the PC
   agent/                 the work on the PC
     actions.py           catalog of the 370 tools, playbooks
     collectors.py, inventory.py   data of the areas; advisor.py scores and recommendations
@@ -338,8 +361,8 @@ On GitHub every change goes through:
 - the permission matrix on every route;
 - browser tests (every page, the Italian text, the sign-in and approval flows);
 - lint and types;
-- the MSI build;
-- the setup, used for real on a Windows without Python: installation, start, update, repair, removal.
+- the MSI, built and used for real: installation, update, removal with and without the data;
+- the setup, used for real on a Windows without Python: installation, start, update, repair, removal; then the copy made without the setup, and its removal.
 
 `main` accepts only changes whose checks are green.
 

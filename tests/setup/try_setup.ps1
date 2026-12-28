@@ -49,6 +49,21 @@ function Remove-Python {
   & $installed | ForEach-Object { Remove-Item $_.PSPath -Recurse -Force }
   Remove-Item "HKLM:\SOFTWARE\Python", "HKLM:\SOFTWARE\WOW6432Node\Python" -Recurse -Force -ErrorAction SilentlyContinue
 }
+# 2.29: the removal asked from the page. The console takes its key from the environment, as after an update.
+$env:WMM_NEXT_KEY = [guid]::NewGuid().ToString("N")
+$secret = $env:WMM_NEXT_KEY
+function Request-Removal([bool]$Data) {
+  $address, $headers = "http://127.0.0.1:8765/api/v1/agent/uninstall", @{ "X-WMM-Token" = $secret }
+  Write-Host "  $(Invoke-RestMethod $address -Headers $headers | ConvertTo-Json -Compress)"
+  for ($n = 0; $n -lt 30; $n++) {  # the first looks of a console that has just opened may still be in progress
+    try { return Invoke-RestMethod $address -Method Post -Headers $headers -ContentType "application/json" -Body (@{ confirmed = $true; delete_data = $Data } | ConvertTo-Json) }
+    catch { $why = "$($_.ErrorDetails.Message)"; Start-Sleep 2 }
+  }
+  Write-Host "  refused: $why"
+}
+function Wait-Gone([string]$Path, [int]$Seconds) { $end = (Get-Date).AddSeconds($Seconds); while ((Test-Path $Path) -and (Get-Date) -lt $end) { Start-Sleep 1 }; -not (Test-Path $Path) }
+$entry = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WindowsMaintenanceManager"
+
 function Get-TaskXml { (schtasks /Query /TN $task /XML 2>$null) -join "`n" }
 
 # The runner comes with Python: a new PC does not.
@@ -121,13 +136,40 @@ Check (-not (Get-TaskXml)) "the tasks are gone"
 Check (-not (Test-Path "$env:PUBLIC\Desktop\Windows Maintenance Manager.lnk")) "the shortcuts are gone"
 Check (Test-Path "$env:ProgramFiles\Python312\python.exe") "Python stays: other programs may use it"
 
+Write-Host "`n5b. The same asked from the console, data included"
+Invoke-Setup "5b-again" "/LANG=italian"
+Check (-not (Test-Path $entry)) "Windows lists the program once"
+Start-Process "$app\start_wmm.bat" -ArgumentList "--hidden", "--no-browser" -WindowStyle Hidden
+Check ($null -ne (Wait-Info 90)) "the console answers"
+$answer = Request-Removal $true
+Check ($answer.removing -and $answer.kind -eq "setup") "the console hands over to the uninstaller of the setup ($($answer.kind))"
+Check (Wait-Gone $app 120) "nothing is left, data included"
+Check ($null -eq (Get-Info)) "the console is closed"
+
 Write-Host "`n6. Installation from the folder, without the setup"
 Start-Process "$PSScriptRoot\..\..\start_wmm.bat" -ArgumentList "--hidden", "--no-browser" -WindowStyle Hidden
 $info = Wait-Info 120
 Check ($null -ne $info) "the console answers"
 Check (Test-Path "$app\wmm.py") "it is installed in Program Files"
 $icon = "$env:PUBLIC\Desktop\Windows Maintenance Manager.lnk"
+$line = Get-ItemProperty $entry -ErrorAction SilentlyContinue
+Check ($line.DisplayName -eq "Windows Maintenance Manager" -and $line.DisplayVersion -eq $info.version) "Windows › Installed apps lists it ($($line.DisplayVersion))"
 Check ((Test-Path $icon) -and (New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath -eq "$app\start_wmm.bat") "the desktop has the console here too"
+Write-Host "  $($line.QuietUninstallString)"
+$exe, $rest = [regex]::Match($line.QuietUninstallString, '^"([^"]+)"\s*(.*)$').Groups[1, 2].Value  # as Windows starts it
+Start-Process $exe -ArgumentList $rest -Wait
+Check (Wait-Gone "$app\wmm" 90) "its line in Windows removes the program, with the console open"
+Check ((Wait-Gone $entry 15) -and -not (Test-Path $icon) -and -not (Test-Path "$app\wmm.py") -and $null -eq (Get-Info)) "line, shortcut and console are gone too"
+Check (Test-Path "$app\dati\wmm.db") "the data stays, nobody asked to delete it"
+
+Write-Host "`n6b. Again, asked from the console, data included"
+Start-Process "$PSScriptRoot\..\..\start_wmm.bat" -ArgumentList "--hidden", "--no-browser" -WindowStyle Hidden
+Check ($null -ne (Wait-Info 120)) "the console answers"
+$answer = Request-Removal $true
+Check ($answer.removing -and $answer.kind -eq "copy") "the console removes itself ($($answer.kind))"
+Check (Wait-Gone $app 90) "nothing is left, data included"
+Check (-not (Test-Path $entry)) "Windows does not list it any more"
+# The last message waits for a click that nobody gives here.
 Get-CimInstance Win32_Process -Filter "Name like 'py%'" | Where-Object { $_.CommandLine -like "*wmm.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 Write-Host "`n7. Pictures of the setup, for who reads the result"

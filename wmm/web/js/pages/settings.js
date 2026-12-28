@@ -252,7 +252,8 @@
             UI.card("Health check", '<p class="muted" style="margin-top:0">Dependencies and environment verified at start-up · ' + esc(UI.formatDate(hc.checked)) + "</p>" +
               UI.checklist(hc.checks.map(function (c) { return [c.name, c.status === "ok" ? "ok" : c.status === "warning" ? "warning" : "error", c.status === "ok" ? "OK" : c.status === "warning" ? "Warning" : "Failed", c.detail]; })),
               '<span class="badge badge-status-' + (hc.summary.error ? "error" : hc.summary.warning ? "warning" : "ok") + '">' + hc.summary.ok + " OK · " + hc.summary.warning + " warnings · " + hc.summary.error + " failed</span>" +
-              '<button class="btn btn-sm" type="button" id="health-again">' + UI.icon("refresh") + "Run again</button>")
+              '<button class="btn btn-sm" type="button" id="health-again">' + UI.icon("refresh") + "Run again</button>") +
+            (Removal.allowed() ? UI.card("Uninstall", '<div id="program-removal"></div>') : "")
         };
 
         if (window.Settings29) Settings29.sections().forEach(function (x) { body[x[0]] = Settings29.body(x[0]); });
@@ -340,6 +341,7 @@
         if (window.Settings212) Settings212.mount(el, App);
         if (window.Insights28) Insights28.digest(el.querySelector("#remote-digest"));
         if (window.UpdatesPanel) UpdatesPanel.mount(el.querySelector("#program-updates"));
+        Removal.mount(el.querySelector("#program-removal"));
         on("contrast", function (v) { store("contrast", v); App.applyLook(); });
         [["cb-safe", "cbSafe"], ["no-blur", "noBlur"], ["wide-text", "wideText"], ["underline-links", "underlineLinks"], ["privacy", "privacy"]].forEach(function (p) {
           on(p[0], function (v) { store(p[1], v); App.applyLook(); });

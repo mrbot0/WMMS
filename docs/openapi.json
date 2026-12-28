@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.28.2",
+  "version": "2.29.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -417,6 +417,68 @@
      "agent"
     ],
     "x-permissions": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agent/uninstall": {
+   "get": {
+    "operationId": "removal_get",
+    "summary": "What the removal of the program takes away, and what it leaves on the PC",
+    "tags": [
+     "agent"
+    ],
+    "x-permissions": [
+     "agent.control",
+     "settings.security"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "post": {
+    "operationId": "removal_post",
+    "summary": "Closes the console and removes the program; history, settings and backups only with delete_data",
+    "tags": [
+     "agent"
+    ],
+    "x-permissions": [
+     "agent.control",
+     "settings.security"
+    ],
     "responses": {
      "200": {
       "description": "OK",
