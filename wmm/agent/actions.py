@@ -542,7 +542,8 @@ _ACTIONS += (
            "Some sites with a bad reputation are blocked outside the browser too."),
     Action("security.ransomware_audit", "security", "Controlled folder access (audit)",
            "Turns on ransomware protection in audit mode: suspicious writes to documents are logged, not blocked.", "moderate", 0.2,
-           lambda ctx: ctx.comando(tools.powershell_command("Set-MpPreference -EnableControlledFolderAccess AuditMode; 'Controlled folder access: audit mode.'")),
+           lambda ctx: ctx.comando(tools.powershell_command("if ([int](Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess -in 1, 3) { 'Controlled folder access already blocks: left as it is.' } "
+                                                            "else { Set-MpPreference -EnableControlledFolderAccess AuditMode; 'Controlled folder access: audit mode.' }")),
            "Events appear in the Defender log; switch to block mode once nothing legitimate is reported."),
     # ---------- updates ----------
     Action("updates.history_report", "updates", "Installed updates",

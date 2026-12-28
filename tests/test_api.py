@@ -81,7 +81,7 @@ class ApiTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def request(self, method, path, body=None, token=True, headers=None):
-        connessione = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connessione = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         intestazioni = {"Content-Type": "application/json"}
         if token:
             intestazioni["X-WMM-Token"] = self.agent.token

@@ -436,6 +436,11 @@ class Chat(test_v227.Round):
         self.rounds.doubt, self.rounds.after = self.chats.doubt, self.chats.clear_up
         self.dirty["performance"] = {}
 
+    def run_sync(self, ids, origin, confirmed):
+        self.assertEqual(confirmed, any(actions.CATALOG[a].risk != "safe" for a in ids))
+        self.ran += ids
+        return test_v227.fake_run(self.jobs, ids, origin, self.results)
+
     def report(self, ident):
         self.reports.append(ident)
         return {"status": "ok", "note": "read", "log": [f"line of {ident}"]}
@@ -552,6 +557,16 @@ class Chat(test_v227.Round):
         appsettings.save(self.rounds.data_dir, {"require_reason": False})
         self.ask("Pulisci i file temporanei", "cleanup", rights=chat.Rights(lambda a: True, who="anna"))
         self.assertEqual((self.ran, self.audited), (["cleanup.temp"], [("anna", "cleanup.temp")]))
+
+    def test_an_order_does_not_change_alone_what_is_fine(self):
+        """2.30: in the chat nobody has compared the PC with the playbook: a setting is read right before."""
+        self.on(access="reversible")
+        r = self.ask("Attiva il firewall", "access")
+        carta = self.chats.view("local", "access")["cards"][str(r["cards"][0])]
+        self.assertEqual((self.ran, carta["action_id"], carta["state"], carta["held"]), ([], "security.firewall_on", "waiting", ["not_wrong"]))
+        with mock.patch.object(chat.observe, "read_checks", side_effect=lambda ids: dict.fromkeys(ids, False)), mock.patch.object(test_v227.rounds.exact, "ready", return_value=True):
+            self.ask("Attiva il firewall", "access")
+        self.assertEqual(self.ran, ["security.firewall_on"])
 
     def test_a_long_check_is_not_for_a_conversation(self):
         r = self.ask("Verifica i file di sistema", "repair")

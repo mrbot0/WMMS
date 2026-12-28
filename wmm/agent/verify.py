@@ -184,14 +184,15 @@ CHECKS: Dict[str, Check] = {
 _SVC_START = "$s = Get-Service {0} -ErrorAction SilentlyContinue; if ($s) {{ \"$($s.StartType)\" }} else {{ 'Missing' }}"
 CHECKS.update({
     "security.ps_policy_remotesigned": Check("PowerShell policy (this PC)", "Get-ExecutionPolicy -Scope LocalMachine", _equals("RemoteSigned")),
-    "security.ransomware_audit": _pref("EnableControlledFolderAccess", "Controlled folder access", lambda value: value in ("1", "2")),
+    "security.ransomware_audit": _pref("EnableControlledFolderAccess", "Controlled folder access", lambda value: value in ("1", "2", "3")),  # 3 blocks too, only the writes on the sectors of the disk
     "security.enable_restore": _registry(r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", "RPSessionInterval",
                                          "System Restore", _equals("1")),
     "security.restore_point": Check("Restore points", "\"$(@(Get-ComputerRestorePoint -ErrorAction SilentlyContinue).Count) restore points\""),
     "security.uac_on": _registry(r"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", "User Account Control", _equals("1")),
     "security.rdp_off": _registry(r"HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections", "Remote Desktop", _equals("1")),
     "security.smartscreen_on": _registry(r"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "SmartScreenEnabled", "SmartScreen",
-                                         lambda value: value in ("Warn", "RequireAdmin")),
+                                         lambda value: value in ("Warn", "RequireAdmin", "Block")),
+    "security.reduce_telemetry": _registry(r"HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", "Diagnostic data sent to Microsoft", lambda value: value in ("0", "1")),
     "security.wdigest_off": _registry(r"HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest", "UseLogonCredential",
                                       "Passwords kept in memory (WDigest)", lambda value: value in ("0", "absent")),
     "storage.pagefile_auto": Check("Page file managed by Windows", "(Get-CimInstance Win32_ComputerSystem).AutomaticManagedPagefile", _equals("True")),

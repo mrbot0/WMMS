@@ -302,7 +302,13 @@ class Rounds:
         s.ask, s.worse = {a for a, v in d["entries"].items() if v == "ask"}, set(d["worse"])
         return s
 
-    def _alone(self, p: Proposal, numero: int, esito: dict) -> None:
+    @staticmethod
+    def _wrong(action_id: str, seen: bool) -> bool:
+        """Whether a setting is wrong right now. `seen`: the agent has just compared this PC with its playbook, which is enough where there is no check."""
+        sano = observe.read_checks([action_id]).get(action_id)
+        return seen if sano is None else not sano
+
+    def _alone(self, p: Proposal, numero: int, esito: dict, seen: bool = True) -> None:
         """One action without asking. Everything is looked at again: minutes may have passed since the plan."""
         motivi = supervisor.refusals(p.entry, self._of(self.situation(), p.agent))
         if state.load(self.data_dir)["entries"].get(p.action_id) == "off" or p.action_id in self.silent(self._runs(), datetime.now()):
@@ -310,6 +316,9 @@ class Rounds:
             return
         if motivi:
             self.ledger.claim(numero, self._held_state(motivi), held=motivi)
+            return
+        if p.action_id in supervisor.PUT_BACK and not self._wrong(p.action_id, seen):  # a setting that is fine, or stricter, is the choice of somebody
+            self.ledger.claim(numero, "waiting", held=["not_wrong"])
             return
         if not self.jobs.preview and not exact.ready(p.action_id):  # no way back, no change
             self.ledger.claim(numero, "waiting", held=["no_way_back"])

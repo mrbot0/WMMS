@@ -183,7 +183,7 @@ class Turn:
         if numero not in self.cards:
             self.cards.append(numero)
         if not motivi and self.rounds.ledger.get(numero)["state"] in ("waiting", "postponed"):  # type: ignore[index]
-            self.rounds._alone(p, numero, {"done": [], "failed": []})
+            self.rounds._alone(p, numero, {"done": [], "failed": []}, seen=p in self.found)
             self.chats.audit(self.rights.who, a.id)
         r = self.rounds.ledger.get(numero) or {}
         self.did("do", a.title, r.get("state") != "failed")

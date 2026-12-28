@@ -5372,5 +5372,9 @@ window.I18N_PAGES = {
 "A setting that did not help is put back by the agent itself; after two bad results the agent stops and tells you": "Un'impostazione che non è servita viene annullata dall'agente stesso; dopo due risultati negativi l'agente si ferma e te lo dice",
 "Undo covers Defender, firewall, TCP and DNS too, and says when Windows did not take a value back": "Annulla vale anche per Defender, firewall, TCP e DNS, e dice quando Windows non ha ripreso un valore",
 "Updates, services, programs of others and what sends something of yours to another company still always ask": "Aggiornamenti, servizi, programmi di altri e quello che manda qualcosa di tuo a un'altra azienda chiedono sempre, come prima",
-"The README and the manuals describe the twenty agents, what they need and the recommended models": "Il README e i manuali descrivono i venti agenti, che cosa serve per farli funzionare e i modelli consigliati"
+"The README and the manuals describe the twenty agents, what they need and the recommended models": "Il README e i manuali descrivono i venti agenti, che cosa serve per farli funzionare e i modelli consigliati",
+"Nothing says that it is needed now: whether to change it is up to you.": "Niente dice che serva adesso: se cambiarla lo decidi tu.",
+"Diagnostic data sent to Microsoft": "Dati di diagnostica inviati a Microsoft",
+"SmartScreen is already stricter: left as it is": "SmartScreen è già più severo: lasciato com'è",
+"diagnostic data is already at the least: left as it is": "i dati di diagnostica sono già al minimo: lasciati così"
 };

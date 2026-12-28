@@ -10,6 +10,9 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
 - **A new choice, *Reversible***: besides the 14 safe actions an agent does alone 29 more: settings whose value is written down before
   the change, and caches that the programs make again. Updates, services, programs of others, what cannot be put back, what sends
   something to another company and the settings of a company PC always ask. Agents that were already on keep their choice.
+- **A protection is never lowered**: right before a setting is changed alone its check is read again, in a round and in the chat; when nothing
+  says that it is needed, a person decides. *Controlled folder access (audit)*, *Turn on SmartScreen* and *Reduce diagnostic data* leave a
+  stricter value as it is, whoever starts them.
 - **Agents › Register** (`GET /api/v1/agents/register`, also as CSV): when, who, why, who decided, before and after, what it brought.
   *Put it back* for one action, `POST /agents/rounds/<id>/undo` for a whole round. What is taken back is not proposed for thirty days.
 - **The orchestrator** reads three areas at a time and all the checks together, orders the plan by what each action really brought on

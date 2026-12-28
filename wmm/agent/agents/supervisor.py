@@ -48,6 +48,7 @@ REASONS: Dict[str, str] = {
     "level": "It can be put back, but it is more than the safe things you allow this agent to do alone.",
     "outside": "From then on something of yours goes to another company: that is your choice.",
     "reason": "Settings › Runs asks for a written reason, and only a person can write it.",
+    "not_wrong": "Nothing says that it is needed now: whether to change it is up to you.",
     "no_way_back": "What it changes could not be read first, so it could not be put back.",
     "no_restore_point": "Windows could not make a restore point first, so nothing was changed.",
     "risk": "It is not one of the safe actions of the catalog.",

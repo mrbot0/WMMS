@@ -1,5 +1,6 @@
 """Tests for 2.30: the agents that act alone on what can be put back exactly, the orchestrator that reads in parallel and looks again after
 acting, the register with its undo, the recommended models downloaded from the page."""
+import base64
 import json
 import re
 import tempfile
@@ -14,7 +15,7 @@ from unittest import mock
 import wmm  # noqa: F401  (puts the suite folder on the path)
 from tests import test_api, test_v227
 from tests.test_v227 import ALONE, CLEAR, GB, MB, entry, fake_run, proposal
-from wmm.agent import actions, appsettings, doh, exact, undo, verify
+from wmm.agent import actions, appsettings, doh, exact, tools, undo, verify
 from wmm.agent.agents import AGENTS, coordinator, gains, models, observe, playbook, pool, register, roster, rounds, state, supervisor
 from wmm.agent.jobs import JobContext
 from wmm.server import api, permissions
@@ -246,6 +247,29 @@ class Choices(unittest.TestCase):
         self.assertEqual(state.load(self.dir)["modes"]["space"], "safe")
 
 
+class NeverLower(unittest.TestCase):
+    """A protection that is already stricter than what a fix writes is left as it is, whoever starts it."""
+
+    def test_the_checks_call_it_fine(self):
+        for azione, severi, deboli in (("security.ransomware_audit", ("1", "2", "3"), ("0", "4")), ("security.smartscreen_on", ("Warn", "RequireAdmin", "Block"), ("Off", "absent")),
+                                       ("security.reduce_telemetry", ("0", "1"), ("2", "3", "absent"))):
+            ok = verify.CHECKS[azione].ok
+            self.assertEqual(([ok(v) for v in severi], [ok(v) for v in deboli]), ([True] * len(severi), [False] * len(deboli)), azione)
+
+    def test_the_fixes_leave_it(self):
+        for azione, prima, scritti in (("security.smartscreen_on", ("RequireAdmin", 1), 0), ("security.smartscreen_on", ("Off", 1), 1), ("security.smartscreen_on", None, 1),
+                                       ("security.reduce_telemetry", (0, 4), 0), ("security.reduce_telemetry", (3, 4), 1), ("security.reduce_telemetry", None, 1)):
+            with mock.patch.object(undo, "read_value", return_value=prima), mock.patch.object(tools, "write_string") as testo, mock.patch.object(tools, "write_dword") as numero:
+                esito = actions.CATALOG[azione].run(mock.Mock(anteprima=False, modifica=lambda d: True))
+            self.assertEqual((testo.call_count + numero.call_count, esito.stato.name), (scritti, "OK"), (azione, prima))
+
+    def test_controlled_folder_access_is_read_first(self):
+        ctx = mock.Mock(anteprima=False)
+        actions.CATALOG["security.ransomware_audit"].run(ctx)
+        script = base64.b64decode(ctx.comando.call_args.args[0][-1]).decode("utf-16-le")
+        self.assertLess(script.index("-in 1, 3"), script.index("Set-MpPreference"))
+
+
 class Gains(unittest.TestCase):
     def corsa(self, verdetto=None, byte=0, status="ok", undone=None, action_id="a"):
         return {"action_id": action_id, "status": status, "verify": {"verdict": verdetto} if verdetto else None, "bytes_freed": byte, "undone": undone}
@@ -317,6 +341,13 @@ class Orchestra(test_v227.Rounds):
         voce = self.rounds.register()["actions"][0]
         self.assertEqual((voce["action_id"], voce["gain"], voce["taken"]), ("network.dns_auto", "taken_back", "agent"))
         self.assertIn("network.dns_auto", self.rounds.silent(self.rounds._runs(), datetime.now()))
+
+    def test_what_is_fine_right_now_is_not_changed_alone(self):
+        self.names_not_found()
+        self.checks = {"network.dns_auto": True}  # meanwhile the names are found again: the DNS of the person stays
+        self.rounds.look("manual")
+        self.assertEqual(self.ran, ["network.flush_dns"])
+        self.assertEqual([p["held"] for p in self.rounds.view()["waiting"] if p["action_id"] == "network.dns_auto"], [["not_wrong"]])
 
     def test_no_way_back_no_change(self):
         self.ready.return_value = False
