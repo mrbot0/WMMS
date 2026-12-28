@@ -5376,5 +5376,9 @@ window.I18N_PAGES = {
 "Nothing says that it is needed now: whether to change it is up to you.": "Niente dice che serva adesso: se cambiarla lo decidi tu.",
 "Diagnostic data sent to Microsoft": "Dati di diagnostica inviati a Microsoft",
 "SmartScreen is already stricter: left as it is": "SmartScreen è già più severo: lasciato com'è",
-"diagnostic data is already at the least: left as it is": "i dati di diagnostica sono già al minimo: lasciati così"
+"diagnostic data is already at the least: left as it is": "i dati di diagnostica sono già al minimo: lasciati così",
+"Free standby memory works": "Libera la memoria in standby funziona",
+"The step Free standby memory had never worked: the program asked Windows for the permission in the wrong way and was always refused": "Il passo Libera la memoria in standby non aveva mai funzionato: il programma chiedeva il permesso a Windows nel modo sbagliato e riceveva sempre un no",
+"Because of it the quick maintenance and the routines that contain it ended with an error even when everything else had gone well": "Per questo la manutenzione rapida e le routine che lo contengono finivano con un errore anche quando tutto il resto era andato bene",
+"standby memory emptied": "memoria in standby svuotata"
 };

@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "2.30.1",
+        "date": "2026-12-28",
+        "title": "Free standby memory works",
+        "highlights": [
+            "The step Free standby memory had never worked: the program asked Windows for the permission in the wrong way and was always refused",
+        ],
+        "changes": [
+            "Because of it the quick maintenance and the routines that contain it ended with an error even when everything else had gone well",
+        ],
+    },
+    {
         "version": "2.30.0",
         "date": "2026-12-28",
         "title": "The agents do more by themselves, write it down and can put it back",

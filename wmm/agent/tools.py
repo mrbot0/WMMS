@@ -288,7 +288,14 @@ class _TOKEN_PRIVILEGES(ctypes.Structure):
 
 
 def _enable_privilege(name: str) -> bool:
-    advapi, kernel = ctypes.windll.advapi32, ctypes.windll.kernel32
+    """False when this program does not have it. Every type is declared: without them the handle of this process (-1) reached
+    Windows cut to 32 bits, it was refused as not valid, and nobody ever got a privilege (2.30.1)."""
+    advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    advapi.OpenProcessToken.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+    advapi.LookupPrivilegeValueW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.POINTER(_LUID)]
+    advapi.AdjustTokenPrivileges.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(_TOKEN_PRIVILEGES), ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
     token = ctypes.c_void_p()
     if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(token)):  # ADJUST | QUERY
         return False
@@ -296,8 +303,8 @@ def _enable_privilege(name: str) -> bool:
         privilegi = _TOKEN_PRIVILEGES(1, _LUID(), 0x2)  # SE_PRIVILEGE_ENABLED
         if not advapi.LookupPrivilegeValueW(None, name, ctypes.byref(privilegi.Luid)):
             return False
-        advapi.AdjustTokenPrivileges(token, False, ctypes.byref(privilegi), 0, None, None)
-        return kernel.GetLastError() == 0
+        # It succeeds also when the privilege is missing: only the error says so (1300).
+        return bool(advapi.AdjustTokenPrivileges(token, False, ctypes.byref(privilegi), 0, None, None)) and ctypes.get_last_error() == 0
     finally:
         kernel.CloseHandle(token)
 
@@ -306,22 +313,21 @@ SYSTEM_MEMORY_LIST_INFORMATION = 80
 MEMORY_PURGE_STANDBY_LIST = 4
 
 
+def _purge_standby() -> int:
+    comando = ctypes.c_int(MEMORY_PURGE_STANDBY_LIST)
+    return ctypes.windll.ntdll.NtSetSystemInformation(SYSTEM_MEMORY_LIST_INFORMATION, ctypes.byref(comando), ctypes.sizeof(comando))
+
+
 def free_standby_memory(ctx) -> Esito:
     """Empties the standby list (cached file pages), like RAMMap › Empty Standby List."""
     if not ctx.modifica("Empty the standby memory list"):
         return Esito(Stato.ANTEPRIMA)
-    from .inventory import memory_status
-    prima = memory_status()["free_gb"]
     if not _enable_privilege("SeProfileSingleProcessPrivilege"):
         return Esito(Stato.ERRORE, "the privilege to manage memory lists is not available (run as administrator)")
-    comando = ctypes.c_int(MEMORY_PURGE_STANDBY_LIST)
-    stato = ctypes.windll.ntdll.NtSetSystemInformation(SYSTEM_MEMORY_LIST_INFORMATION, ctypes.byref(comando), ctypes.sizeof(comando))
+    stato = _purge_standby()
     if stato != 0:
         return Esito(Stato.ERRORE, f"NtSetSystemInformation failed (0x{stato & 0xFFFFFFFF:08X})")
-    dopo = memory_status()["free_gb"]
-    nota = f"free memory {prima} GB → {dopo} GB"
-    ctx.scrivi(f"  {nota}")
-    return Esito(Stato.OK, nota)
+    return Esito(Stato.OK, "standby memory emptied")  # how much it was: the check of verify.py reads it before and after
 
 
 def clean_delivery_optimization(ctx) -> Esito:
