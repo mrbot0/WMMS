@@ -293,38 +293,57 @@ class Rounds:
             fuori.update({k: getattr(v, k) for k in ("goal", "benefit", "impact", "consequence", "back", "step")}, avoid=list(v.avoid))
         return fuori
 
-    def view(self) -> dict:
+    @staticmethod
+    def visible(action_id: str, see: Callable[[str], bool]) -> bool:
+        """Whether a person who sees some areas may know about an action of the agents."""
+        a = actions.CATALOG.get(action_id)
+        return see(a.area if a else "")
+
+    def _last(self, see: Callable[[str], bool]) -> Optional[dict]:
+        ultimo = self.ledger.last_round()
+        if ultimo is None or all(map(see, AREAS)):
+            return ultimo
+        s = {k: v for k, v in ultimo["summary"].items() if k not in ("waiting", "postponed")}  # they count everybody's
+        for k in {"done", "failed", "dropped"} & set(s):
+            s[k] = [dict(x, other="") if x.get("other") and not self.visible(x["other"], see) else x for x in s[k] if self.visible(x["action_id"], see)]
+        return dict(ultimo, summary=dict(s, unread={a: t for a, t in (s.get("unread") or {}).items() if see(a)}))
+
+    def view(self, see: Callable[[str], bool] = lambda area: True) -> dict:
+        """What the page shows. `see`: the areas the person may look at; what an agent read or did in the others stays out."""
+        def mie(proposte: List[dict]) -> List[dict]:
+            return [p for p in proposte if self.visible(p["action_id"], see)]
         self.settle()
         d, runs = state.load(self.data_dir), self._runs()
         ordine: Callable[[dict], Any] = lambda c: (playbook.STEPS.index(c.get("step", "tune")), playbook.IMPACTS.index(c.get("impact", "none")), c["action_id"])
-        aperte = sorted((self.card(p) for p in self.ledger.items(("waiting", "postponed", "approved"))), key=ordine)
+        aperte = sorted((self.card(p) for p in mie(self.ledger.items(("waiting", "postponed", "approved")))), key=ordine)
         oggi = datetime.now().date().isoformat()
         fatte = []
-        for p in self.ledger.items(("done", "failed"), 60):
+        for p in mie(self.ledger.items(("done", "failed"), 60)):
             r = runs.get(p["action_id"]) or {}
             fatte.append(dict(self.card(p), run=r if r.get("id") == p["run_id"] else None))
         agenti = []
         for area in AREAS:
-            scansione = self.store.last_scan(self.machine_id, area)
+            scansione, fermo = self.store.last_scan(self.machine_id, area) if see(area) else None, d["stopped"].get(area)
             try:
                 libro = playbook.load(area)
                 numeri, guasto = {"entries": len(libro.entries), "alone": [self._short(a) for a in supervisor.alone(area)]}, ""
             except playbook.PlaybookError as errore:
                 numeri, guasto = {"entries": 0, "alone": []}, str(errore)
             agenti.append(dict(numeri, area=area, title=actions.AREA_TITLES[area], mode=d["modes"][area], score=scansione["score"] if scansione else None,
-                               scanned=scansione["created"] if scansione else None, stopped=d["stopped"].get(area), error=guasto,
+                               scanned=scansione["created"] if scansione else None, stopped=dict(fermo, action=fermo.get("action", "") if see(area) else "") if fermo else None, error=guasto,
                                open=sum(p["area"] == area for p in aperte)))
-        return {"on": d["on"], "running": self.running, "last": self.ledger.last_round(), "admin": self.admin, "preview": self.jobs.preview, "agents": agenti,
+        ora = self.running
+        return {"on": d["on"], "running": dict(ora, action=ora["action"] if self.visible(ora["action"], see) else "") if ora else None, "last": self._last(see), "partial": not all(map(see, AREAS)), "admin": self.admin, "preview": self.jobs.preview, "agents": agenti,
                 "waiting": [p for p in aperte if p["state"] != "postponed"], "postponed": [p for p in aperte if p["state"] == "postponed"],
                 "today": [p for p in fatte if (p["updated"] or "").startswith(oggi)], "recent": [p for p in fatte if not (p["updated"] or "").startswith(oggi)][:15],
-                "refused": [dict(self.card(p), until=p["until"]) for p in self.ledger.refused().values()], "reasons": supervisor.REASONS,
+                "refused": [dict(self.card(p), until=p["until"]) for p in mie(list(self.ledger.refused().values()))], "reasons": supervisor.REASONS,
                 "limits": {"actions": coordinator.MAX_ACTIONS, "minutes": coordinator.MAX_MINUTES, "refused_days": ledger.REFUSED_DAYS, "idle": IDLE_MINUTES}}
 
     @staticmethod
     def _short(action_id: str) -> dict:
         return {"id": action_id, "title": actions.CATALOG[action_id].title}
 
-    def book(self, area: str) -> dict:
+    def book(self, area: str, see: Callable[[str], bool] = lambda area: True) -> dict:
         """The playbook as the console shows it: what the agent knows, what it never proposes, and what the person held back."""
         libro, d = playbook.load(area), state.load(self.data_dir)
         voci = []
@@ -332,6 +351,6 @@ class Rounds:
             c = actions.CATALOG[a]
             voci.append({"action_id": a, "title": c.title, "risk": c.risk, "minutes": c.minutes, "goal": v.goal, "step": v.step, "benefit": v.benefit, "impact": v.impact, "consequence": v.consequence,
                          "avoid": list(v.avoid), "back": v.back, "every_hours": v.every_hours, "checked": a in verify.CHECKS or a in verify.SPACE_FIXES,
-                         "alone": not supervisor.by_nature(a) and v.impact in supervisor.ALONE_IMPACTS, "choice": d["entries"].get(a, "auto"), "worse": a in d["worse"]})
+                         "alone": not supervisor.by_nature(a) and v.impact in supervisor.ALONE_IMPACTS, "choice": d["entries"].get(a, "auto"), "worse": a in d["worse"] and self.visible(a, see)})
         return {"area": area, "title": actions.AREA_TITLES[area], "entries": voci,
                 "unused": [dict(self._short(a), why=t) for a, t in libro.unused.items()]}

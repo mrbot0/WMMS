@@ -4659,6 +4659,7 @@ window.I18N_PAGES = {
 "Why it does not start alone": "Perché non parte da sola",
 "Windows Update is at work.": "Windows Update è al lavoro.",
 "A program is filling the screen.": "Un programma riempie lo schermo.",
+"You see only the areas your role allows.": "Vedi solo le aree che il tuo ruolo permette.",
 "Without administrator rights the agents read and propose, but do nothing alone.": "Senza diritti di amministratore gli agenti leggono e propongono, ma non fanno niente da soli.",
 "You": "Tu",
 "You are in a call.": "Sei in chiamata.",

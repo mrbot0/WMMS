@@ -2,13 +2,18 @@
 AgentAgents is mixed into Agent, HandlerAgents into Handler (api.py); permissions.py merges RULES and PERSONAL."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
-from ..agent import actions
+from ..agent import accounts, actions
 from ..agent.agents import AREAS, playbook, state, supervisor
 from ..agent.agents.observe import conditions
 from ..agent.agents.rounds import AgentsError, Rounds
 from .errors import ApiError
+
+
+def sees(utente: Optional[dict]) -> Callable[[str], bool]:
+    """Which areas a user may look at; everything without accounts. The page of the agents tells nothing about the others."""
+    return lambda area: utente is None or accounts.has(utente, f"view.{area}")
 
 
 class AgentAgents:
@@ -24,10 +29,10 @@ class AgentAgents:
         agente: Any = self
         return self.agents.tick() if state.load(agente.data_dir)["on"] else None
 
-    def agents_waiting(self) -> int:
+    def agents_waiting(self, see: Callable[[str], bool] = lambda area: True) -> int:
         """How many proposals wait for an answer: the number beside the page in the menu."""
         agente: Any = self
-        return len(self.agents.ledger.items(("waiting",))) if state.load(agente.data_dir)["on"] else 0
+        return sum(Rounds.visible(p["action_id"], see) for p in self.agents.ledger.items(("waiting",))) if state.load(agente.data_dir)["on"] else 0
 
     def agents_of_runs(self, runs: List[dict]) -> List[dict]:
         """The runs of History, each one started for an agent with its area, its reason and who said yes."""
@@ -62,7 +67,7 @@ class HandlerAgents:
 
     def agents_get(self, query):
         """The agents, what they are doing, what waits for an answer and what they did"""
-        self._json(200, self.agent.agents.view())
+        self._json(200, self.agent.agents.view(sees(self.user)))
 
     def agents_put(self, query):
         """Turns the agents on or off, says how much each one may do, holds back one action of a playbook"""
@@ -92,7 +97,7 @@ class HandlerAgents:
     def agents_look(self, query):
         """The agents look now, without waiting for the daily round"""
         self._ask(self.agent.agents.start, "manual")
-        self._json(202, self.agent.agents.view())
+        self._json(202, self.agent.agents.view(sees(self.user)))
 
     def agents_stop(self, query):
         """Stops all the agents: nothing else starts, the action already running reaches its end"""
@@ -100,8 +105,16 @@ class HandlerAgents:
         self._note("agents.stop", "")
         self.agents_get(query)
 
+    def _proposal(self, numero: int) -> dict:
+        """A proposal this person may know about: for the others it is as if it were not there."""
+        p = self.agent.agents.ledger.get(numero)
+        if p is None or not Rounds.visible(p["action_id"], sees(self.user)):
+            raise ApiError(404, "Proposal not found.")
+        return p
+
     def agents_proposal(self, query, ident):
         """One proposal, with what is going on now that would make it better to wait"""
+        self._proposal(int(ident))
         p = self._ask(self.agent.agents.open_one, int(ident))
         carta = self.agent.agents.card(p)
         adesso = conditions() if carta.get("avoid") else {}
@@ -110,9 +123,7 @@ class HandlerAgents:
     def agents_answer(self, query, ident, risposta):
         """Yes (the action starts, with the permissions and the rules it always has), no for thirty days, or ask me again"""
         giro, numero, corpo = self.agent.agents, int(ident), self._body()
-        p = giro.ledger.get(numero)
-        if p is None:
-            raise ApiError(404, "Proposal not found.")
+        p = self._proposal(numero)
         if risposta == "approve":
             self._ask(giro.open_one, numero)
             self._check_tools([p["action_id"]], corpo)
@@ -129,7 +140,7 @@ class HandlerAgents:
         """The playbook of an agent: what it knows how to do, what it can cost, what it never proposes"""
         if area not in AREAS:
             raise ApiError(404, f"There is no agent for {actions.AREA_TITLES.get(area, area)}.")
-        self._json(200, self.agent.agents.book(area))
+        self._json(200, self.agent.agents.book(area, sees(self.user)))
 
 
 AGENT_ROUTES = [

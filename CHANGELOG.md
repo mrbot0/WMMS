@@ -21,7 +21,7 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   program on the whole screen, on battery, while Windows Update works and outside the maintenance window.
 - A no lasts thirty days. Taking back what an agent did counts as a no.
 - Roles: who may see the page and who may turn the agents on are two permissions; an agent never does alone what the person
-  who allows it could not run.
+  who allows it could not run. Of an area that the role does not show, the page tells nothing: no proposals, no results.
 - **Shortcut on the desktop** at the end of every installation, also from the folder and with Fix automatically. The setup
   still lets you say no; a shortcut that was deleted does not come back with an update.
 - **Italian**: every reason of a recommendation that carries a figure has its translation, and a test fills in each of them.

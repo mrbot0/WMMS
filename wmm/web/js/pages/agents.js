@@ -50,7 +50,7 @@
       '<div class="segmented" role="radiogroup" aria-label="' + esc(area(a.area)) + '">' + MODES.map(function (m) {
         return '<button type="button" role="radio" aria-checked="' + (a.mode === m[0]) + '" data-mode="' + m[0] + '" data-area="' + a.area + '"' + (locked || a.error ? " disabled" : "") + ">" + m[1] + "</button>"; }).join("") + "</div>" +
       UI.button("What it knows", 'data-book="' + a.area + '"', "btn-sm btn-ghost", "playbooks") +
-      (stop ? note("warning", "alert", "<strong>It stopped by itself after two bad results.</strong> <span>The last one:</span> <span>" + esc((App.action(stop.action) || { title: stop.action }).title) + "</span>. " +
+      (stop ? note("warning", "alert", "<strong>It stopped by itself after two bad results.</strong> " + (stop.action ? "<span>The last one:</span> <span>" + esc((App.action(stop.action) || { title: stop.action }).title) + "</span>. " : "") +
         (locked ? "" : UI.button("Start it again", 'data-again="' + a.area + '"', "btn-sm"))) : "") + "</li>";
   }
 
@@ -80,6 +80,7 @@
     var s = (v.last && v.last.summary) || {}, unread = Object.keys(s.unread || {});
     return (v.preview ? note("info", "info", "<span>Preview mode: the agents only pretend, and nothing on this PC changes.</span>") : v.admin ? "" :
         note("info", "shield", "<span>Without administrator rights the agents read and propose, but do nothing alone.</span>")) +
+      (v.partial ? note("info", "lock", "<span>You see only the areas your role allows.</span>") : "") +
       (s.error ? note("error", "alert", "<strong>The last look did not end well.</strong> " + raw(s.error)) : "") +
       (unread.length ? note("warning", "alert", "<strong>Not everything could be read</strong>, <span>so what was proposed before stays.</span>" + unread.map(function (a) { return "<br><span>" + esc(area(a)) + "</span>: " + raw(s.unread[a]); }).join("")) : "");
   }
