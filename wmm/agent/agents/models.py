@@ -23,7 +23,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
-from .. import appsettings, notify, securestore
+from .. import appsettings, inventory, notify, securestore
 from .roster import TEAM
 from .scrub import scrub
 
@@ -33,6 +33,7 @@ DAILY_LIMIT = 200           # requests a day to services, unless the person chan
 LOCAL_SECONDS, SERVICE_SECONDS, FIND_SECONDS = 240, 120, 1.5
 MAX_ANSWER = 2 * 1024 * 1024
 MAX_TOKENS, CLAUDE_TOKENS = 3000, 16000  # Claude counts its thinking too
+CONTEXT, CONTEXT_SMALL = 16384, 8192     # tokens; the small one with less than 16 GB of memory
 CACHE_SECONDS = 600
 KEY = re.compile(r"[\x21-\x7e]{8,400}")
 NOT_CHAT = re.compile(r"(?i)embed|rerank|whisper|tts|dall-e|image|moderation|transcri|realtime|audio|speech|veo|imagen|sora|clip\b|bge-|guard")
@@ -395,9 +396,9 @@ def complete(data_dir: Path, scelta: str, system: str, messages: Sequence[dict])
         corpo["max_completion_tokens" if chi == "openai" else "max_tokens"] = MAX_TOKENS
         if dove != "service":
             corpo["temperature"] = 0.2  # some services refuse it
-        r = _ask(chi, url + "/chat/completions", _key(data_dir, d, chi), secondi, dove, corpo)
+        r = _ollama(url, corpo, secondi) if chi == "ollama" else _ask(chi, url + "/chat/completions", _key(data_dir, d, chi), secondi, dove, corpo)
         scelte = r.get("choices")
-        messaggio = scelte[0].get("message") if isinstance(scelte, list) and scelte and isinstance(scelte[0], dict) else None
+        messaggio = scelte[0].get("message") if isinstance(scelte, list) and scelte and isinstance(scelte[0], dict) else r.get("message")
         testo = str((messaggio or {}).get("content") or "") if isinstance(messaggio, dict) else ""
     # What a model thinks aloud before the answer is not the answer.
     testo = re.sub(r"(?s)<think(?:ing)?>.*?</think(?:ing)?>", "", testo)
@@ -405,6 +406,24 @@ def complete(data_dir: Path, scelta: str, system: str, messages: Sequence[dict])
     if not testo:
         raise ModelError("The model gave an empty answer.")
     return testo
+
+
+def _ollama(url: str, corpo: dict, secondi: float) -> dict:
+    """In its own dialect Ollama takes the length of the context, which in the one of OpenAI stays 4096 tokens: the instructions of an agent,
+    what it read and the answer do not fit, and the beginning is lost without a word."""
+    nativo = {k: corpo[k] for k in ("model", "messages", "stream")}
+    nativo["options"] = {"num_ctx": context(), "num_predict": corpo["max_tokens"], "temperature": corpo["temperature"]}
+    try:
+        return _ask("ollama", re.sub(r"/v1$", "", url) + "/api/chat", "", secondi, "pc", nativo)
+    except ModelError as e:
+        if e.code != 404:
+            raise
+        return _ask("ollama", url + "/chat/completions", "", secondi, "pc", corpo)  # something else that answers at its address
+
+
+def context() -> int:
+    """Tokens a model of Ollama keeps in mind. Always the same on one PC: at every change Ollama loads the model again."""
+    return CONTEXT if inventory.memory_status()["total_gb"] >= 15 else CONTEXT_SMALL
 
 
 def try_it(data_dir: Path, scelta: str) -> dict:
@@ -416,6 +435,10 @@ def try_it(data_dir: Path, scelta: str) -> dict:
     return {"seconds": round(time.time() - da, 1), "understood": capito}
 
 
-def forget_secrets() -> None:  # for the tests: nothing is kept between one folder and another
+def forget_lists() -> None:
+    """The lists of the servers are asked for again: after a download, and between a test and another."""
     _CACHE.clear()
     _REMOTE.clear()
+
+
+forget_secrets = forget_lists

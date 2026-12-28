@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, List, Optional
 
 from ..agent import accounts, actions
-from ..agent.agents import chat, models
+from ..agent.agents import chat, models, pool
 from ..agent.agents.roster import TEAM
 from .errors import ApiError
 from .routes227 import sees
@@ -28,6 +28,11 @@ class AgentTeam:
     def chats(self) -> chat.Chats:
         agente: Any = self
         return agente._part("agent_chats", lambda: chat.Chats(agente.agents, agente._assistant_report, agente.agents_person, agente.agents_did))
+
+    @property
+    def pulls(self) -> pool.Pulls:
+        agente: Any = self
+        return agente._part("agent_pulls", lambda: pool.Pulls(agente.data_dir, agente.preview))
 
     def agents_person(self, ident: str) -> Optional[chat.Rights]:
         """What a person may do now: a task is done with the rights of today, or not at all when they could not use the agents."""
@@ -133,7 +138,7 @@ class HandlerTeam:
     def agents_models(self, query):
         """The models found on this PC and those of the services with a key, and which one each agent uses"""
         dati = models.view(self.agent.data_dir, "again" in query and self._manages())  # each look asks the services too
-        dati["mine"] = self._manages()
+        dati["mine"], dati["pool"] = self._manages(), pool.view(self.agent.pulls, dati["servers"])
         self._json(200, dati)
 
     def _model(self, fai, *argomenti):
@@ -156,6 +161,25 @@ class HandlerTeam:
         scelta = self._body().get("model")
         self._json(200, self._model(models.try_it, scelta if isinstance(scelta, str) else ""))
 
+    def agents_pull(self, query):
+        """How the download of a model is going"""
+        self._json(200, {"pull": self.agent.pulls.state()})
+
+    def agents_pull_start(self, query):
+        """Downloads one of the recommended models with Ollama; only those of the list"""
+        scelto = self._body().get("model")
+        try:
+            stato = self.agent.pulls.start(scelto if isinstance(scelto, str) else "")
+        except models.ModelError as errore:
+            raise ApiError(409, str(errore)) from None
+        self._note("agents.models.pull", stato["model"])
+        self._json(202, {"pull": stato})
+
+    def agents_pull_stop(self, query):
+        """Stops the download; started again, it goes on from where it was"""
+        self.agent.pulls.stop()
+        self._json(202, {"pull": self.agent.pulls.state()})
+
 
 _T = r"([a-z]{2,20})"
 TEAM_ROUTES = [
@@ -163,8 +187,10 @@ TEAM_ROUTES = [
     ("POST", rf"/agents/talks/{_T}/stop", HandlerTeam.agents_hush), ("DELETE", rf"/agents/talks/{_T}", HandlerTeam.agents_forget),
     ("GET", r"/agents/notes", HandlerTeam.agents_notes), ("DELETE", r"/agents/notes/(\d{1,9})", HandlerTeam.agents_note_delete), ("DELETE", r"/agents/tasks/(\d{1,9})", HandlerTeam.agents_task_delete),
     ("GET", r"/agents/models", HandlerTeam.agents_models), ("PUT", r"/agents/models", HandlerTeam.agents_models_put), ("POST", r"/agents/models/try", HandlerTeam.agents_models_try),
+    ("GET", r"/agents/models/pull", HandlerTeam.agents_pull), ("POST", r"/agents/models/pull", HandlerTeam.agents_pull_start), ("POST", r"/agents/models/pull/stop", HandlerTeam.agents_pull_stop),
 ]
 _V = "view.agents"
 RULES = {"agents_talks": _V, "agents_talk": _V, "agents_say": _V, "agents_hush": _V, "agents_forget": _V, "agents_notes": _V, "agents_note_delete": _V, "agents_task_delete": _V,
-         "agents_models": _V, "agents_models_put": (_V, "agents.manage"), "agents_models_try": (_V, "agents.manage")}
+         "agents_models": _V, "agents_models_put": (_V, "agents.manage"), "agents_models_try": (_V, "agents.manage"),
+         "agents_pull": _V, "agents_pull_start": (_V, "agents.manage"), "agents_pull_stop": (_V, "agents.manage")}
 PERSONAL = {"agents_talks", "agents_talk", "agents_notes", "agents_models"}

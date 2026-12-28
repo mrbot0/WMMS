@@ -48,18 +48,48 @@ Se in azienda gli account sono attivi, accedi con il tuo nome utente e la passwo
 
 ## Gli agenti
 
-La pagina **Agenti** (Panoramica) ha un agente per ogni area: per ora Archiviazione, Rete e Sicurezza. Sono spenti finché non premi
-**Attiva gli agenti…**. Per ognuno scegli:
+La pagina **Agenti** (Panoramica) ha una squadra di venti agenti, ognuno con un nome e la sua parte del PC: Vesta per lo spazio, Lindo per
+la pulizia, Scudo per l'antivirus e così via. Sono spenti finché non premi **Attiva gli agenti…**. Per ognuno scegli:
 
 | Scelta | Che cosa succede |
 |---|---|
 | **Spento** | Non guarda e non propone niente. |
 | **Propone** | Guarda la sua area una volta al giorno e ti dice che cosa farebbe. Non cambia niente finché non rispondi. |
-| **Fa le cose sicure** | In più fa da solo le azioni dell'elenco che vedi prima di accettare. |
+| **Cose sicure** | In più fa da solo le azioni che non ti tolgono niente, come i vecchi rapporti di errore o l'aggiornamento dell'antivirus. |
+| **Annullabili** | In più cambia da solo le impostazioni che può riportare esattamente com'erano, e svuota le cache che i programmi ricreano. |
+
+Prima di accettare vedi sempre l'elenco delle azioni. Se il controllo dice che una modifica non è servita, l'agente la annulla da solo.
 
 Ogni proposta dice perché, che cosa ci guadagni, che cosa puoi notare e come tornare indietro. Rispondi **Fallo** o **No**: un no vale
 trenta giorni. Aggiornamenti, servizi, programmi di altri e tutto quello che non si può annullare ti vengono sempre chiesti. **Ferma
 tutti** è sempre in alto nella pagina. Con **Che cosa sa** leggi il playbook dell'agente e puoi trattenere una singola azione.
+
+### Il registro
+
+Nella scheda **Registro** trovi tutto quello che gli agenti hanno fatto: quando, perché, chi l'ha deciso, com'era prima e com'è dopo, e che
+cosa ha portato. **Riporta com'era** annulla una singola azione, **Annulla tutto il giro** tutte quelle di un giro. I file tolti da una pulizia
+non tornano. Con **Scarica la tabella** porti tutto in Excel.
+
+### Parlare con gli agenti, e i modelli
+
+Puoi scrivere a un agente o a tutta la squadra: per chiedere qualcosa, far controllare, dare un ordine o un compito per ogni settimana.
+
+Gli agenti funzionano anche senza un modello di intelligenza artificiale. Se vuoi risposte più libere, nella scheda **Modelli**:
+
+1. installa [Ollama](https://ollama.com/download), un programma gratuito, e aprilo (serve Windows 10 22H2 o più recente);
+2. premi **Guarda di nuovo**: la pagina segna il modello consigliato per la memoria di questo PC;
+3. premi **Scarica** e, alla fine, **Usa questo modello**.
+
+| Memoria del PC | Modelli consigliati | Da scaricare |
+|---|---|---|
+| 8 GB | Granite 4.2 3B, Qwen 3.5 4B | 2,2 e 3,3 GB |
+| 16 GB | Granite 4.2 8B, Ministral 3 8B, Qwen 3.5 9B | da 5,3 a 6,6 GB |
+| 24 GB | Gemma 4 12B, Ministral 3 14B | 8,0 e 9,1 GB |
+| 32 GB | gpt-oss 20B | 13,8 GB |
+
+Con una scheda grafica che contiene tutto il modello le risposte arrivano in pochi secondi; senza, anche in qualche minuto. Il modello gira
+sul tuo PC e niente di quello che scrivi esce. In alternativa puoi usare la chiave di un servizio, come Claude o OpenAI: prima di mandare
+qualcosa, gli agenti tolgono nomi, cartelle, indirizzi e chiavi.
 
 ## Avvisi
 

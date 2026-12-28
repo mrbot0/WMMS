@@ -428,13 +428,18 @@ class Chat(test_v227.Round):
     def setUp(self):
         super().setUp()
         self.reports, self.searched, self.found, self.allowed = [], [], [FOUND], lambda a: True
-        for p in (mock.patch.object(research, "search", side_effect=self.search), mock.patch.object(chat.Chats, "needed", return_value=False)):
+        for p in (mock.patch.object(research, "search", side_effect=self.search), mock.patch.object(chat.observe, "read_checks", side_effect=lambda ids: dict.fromkeys(ids, True))):
             p.start()
             self.addCleanup(p.stop)
         self.chats = chat.Chats(self.rounds, self.report, lambda p: None if p == "gone" else chat.Rights(lambda a: True), lambda *cosa: self.audited.append(cosa))
         self.audited = []
         self.rounds.doubt, self.rounds.after = self.chats.doubt, self.chats.clear_up
         self.dirty["performance"] = {}
+
+    def run_sync(self, ids, origin, confirmed):
+        self.assertEqual(confirmed, any(actions.CATALOG[a].risk != "safe" for a in ids))
+        self.ran += ids
+        return test_v227.fake_run(self.jobs, ids, origin, self.results)
 
     def report(self, ident):
         self.reports.append(ident)
@@ -552,6 +557,16 @@ class Chat(test_v227.Round):
         appsettings.save(self.rounds.data_dir, {"require_reason": False})
         self.ask("Pulisci i file temporanei", "cleanup", rights=chat.Rights(lambda a: True, who="anna"))
         self.assertEqual((self.ran, self.audited), (["cleanup.temp"], [("anna", "cleanup.temp")]))
+
+    def test_an_order_does_not_change_alone_what_is_fine(self):
+        """2.30: in the chat nobody has compared the PC with the playbook: a setting is read right before."""
+        self.on(access="reversible")
+        r = self.ask("Attiva il firewall", "access")
+        carta = self.chats.view("local", "access")["cards"][str(r["cards"][0])]
+        self.assertEqual((self.ran, carta["action_id"], carta["state"], carta["held"]), ([], "security.firewall_on", "waiting", ["not_wrong"]))
+        with mock.patch.object(chat.observe, "read_checks", side_effect=lambda ids: dict.fromkeys(ids, False)), mock.patch.object(test_v227.rounds.exact, "ready", return_value=True):
+            self.ask("Attiva il firewall", "access")
+        self.assertEqual(self.ran, ["security.firewall_on"])
 
     def test_a_long_check_is_not_for_a_conversation(self):
         r = self.ask("Verifica i file di sistema", "repair")
@@ -878,7 +893,7 @@ class Api(unittest.TestCase):
         self.call("DELETE", f"/notes/{sua}", **chi["anna"])
         self.call("DELETE", f"/notes/{comune}", **chi["boss"])
         self.call("DELETE", f"/tasks/{compito}", **chi["boss"])
-        with mock.patch.object(models, "view", return_value={}) as vista:
+        with mock.patch.object(models, "view", side_effect=lambda *a: {"servers": []}) as vista:
             self.call("GET", "/models?again=1", **chi["anna"])
             self.call("GET", "/models?again=1", **chi["boss"])
         self.assertEqual([c.args[1] for c in vista.call_args_list], [False, True])  # each look asks the services too
@@ -912,7 +927,7 @@ class Api(unittest.TestCase):
         self.call("POST", "/models/try", {"model": 5}, 400)
 
     def test_every_route_has_its_rule(self):
-        for nome in ("agents_talks", "agents_talk", "agents_say", "agents_hush", "agents_forget", "agents_notes", "agents_note_delete", "agents_task_delete", "agents_models", "agents_models_put", "agents_models_try"):
+        for nome in ("agents_talks", "agents_talk", "agents_say", "agents_hush", "agents_forget", "agents_notes", "agents_note_delete", "agents_task_delete", "agents_models", "agents_models_put", "agents_models_try", "agents_pull", "agents_pull_start", "agents_pull_stop"):
             self.assertIn("view.agents", permissions.RULES[nome], nome)
         self.assertIn("agents_talk", permissions.PERSONAL)
         self.assertIn("agents.manage", permissions.RULES["agents_models_put"])

@@ -19,6 +19,7 @@ from .playbook import FACTS, TESTS, Book, Entry
 
 TRIED_HOURS = 72        # a repair done before counts as the first step for this long
 UPDATE_MINUTES = 10     # files of Windows Update written since: it is downloading or installing
+CHECKS_TOGETHER = 6     # PowerShell processes open at the same time for the checks
 NEVER = 100_000         # days, for "it was never done"
 INSTALLERS = {"tiworker.exe", "trustedinstaller.exe"}
 SERVICING = r"%SystemRoot%\SoftwareDistribution\Download"
@@ -36,6 +37,11 @@ GPU_INSTALLERS = (r"%SystemDrive%\NVIDIA", r"%SystemDrive%\AMD")
 STUCK_PRINT_HOURS = 1
 IE_CACHE = (r"%LOCALAPPDATA%\Microsoft\Windows\INetCache\IE", r"%LOCALAPPDATA%\Microsoft\Windows\INetCache\Low\IE")
 MB = 1024 ** 2
+MEASURE_SECONDS = 8     # for the size of one kind of files: hundreds of thousands of small ones take minutes on a cold disk
+
+
+class AtLeast(int):
+    """A size counted only in part, because the time was over: there is that much, and more."""
 
 
 @dataclass(frozen=True)
@@ -51,8 +57,15 @@ class Proposal:
 # ---------- facts ----------
 
 def _megabytes(cartelle: Iterable[Tuple[str, Optional[str]]], older_than: Optional[float] = None) -> int:
-    from ..tools import wipe
-    return round(wipe([(os.path.expandvars(c), p) for c, p in cartelle], preview=True, older_than=older_than)[0] / MB)
+    from ..tools import _files
+    fine, totale = time.monotonic() + MEASURE_SECONDS, 0
+    for cartella, modello in cartelle:
+        dove = os.path.expandvars(cartella)
+        for _, peso in _files(dove, modello, older_than, ()) if os.path.isdir(dove) else ():
+            totale += peso
+            if time.monotonic() > fine:
+                return AtLeast(round(totale / MB))
+    return round(totale / MB)
 
 
 def measure(area: str) -> dict:
@@ -73,6 +86,8 @@ def measure(area: str) -> dict:
         return {nome: _megabytes([(c, None) for c in cartelle]) for nome, cartelle in (
             ("crash_dumps_mb", tools.USER_CRASH_DUMPS), ("gpu_installers_mb", GPU_INSTALLERS), ("dev_cache_mb", tools.DEV_CACHES), ("chat_cache_mb", tools.CHAT_MUSIC_CACHES),
             ("launcher_cache_mb", tools.GAME_LAUNCHER_CACHES), ("editor_cache_mb", tools.EDITOR_CACHES), ("teams_cache_mb", tools.TEAMS_CACHES))}
+    if area == "integrity":
+        return {"drive_state": verify.read(verify.DRIVE_STATE)}
     if area == "services":
         return {"old_print_jobs": _old_print_jobs()}
     if area == "performance":
@@ -121,7 +136,9 @@ def _cleanup(data: dict, extra: dict, admin: bool) -> dict:
 def _integrity(data: dict, extra: dict, admin: bool) -> dict:
     guai, ultimo = data.get("stability") or {}, (data.get("checks") or {}).get("integrity.disk_scan") or {}
     # Without administrator rights the check cannot run at all, and ends with an error too.
-    return {"disk_errors": guai.get("disk_errors"), "hardware_errors": guai.get("whea"), "disk_check_failed": ultimo.get("status") == "error" if admin and ultimo else None}
+    fallito, segnato = ultimo.get("status") == "error" if admin and ultimo else None, str(extra.get("drive_state") or "")
+    da_riparare = True if fallito or "Fix Needed" in segnato or "Repair Needed" in segnato else False if segnato == "OK" else fallito
+    return {"disk_errors": guai.get("disk_errors"), "hardware_errors": guai.get("whea"), "disk_to_repair": da_riparare}
 
 
 def _services(data: dict, extra: dict, admin: bool) -> dict:
@@ -162,7 +179,7 @@ def _security(data: dict, extra: dict, admin: bool) -> dict:
 def figure(nome: str, valore: Any) -> str:
     """A fact as it is written in a reason."""
     if nome.endswith("_mb"):
-        return f"{valore / 1024:.1f} GB" if valore >= 1024 else f"{valore} MB"
+        return ("> " if isinstance(valore, AtLeast) else "") + (f"{valore / 1024:.1f} GB" if valore >= 1024 else f"{valore} MB")
     if nome.endswith("_gb"):
         return f"{valore} GB"
     return f"{valore}%" if nome.endswith("_percent") else str(valore)
@@ -176,12 +193,14 @@ def read_checks(ids: Iterable[str], reader: Optional[Callable[[verify.Check], Op
     if not da_leggere:
         return {}
     leggi = reader or verify.read
+    domande = {verify.CHECKS[a].script: verify.CHECKS[a] for a in da_leggere}  # different fixes can ask the same thing
+    with ThreadPoolExecutor(CHECKS_TOGETHER) as gruppo:
+        risposte = dict(zip(domande, gruppo.map(leggi, domande.values())))
 
     def uno(a: str) -> Optional[bool]:
-        valore, ok = leggi(verify.CHECKS[a]), verify.CHECKS[a].ok
+        valore, ok = risposte[verify.CHECKS[a].script], verify.CHECKS[a].ok
         return None if valore is None or valore.strip() in UNREADABLE or ok is None else bool(ok(valore))
-    with ThreadPoolExecutor(4) as gruppo:
-        return dict(zip(da_leggere, gruppo.map(uno, da_leggere)))
+    return {a: uno(a) for a in da_leggere}
 
 
 # ---------- this moment ----------
@@ -298,11 +317,12 @@ def ran_since(runs: Dict[str, dict], action_id: str, ore: float, adesso: datetim
 
 
 def proposals(book: Book, fatti: dict, advice: Dict[str, str], checks: Dict[str, Optional[bool]], runs: Dict[str, dict], adesso: datetime,
-              personal: bool = True) -> List[Proposal]:
-    """The entries whose conditions are all true. `advice` is {recommendation: reason}; `runs` the last run of each fix."""
+              personal: bool = True, rest: Optional[Dict[str, int]] = None) -> List[Proposal]:
+    """The entries whose conditions are all true. `advice` is {recommendation: reason}; `runs` the last run of each fix; `rest` how many
+    times longer than its playbook says an action waits, because it brought nothing."""
     fuori = []
     for a, voce in book.entries.items():
-        if (a in PERSONAL and not personal) or ran_since(runs, a, voce.every_hours, adesso):
+        if (a in PERSONAL and not personal) or ran_since(runs, a, voce.every_hours * (rest or {}).get(a, 1), adesso):
             continue
         if not all(_true(c, a, fatti, advice, checks, runs, adesso) for c in voce.when):
             continue

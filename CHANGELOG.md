@@ -3,6 +3,32 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.30.0 — 2026-12-28
+
+**The agents do more by themselves, write it down and can put it back.**
+
+- **A new choice, *Reversible***: besides the 14 safe actions an agent does alone 29 more: settings whose value is written down before
+  the change, and caches that the programs make again. Updates, services, programs of others, what cannot be put back, what sends
+  something to another company and the settings of a company PC always ask. Agents that were already on keep their choice.
+- **A protection is never lowered**: right before a setting is changed alone its check is read again, in a round and in the chat; when nothing
+  says that it is needed, a person decides. *Controlled folder access (audit)*, *Turn on SmartScreen* and *Reduce diagnostic data* leave a
+  stricter value as it is, whoever starts them.
+- **Agents › Register** (`GET /api/v1/agents/register`, also as CSV): when, who, why, who decided, before and after, what it brought.
+  *Put it back* for one action, `POST /agents/rounds/<id>/undo` for a whole round. What is taken back is not proposed for thirty days.
+- **The orchestrator** reads three areas at a time and all the checks together, orders the plan by what each action really brought on
+  this PC, drops opposites, looks at the conditions again before each action, puts back what did not help, stops after two bad results,
+  reads again the areas it changed, and tries later what had to wait. At most 12 actions in 20 minutes for the whole round.
+- **`wmm/agent/exact.py`**: exact undo for Defender, firewall profiles, TCP auto-tuning and DNS of every adapter. When the way back cannot
+  be read, no agent starts the change alone. After an undo the values are read again: what Windows did not take back is an error.
+- **Recommended models** (`wmm/agent/agents/pool.py`): eight models with size, memory and licence, downloaded through Ollama from
+  Agents › Models, with progress and stop. Only the ones of the list; a stopped download goes on from where it was.
+- The answers in the chat make their checks together instead of one after the other.
+- `API.download` carries the key for the reads that want it: the register could not be downloaded without accounts.
+- **README, user guide and administrator manual**: the agents, their requirements, the recommended models; obsolete parts removed. A test
+  compares the numbers of the README with the program.
+- Tests: `tests/test_v230.py`, `tests/e2e/agents_check.js`, and on GitHub `tests/setup/try_agents.py` turns the firewall and the TCP tuning
+  back on alone and puts the whole round back.
+
 ## 2.29.0 — 2026-12-28
 
 **The program can be removed, whatever put it on the PC.**

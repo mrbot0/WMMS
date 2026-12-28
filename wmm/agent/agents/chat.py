@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from .. import actions, appsettings, verify
 from ..jobs import RunInProgress
 from ..store import Store
-from . import models, playbook, research, state, supervisor, talk, words
+from . import models, observe, playbook, research, state, supervisor, talk, words
 from .observe import Proposal
 from .roster import TEAM
 from .rounds import AgentsError, Reading, Rounds
@@ -183,7 +183,7 @@ class Turn:
         if numero not in self.cards:
             self.cards.append(numero)
         if not motivi and self.rounds.ledger.get(numero)["state"] in ("waiting", "postponed"):  # type: ignore[index]
-            self.rounds._alone(p, numero, {"done": [], "failed": []})
+            self.rounds._alone(p, numero, {"done": [], "failed": []}, seen=p in self.found)
             self.chats.audit(self.rights.who, a.id)
         r = self.rounds.ledger.get(numero) or {}
         self.did("do", a.title, r.get("state") != "failed")
@@ -399,7 +399,8 @@ class Turn:
         if not prove:
             return []
         self.now("check", "")
-        return [a for a in prove if self.chats.needed(a)]
+        sane = observe.read_checks(prove)  # together, like in a round (2.30): one at a time this was the longest part of an answer
+        return [a for a in prove if sane.get(a) is False]
 
     def _look_up(self, domanda: str, english: str = "") -> bool:
         """The notes, then the internet: True when something was said."""
@@ -539,12 +540,6 @@ class Chats:
             return 0
         lingua = appsettings.load(self.rounds.data_dir)["default_user_lang"]
         return research.retry(self.rounds.data_dir, self.notes, "it" if lingua == "it" else "en", again=origin == "daily")
-
-    @staticmethod
-    def needed(action_id: str) -> bool:
-        c = verify.CHECKS[action_id]
-        letto = verify.read(c)
-        return letto is not None and c.ok is not None and not c.ok(letto)
 
     def memory(self, person: str, where: str) -> List[dict]:
         """The last messages, for a model: who asked and what was answered."""

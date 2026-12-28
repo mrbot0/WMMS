@@ -1,12 +1,13 @@
 # Windows Maintenance Manager — Manuale dell'amministratore
 
-Versione 2.12. Questo manuale spiega come installare l'app in azienda, accendere gli account e i ruoli, collegare l'accesso aziendale (Microsoft Entra ID o Active Directory), usare il server centrale (anche con più clienti) e spostarlo su un altro PC.
+Versione 2.30. Questo manuale spiega come installare l'app in azienda, accendere gli account e i ruoli, collegare l'accesso aziendale (Microsoft Entra ID o Active Directory), usare il server centrale (anche con più clienti) e spostarlo su un altro PC.
 
 ## 1. Requisiti
 
 - Windows 10 o 11, 64 bit.
-- Python 3.12 installato **per tutti gli utenti** (installer di python.org, opzione "Install for all users"). L'MSI lo cerca in `HKLM\SOFTWARE\Python\PythonCore\3.12`.
-- Per le pianificazioni e l'agente in background: l'app installata in `C:\Program Files\Windows Maintenance Manager` (lo fa l'MSI o `wmm.py --install`).
+- Python 3.9 o più recente, installato **per tutti gli utenti**. Il setup e `start_wmm.bat` lo installano da soli se manca. **L'MSI invece vuole Python 3.12** già installato (installer di python.org, opzione "Install for all users") e lo cerca in `HKLM\SOFTWARE\Python\PythonCore\3.12`.
+- Per le pianificazioni e l'agente in background: l'app installata in Program Files. Il setup, `start_wmm.bat` e `wmm.py --install` usano la cartella `WindowsMaintenanceManager`, l'MSI `Windows Maintenance Manager`.
+- Per gli agenti non serve altro: un modello di intelligenza artificiale è facoltativo (vedi il capitolo 13).
 
 ## 2. Installazione
 
@@ -21,7 +22,7 @@ Ogni release su GitHub contiene `WindowsMaintenanceManager-<versione>.msi`. È c
 Installazione silenziosa:
 
 ```
-msiexec /i WindowsMaintenanceManager-2.12.0.msi /qn CONFIG="\\server\share\wmm-config.json" BACKGROUND=1
+msiexec /i WindowsMaintenanceManager-<versione>.msi /qn CONFIG="\\server\share\wmm-config.json" BACKGROUND=1
 ```
 
 | Proprietà | Significato |
@@ -49,7 +50,7 @@ Si disinstalla da **Impostazioni › Questo agente › Disinstalla** (serve il r
 |---|---|
 | Programma, collegamenti, console aperte | Le modifiche fatte a Windows: prima si annullano da Cronologia quelle che non si vogliono tenere |
 | Pianificazioni e agente in background | Cronologia, impostazioni e backup (`dati\`), a meno che non si chieda di eliminarli |
-| Regole del firewall e file trappola | Python e i programmi lasciati senza internet (si ridà da Rete › Programmi) |
+| Regole del firewall e file trappola | Python, Ollama con i suoi modelli e i programmi lasciati senza internet (si ridà da Rete › Programmi) |
 
 Senza domande, per gli script e per Intune:
 
@@ -216,9 +217,51 @@ nella cartella `<destinazione>\<nome del PC>\<nome del backup>`:
 
 | Cosa | Dove |
 |---|---|
-| Cronologia, pianificazioni | `dati\wmm.db` |
+| Cronologia con i valori cambiati, pianificazioni, giri, conversazioni e appunti degli agenti | `dati\wmm.db` |
+| Scelte fatte per gli agenti | `dati\agents.json` |
 | Utenti, ruoli, sessioni, registro di controllo, token, approvazioni | `dati\accounts.db` |
 | Server centrale | `dati\central.db`, `dati\tls\` (solo amministratori) |
 | PC iscritto al server | `dati\central_client.json` (segreto cifrato DPAPI) |
 | Copie prima delle migrazioni | `dati\db-backups\` |
 | Impostazioni | `dati\app_settings.json`; accesso aziendale, integrazioni e server centrale in `dati\integrations.json` |
+
+## 13. Gli agenti
+
+Venti agenti guardano ognuno la sua parte del PC. Sono spenti finché qualcuno non li attiva in **Agenti** (Panoramica).
+
+### 13.1 Che cosa fanno da soli
+
+| Scelta | Che cosa parte senza un sì |
+|---|---|
+| Spento, Propone | niente |
+| Cose sicure | 14 azioni che non tolgono niente a chi usa il PC |
+| Annullabili | altre 29: impostazioni di cui viene scritto il valore prima di cambiarlo, e cache che i programmi ricreano |
+
+- Chiedono sempre: aggiornamenti, servizi, programmi di altri, quello che non si può annullare e quello che manda dati a un'altra azienda.
+- Su un PC aziendale chiedono sempre anche le impostazioni: le decide l'azienda.
+- Valgono le regole delle esecuzioni (motivo, approvazioni, finestra di manutenzione). Prima di ogni modifica che non è sicura serve un punto di ripristino: se non si può creare, l'azione non parte.
+- Un giro fa al massimo 12 azioni in 20 minuti. Non parte niente durante una chiamata, con un programma a schermo intero, a batteria o mentre lavora Windows Update.
+
+### 13.2 Permessi
+
+| Permesso | Che cosa permette |
+|---|---|
+| `view.agents` | aprire la pagina e parlare con gli agenti; ognuno vede solo le aree del suo ruolo |
+| `agents.manage` | attivarli, scegliere che cosa fanno da soli, scegliere e scaricare i modelli |
+| `scan.run` | farli guardare adesso |
+| `history.undo` | annullare un'azione o tutto un giro dal Registro |
+
+Un agente non fa mai da solo quello che chi lo ha autorizzato non potrebbe avviare. Il **Registro** dice chi ha deciso ogni azione, com'era prima e com'è dopo; si scarica in CSV. Le scelte e gli annullamenti finiscono anche nel registro di controllo.
+
+### 13.3 Modelli
+
+| Serve | Dettagli |
+|---|---|
+| Niente | gli agenti lavorano con i loro playbook, senza modello e senza internet |
+| Un modello sul PC | Ollama (Windows 10 22H2 o più recente, senza diritti di amministratore) oppure LM Studio, llama.cpp, LocalAI, Jan, GPT4All, già aperti |
+| Spazio | circa 4 GB per Ollama, più il modello: da 2,2 a 13,8 GB. La cartella è `%USERPROFILE%\.ollama\models`, oppure quella scritta in `OLLAMA_MODELS` |
+| Memoria | almeno 8 GB; 16 GB per i modelli da 8-9 miliardi di parametri, 24 o 32 GB per i più grandi |
+| Scheda grafica | facoltativa; se contiene tutto il modello, le risposte arrivano in pochi secondi. Con NVIDIA serve il driver 551.61 o più recente |
+| Un servizio esterno | la chiave di Claude, OpenAI, Gemini, Mistral, Groq o OpenRouter, o l'indirizzo di un server compatibile con OpenAI. Nomi, cartelle, indirizzi e chiavi vengono tolti prima dell'invio; il limite è di 200 richieste al giorno, modificabile |
+
+Dalla pagina si scaricano solo gli otto modelli dell'elenco, tutti con licenza Apache 2.0. Per i dubbi gli agenti cercano su Microsoft Learn e Super User: si spegne in Impostazioni › Connessioni e console. La modalità offline spegne le ricerche, i servizi esterni e i download.

@@ -29,6 +29,6 @@
  "wmm/agent/watch.py": 1,
  "wmm/sandbox.py": 4,
  "wmm/server/accounts_api.py": 8,
- "wmm/server/api.py": 9,
+ "wmm/server/api.py": 8,
  "wmm/server/features.py": 58
 }

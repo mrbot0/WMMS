@@ -162,7 +162,10 @@ class HandlerFeatures:
 
     def run_undo_post(self, query, run_id):
         self._may_undo(int(run_id))
-        self._json(200, self.agent.undo_run(int(run_id)))
+        esito = self.agent.undo_run(int(run_id))
+        if esito["restored"] and not esito.get("preview"):
+            self.agent.agents.ledger.taken_back(int(run_id), (self.user or {}).get("username", "local"))  # only if it was of an agent
+        self._json(200, esito)
 
     def wifi_history_get(self, query):
         self._json(200, self.agent.wifi_history())

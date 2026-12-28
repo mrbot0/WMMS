@@ -106,7 +106,7 @@ def _agents_2_28(db: sqlite3.Connection) -> None:
         db.execute("UPDATE agent_proposals SET agent = ? WHERE action_id = ?", (playbook.owner(azione), azione))
 
 
-MIGRATIONS = [migrations.add_column("schedules", "delay", "INTEGER NOT NULL DEFAULT 0")] + [migrations.add_column("runs", n, t) for n, t in RUN_COLUMNS_2_6] + [_agents_2_28]
+MIGRATIONS = [migrations.add_column("schedules", "delay", "INTEGER NOT NULL DEFAULT 0")] + [migrations.add_column("runs", n, t) for n, t in RUN_COLUMNS_2_6] + [_agents_2_28, migrations.add_column("agent_proposals", "taken", "TEXT NOT NULL DEFAULT ''")]
 
 
 class Store:
@@ -241,6 +241,11 @@ class Store:
         parametri.append(limit)
         with self._db() as db:
             return [_run_row(riga) for riga in db.execute(query, parametri).fetchall()]
+
+    def runs_since(self, machine_id: str, origin: str, since: str) -> List[dict]:
+        """The runs somebody started from a day on, newest first."""
+        with self._db() as db:
+            return [_run_row(r) for r in db.execute(f"SELECT {RUN_FIELDS} FROM runs WHERE machine_id = ? AND origin = ? AND started >= ? ORDER BY id DESC", (machine_id, origin, since)).fetchall()]
 
     def average_seconds(self, machine_id: str, action_id: str, last: int = 5) -> Optional[float]:
         """Average duration of the latest completed runs of an action (for progress estimates)."""

@@ -1,6 +1,7 @@
 """Tries the agents (2.27, a team of twenty since 2.28) for real on a throwaway Windows: the job "setup" of .github/workflows/tests.yml.
 Error reports and old logs made on purpose, a question in the chat, a round that deletes them by itself, a proposal approved
-that changes the registry, and its undo. It changes the PC it runs on, so it refuses to run anywhere else."""
+that changes the registry, and its undo; since 2.30 a round that turns the firewall and the TCP tuning back on by itself, and the whole
+round put back. It changes the PC it runs on, so it refuses to run anywhere else."""
 import json
 import os
 import sys
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import wmm  # noqa: E402,F401  (puts the suite folder on the path)
-from wmm.agent import jobs  # noqa: E402
+from wmm.agent import exact, jobs, undo  # noqa: E402
 from wmm.agent.agents import AGENTS, chat, observe, research, state, supervisor  # noqa: E402
 from wmm.server import api  # noqa: E402
 
@@ -36,6 +37,16 @@ def llmnr():
             return winreg.QueryValueEx(chiave, "EnableMulticast")[0]
     except OSError:
         return None
+
+
+def no_restore_point():
+    """This Windows is a Server: it has no restore points, and without one nothing that is not safe starts."""
+    return mock.patch.object(jobs.op, "punto_ripristino", return_value=jobs.Esito(jobs.Stato.OK, "Pretended: Windows Server has none."))
+
+
+def settings() -> dict:
+    """What the actions of part 5 change, read from Windows."""
+    return {"firewall": exact._profiles(), "tcp": exact._tuning({})}
 
 
 def fill(file: Path, megabytes: int) -> Path:
@@ -107,8 +118,7 @@ def main() -> int:
         p = next((p for p in agente.agents.view()["waiting"] if p["action_id"] == "security.disable_llmnr"), None)
         check(p is not None, "the proposal is still there")
         if p:
-            # This Windows is a Server: it has no restore points, and without one nothing that is not safe starts.
-            with mock.patch.object(jobs.op, "punto_ripristino", return_value=jobs.Esito(jobs.Stato.OK, "Pretended: Windows Server has none.")):
+            with no_restore_point():
                 job = agente.agents.approve(p["id"], lambda a: agente.start_run([a], True, origin="agent"), "trial")
                 fine = time.time() + 180
                 while agente.jobs.status(job)["active"] and time.time() < fine:
@@ -126,7 +136,48 @@ def main() -> int:
             vista = agente.agents.view()
             check(all(x["action_id"] != "security.disable_llmnr" for x in vista["waiting"] + vista["postponed"]), "what was taken back is not proposed again")
 
-        print("\n5. Stop")
+        print("\n5. What can be put back, done alone, and the whole round put back")
+        exact.PS("Set-NetFirewallProfile -Name Public -Enabled False; netsh int tcp set global autotuninglevel=restricted")
+        prima = settings()
+        print("   before:", json.dumps(prima))
+        check(prima["firewall"].get("Public") == "False" and prima["tcp"] == "Restricted", "the two settings are wrong on purpose")
+        for a in ("access", "internet"):
+            state.set_mode(dati, a, "reversible")
+        with no_restore_point():
+            esito = agente.agents.look("manual", ["access", "internet"])
+        print("  ", json.dumps(esito))
+        fatte, dopo = {f["action_id"] for f in esito["done"]}, settings()
+        print("   after:", json.dumps(dopo))
+        check({"security.firewall_on", "network.autotuning_normal"} <= fatte, "it turns them on by itself")
+        check(set(dopo["firewall"].values()) == {"True"} and dopo["tcp"] == "Normal", "and Windows says so")
+        registro = agente.agents.register(1, lambda area: True)
+        giro = registro["rounds"][0]
+        for v in registro["actions"]:
+            print(f"   {v['action_id']}: {v['gain']} {json.dumps(v['verify'])} {v['changes']}")
+        firewall = next(v for v in registro["actions"] if v["action_id"] == "security.firewall_on")
+        check(firewall["gain"] == "fixed" and firewall["can_undo"] and firewall["decided_by"] == "agent", "the register says what it brought and that it can go back")
+        for corsa in agente.agents.to_take_back(giro["id"]):
+            tolto = agente.jobs.undo_run(corsa["id"])
+            check(not tolto["errors"], f"{corsa['action_id']} is put back ({json.dumps(tolto)})")
+        check(settings() == prima, f"the settings are exactly the ones of before ({json.dumps(settings())})")
+
+        print("\n6. The other settings that go back through Windows")
+        for azione, legge in (("security.pua_protection", lambda: exact._preference({"name": "PUAProtection"})), ("security.network_protection", lambda: exact._preference({"name": "EnableNetworkProtection"}))):
+            com_era = legge()
+            if com_era is None:
+                print(f"   {azione}: Defender does not answer on this PC")
+                continue
+            with no_restore_point():
+                esito = agente.jobs.run_sync([azione], "user", True)["results"][0]
+            print(f"   {azione}: {com_era} -> {legge()} {json.dumps(esito)}")
+            voci = (agente.store.run_undo(esito["run_id"]) or {}).get("entries") or []
+            if voci:
+                tolto = agente.jobs.undo_run(esito["run_id"])
+                check(legge() == com_era and not undo.left(voci), f"{azione} is put back ({json.dumps(tolto)})")
+            else:
+                check(legge() == com_era, f"{azione} changed nothing here")
+
+        print("\n7. Stop")
         agente.agents.stop()
         check(agente.agents.tick() is None and not agente.agents.view()["on"], "nothing starts any more")
     print(f"\n{bad} problems" if bad else "\nEverything as expected.")

@@ -7,6 +7,7 @@ window.SEARCH_INDEX = { tabs: [
   ["dashboard", "system", "System"],
   ["agents", "today", "Today"],
   ["agents", "team", "The team"],
+  ["agents", "register", "Register"],
   ["agents", "notes", "Notes and tasks"],
   ["agents", "models", "Models"],
   ["performance", "slowdowns", "Slowdowns"],

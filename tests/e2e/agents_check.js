@@ -1,6 +1,6 @@
 /* The page Agents (2.27; since 2.28 a team of twenty) in the browser, in Italian, on the pretend PC of tests/test_e2e.py:
      node tests/e2e/agents_check.js http://127.0.0.1:PORT TOKEN [folder for pictures]        (MODEL_URL: a model that is not real)
-   Talking without a model, from off to on, a look, yes, no, details, the playbook, notes, tasks, models, History, stop, and the
+   Talking without a model, from off to on, a look, yes, no, details, the playbook, notes, tasks, models (with a download), the register, History, stop, and the
    same at the width of a phone. Prints JSON
    like privacy_check.js. The steps follow one another, because each one needs what the one before it did: the first that fails ends the check. */
 "use strict";
@@ -46,7 +46,7 @@ let steps = 0, step = "start";
     await page.goto(BASE + "/#/agents");
     await shows("#page-title", "Agenti");
     await shows("[data-agents]", "Gli agenti sono spenti");
-    await shows("[data-agents]", "fanno da soli soltanto le cose sicure");
+    await shows("[data-agents]", "anche ciò che si può riportare esattamente com'era");
     check(await page.locator("[data-look]").count() === 0, "a look can be asked while the agents are off");
     await picture("01-off");
 
@@ -75,7 +75,7 @@ let steps = 0, step = "start";
 
     step = "a doubt";
     await ask("Che cosa vuol dire l'errore 0x80070005 di Windows Update?");
-    await shows("[data-talk]", "Non ero sicuro, quindi ho cercato", 60000);  // before looking it up the agent really reads some checks of this PC
+    await shows("[data-talk]", "Non ero sicuro, quindi ho cercato");
     await answered(3);
     check(await page.getAttribute(".tm-found a", "href") === "https://learn.microsoft.com/it-it/troubleshoot/windows-client/update", "the source is not a link to its page");
     check(await page.locator("[data-talk] script").count() === 0 && !(await page.evaluate(() => window.hacked)), "something in a page of the internet ran");
@@ -116,6 +116,31 @@ let steps = 0, step = "start";
     await page.click("[data-try]");
     await shows("[data-tried]", "Funziona e capisce gli agenti");
     await picture("07-models");
+
+    step = "the recommended models";
+    const model = (id) => page.locator("[data-pool] [data-model='" + id + "']");
+    await shows("[data-pool]", "Modelli consigliati");
+    await shows("[data-pool]", "Memoria di questo PC");
+    check(await page.locator("[data-pool] [data-model]").count() === 8, "the list does not have eight models");
+    check(/Già qui/i.test(await model("granite4.2:3b").innerText()), "the model already in Ollama is not told");
+    check(/Consigliato per questo PC/i.test(await page.locator("[data-pool]").innerText()), "none of the models is suggested for this PC");
+    check(/Serve più memoria/i.test(await model("gpt-oss:20b").innerText()), "a model too big for this PC is not told");
+    await model("qwen3.5:4b").locator("[data-pull]").click();
+    await page.waitForSelector("[data-pool] [role=progressbar]");
+    check(await model("granite4.2:8b").locator("[data-pull]").isDisabled(), "two models can be downloaded together");
+    await picture("07b-download");
+    await page.click("[data-pull-stop]");
+    await shows("[data-pool]", "L'hai fermato");
+    await model("qwen3.5:4b").locator("[data-pull]").click();
+    await shows("body", "non è stato scaricato niente");
+    await page.waitForSelector("[data-pool] [data-pull]:not([disabled])");
+    await model("granite4.2:3b").locator("[data-use]").click();
+    await page.waitForFunction(() => document.querySelector("[data-default]").value === "ollama/granite4.2:3b");
+    check(/In uso/i.test(await model("granite4.2:3b").innerText()), "the model in use is not told");
+    await page.selectOption("[data-default]", "custom/small-3b");
+    await page.waitForFunction(() => document.querySelector("[data-model='granite4.2:3b'] [data-use]"));
+
+    step = "a model for one agent";
     await page.locator("summary", { hasText: "Un modello diverso per un agente" }).click();
     await page.selectOption("select[data-agent=games]", "none");
     await page.waitForFunction(() => document.querySelector("select[data-agent=games]").value === "none" && document.querySelector("select[data-agent=games]").closest("details").open);
@@ -139,6 +164,10 @@ let steps = 0, step = "start";
     await tab("today");
     await page.click("[data-on]");
     await shows(".modal", "Propongono, e fanno da soli le cose sicure");
+    await shows(".modal", "Fanno da soli le cose sicure e ciò che si può annullare");
+    check(await page.locator(".modal [value=reversible]").first().isChecked(), "the choice that does the most is not the first one proposed");
+    await page.locator(".modal summary", { hasText: "Quali" }).click();
+    await shows(".modal", "l'agente la annulla da solo");
     await shows(".modal", "Lindo (");  // who does what alone, by name
     await shows(".modal", "te lo chiede sempre");
     check(!(await page.locator(".modal [data-each]").isVisible()), "the choice for each one shows before it is asked");
@@ -147,6 +176,8 @@ let steps = 0, step = "start";
     await page.selectOption(".modal select[data-agent=space]", "propose");
     await page.selectOption(".modal select[data-agent=cleanup]", "propose");
     await page.selectOption(".modal select[data-agent=lan]", "off");
+    await page.selectOption(".modal select[data-agent=antivirus]", "safe");
+    check(await page.inputValue(".modal select[data-agent=privacy]") === "reversible" && await page.inputValue(".modal select[data-agent=apps]") === "propose", "each agent does not start from the most it may do");
     check(await page.locator(".modal select[data-agent=games] option[value=safe]").isDisabled(), "an agent with nothing safe can be told to act alone");
     await picture("10-each");
     await page.click(".modal .btn-primary");
@@ -212,12 +243,15 @@ let steps = 0, step = "start";
     await page.locator(".modal [data-entry='" + held + "']").evaluate((s) => { s.closest("details").open = true; });
     await page.selectOption(".modal [data-entry='" + held + "']", "off");
     await shows("body", "Salvato");
-    check(await page.locator(".modal [data-entry='storage.browser_cache'] option").count() === 2, "an action that always asks offers more than two choices");
+    check(await page.locator(".modal [data-entry='cleanup.recycle_bin'] option").count() === 2, "an action that always asks offers more than two choices");
     check(!!(await entry.count()), "the entries do not say when the action may run again");
     await page.keyboard.press("Escape");
 
     step = "a mode";
     const mode = (m) => "[data-tile=cleanup] [data-mode=" + m + "]";
+    await page.click(mode("reversible"));
+    await shows(".modal", "Prima di cambiare un'impostazione annota com'era");
+    await page.keyboard.press("Escape");
     await page.click(mode("safe"));
     await shows(".modal", "Fa queste da solo");
     await page.keyboard.press("Escape");
@@ -227,6 +261,32 @@ let steps = 0, step = "start";
     check(await page.evaluate(() => document.activeElement.dataset.mode) === "off", "the arrows do not move between the choices");
     await page.click(mode("off"));
     await page.waitForFunction((s) => document.querySelector(s).getAttribute("aria-checked") === "true", mode("off"));
+
+    step = "the register";
+    await tab("today");
+    await shows("[data-agents]", "Negli ultimi trenta giorni");
+    await page.click("[data-open-register]");
+    await shows("[data-register]", "Che cosa hanno fatto gli agenti");
+    await shows("[data-register]", "Problemi risolti");
+    await shows("[data-register]", "L'agente, da solo");
+    await shows("[data-register]", "Hai detto sì");  // the cache of the browsers, started by the person
+    await shows("[data-register]", "Riporta com'era");
+    await shows(".rg-before", "Internet, DNS ok");
+    await page.locator(".rg-values summary").first().click();
+    await shows(".rg-values", "WMM-test");
+    await picture("17-register");
+    await page.locator("[data-back]").first().click();
+    await shows(".modal", "Annullare questa azione?");
+    await page.click(".modal .btn-primary");
+    await shows("body", "Modalità anteprima: non è stato ripristinato nulla");
+    await page.locator("[data-round]").first().click();
+    await shows(".modal", "a partire dall'ultima azione");
+    await picture("17b-round");
+    await page.keyboard.press("Escape");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("[data-csv]")]);
+    check(file.suggestedFilename() === "wmm-agents-register.csv", "the table has another name: " + file.suggestedFilename());
+    await page.selectOption("[data-days]", "7");
+    await page.waitForFunction(() => document.querySelector("[data-days]").value === "7" && !document.querySelector("[data-register] .spinner"));
 
     step = "history";
     await page.evaluate(() => { location.hash = "#/history"; });
@@ -246,7 +306,7 @@ let steps = 0, step = "start";
     await page.setViewportSize({ width: 375, height: 812 });
     await tab("today");
     await narrow("the page of the agents off");
-    for (const t of ["team", "notes", "models"]) { await tab(t); await narrow("the tab " + t); await picture("18-phone-" + t); }
+    for (const t of ["team", "register", "notes", "models"]) { await tab(t); await narrow("the tab " + t); await picture("18-phone-" + t); }
     await tab("today");
     await page.click("[data-head] [data-talk-with=team]");
     await said("Svuota il cestino");

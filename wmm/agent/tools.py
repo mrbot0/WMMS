@@ -429,8 +429,16 @@ def reset_firewall(ctx) -> Esito:
     return ctx.comando(["netsh", "advfirewall", "reset"])
 
 
+def _now(chiave: str, nome: str):
+    """A value of this PC right before a fix writes it: a stricter one is never lowered (2.30)."""
+    trovato = undo.read_value("HKEY_LOCAL_MACHINE", chiave, nome)
+    return trovato[0] if trovato else None
+
+
 def smartscreen_on(ctx) -> Esito:
     chiave = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer"
+    if _now(chiave, "SmartScreenEnabled") in ("RequireAdmin", "Block"):
+        return Esito(Stato.OK, "SmartScreen is already stricter: left as it is")
     return _registry_action(ctx, f"Registry HKLM\\{chiave}\\SmartScreenEnabled = Warn",
                             lambda: write_string("HKEY_LOCAL_MACHINE", chiave, "SmartScreenEnabled", "Warn"), "SmartScreen set to warn")
 
@@ -597,6 +605,8 @@ def clear_recent_items(ctx) -> Esito:
 
 def reduce_telemetry(ctx) -> Esito:
     chiave = r"SOFTWARE\Policies\Microsoft\Windows\DataCollection"
+    if _now(chiave, "AllowTelemetry") == 0:
+        return Esito(Stato.OK, "diagnostic data is already at the least: left as it is")
     return _registry_action(ctx, f"Registry HKLM\\{chiave}\\AllowTelemetry = 1",
                             lambda: write_dword("HKEY_LOCAL_MACHINE", chiave, "AllowTelemetry", 1), "diagnostic data set to required only")
 

@@ -301,6 +301,7 @@
     return who.split(/ and (?:of )?/).map(function (x) { return x === "this PC" ? (of ? "di " : "") + "questo PC" : of ? "dell'altro PC" : "l'altro PC"; }).join(" e ");
   }
   var RULES = [
+    [/^Not enough space on the disk: it needs (\d+) GB free\.$/, "Sul disco non c'è abbastanza spazio: servono $1 GB liberi."],
     [/^(\d+) tasks? in Task Scheduler$/, function (m, n) { return n + " attività nell'Utilità di pianificazione"; }],
     [/^(\d+) decoy files? of the ransomware protection$/, "$1 file trappola della protezione dal ransomware"],
     [/^User profile: very large, measured for (\d+) s \(sizes are a minimum\)$/, "Profilo utente: molto grande, misurato per $1 s (le dimensioni sono un minimo)"],
@@ -313,6 +314,7 @@
     [/^Animations: (fun|subtle|off)$/, function (m, what) { return "Animazioni: " + { fun: "vivaci", subtle: "discrete", off: "spente" }[what]; }],
     // 2.24: the search, the line of what is running, the pages that take long.
     [/^Settings › (.+)$/, function (m, what) { return "Impostazioni › " + (translate(what) || what); }],
+    [/^(.+) — before: (.*) · after: (.*)$/, function (m, what, a, b) { return (translate(what) || what) + " — prima: " + a + " · dopo: " + b; }],
     [/^Run playbook: (.+)$/, function (m, what) { return "Esegui la sequenza: " + (translate(what) || what); }],
     [/^Schedule: (.+)$/, function (m, what) { return "Pianifica: " + (translate(what) || what); }],
     [/^(Pin|Unpin) (.+) (?:to|from) the dashboard$/, function (m, verb, what) { return (verb === "Pin" ? "Fissa " : "Togli ") + (translate(what) || what) + (verb === "Pin" ? " alla Dashboard" : " dalla Dashboard"); }],

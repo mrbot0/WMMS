@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional
 
-from ..agent.agents import AGENTS, playbook, state, supervisor
+from ..agent.agents import AGENTS, playbook, register, state, supervisor
 from ..agent.agents.observe import conditions
 from ..agent.agents.roster import TEAM
 from ..agent.agents.rounds import AgentsError, Rounds
@@ -51,6 +51,8 @@ class HandlerAgents:
     _body: Any
     _check_tools: Any
     _check_role_tools: Any
+    _may_undo: Any
+    _send: Any
 
     def _who(self) -> str:
         return (self.user or {}).get("username", "local")
@@ -81,8 +83,8 @@ class HandlerAgents:
             raise ApiError(400, "Unknown agent or choice.")
         futuri = dict(state.load(dove)["modes"], **modi)
         # Whoever lets an agent act alone must be allowed to run the same actions.
-        da_solo = [a for a, m in futuri.items() if m == "safe" and a in AGENTS and (a in modi or corpo.get("on"))]
-        self._check_role_tools([x for a in da_solo for x in supervisor.alone(a)])
+        da_solo = [(a, m) for a, m in futuri.items() if m in supervisor.LEVELS and a in AGENTS and (a in modi or corpo.get("on"))]
+        self._check_role_tools([x for a, m in da_solo for x in supervisor.alone(a, m)])
         if voce is not None and voce.get("action_id") not in {a for agente in AGENTS for a in playbook.load(agente).entries}:
             raise ApiError(404, "No agent knows this action.")
         if voce is not None:  # "as the rules say" can let the agent do it alone
@@ -138,6 +140,46 @@ class HandlerAgents:
         self._note(f"agents.{risposta}", p["action_id"])
         self.agents_get(query)
 
+    @staticmethod
+    def _days(query) -> int:
+        try:
+            return max(1, min(register.MAX_DAYS, int(query.get("days", register.DAYS))))
+        except ValueError:
+            raise ApiError(400, "Write how many days as a number.") from None
+
+    def agents_register(self, query):
+        """The register: every action of the agents, with its reason, what was there before and after, what it brought and how to go back"""
+        dati = self.agent.agents.register(self._days(query), sees(self.user))
+        if query.get("format") != "csv":
+            self._json(200, dati)
+            return
+        self._send(200, register.csv(dati["actions"]).encode("utf-8"), "text/csv; charset=utf-8", {"Content-Disposition": 'attachment; filename="wmm-agents-register.csv"'})
+
+    def agents_round_undo(self, query, ident):
+        """Puts back everything one round changed, the last action first"""
+        try:
+            corse = self.agent.agents.to_take_back(int(ident))
+        except KeyError:
+            raise ApiError(404, "Round not found.") from None
+        if not corse:
+            raise ApiError(409, "This round changed nothing that can still be put back.")
+        for r in corse:  # all or nothing: somebody who may not undo one of them does not undo the others
+            self._may_undo(r["id"])
+        fatte, no = [], []
+        for r in corse:
+            try:
+                esito = self.agent.undo_run(r["id"])
+            except ApiError as errore:
+                no.append({"action_id": r["action_id"], "error": str(errore)})
+                continue
+            if esito["restored"] and not esito.get("preview"):
+                self.agent.agents.ledger.taken_back(r["id"], self._who())
+            fatte.append(r["action_id"])
+            if esito["errors"]:
+                no.append({"action_id": r["action_id"], "error": "; ".join(esito["errors"][:3])})
+        self._note("agents.round.undo", ident, ", ".join(fatte))
+        self._json(200, {"undone": fatte, "errors": no, "preview": self.agent.preview})
+
     def agents_book(self, query, agent):
         """The playbook of an agent: what it proposes and what it can cost, what it does only if asked, what it can check"""
         if agent not in AGENTS:
@@ -149,7 +191,9 @@ AGENT_ROUTES = [
     ("GET", r"/agents", HandlerAgents.agents_get), ("PUT", r"/agents", HandlerAgents.agents_put), ("POST", r"/agents/look", HandlerAgents.agents_look),
     ("POST", r"/agents/stop", HandlerAgents.agents_stop), ("GET", r"/agents/proposals/(\d{1,9})", HandlerAgents.agents_proposal),
     ("POST", r"/agents/proposals/(\d{1,9})/(approve|refuse|again)", HandlerAgents.agents_answer), ("GET", r"/agents/playbook/([a-z]+)", HandlerAgents.agents_book),
+    ("GET", r"/agents/register", HandlerAgents.agents_register), ("POST", r"/agents/rounds/(\d{1,9})/undo", HandlerAgents.agents_round_undo),
 ]
 _V = "view.agents"
-RULES = {"agents_get": _V, "agents_put": (_V, "agents.manage"), "agents_look": (_V, "scan.run"), "agents_stop": (_V, "agents.manage"), "agents_proposal": _V, "agents_answer": _V, "agents_book": _V}
-PERSONAL = {"agents_get", "agents_proposal"}  # they tell when somebody is in a call or at the PC
+RULES = {"agents_get": _V, "agents_put": (_V, "agents.manage"), "agents_look": (_V, "scan.run"), "agents_stop": (_V, "agents.manage"), "agents_proposal": _V, "agents_answer": _V, "agents_book": _V,
+         "agents_register": _V, "agents_round_undo": (_V, "history.undo")}
+PERSONAL = {"agents_get", "agents_proposal", "agents_register"}  # they tell when somebody is in a call or at the PC

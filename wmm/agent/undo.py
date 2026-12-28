@@ -36,6 +36,7 @@ TOUCHES: Dict[str, Tuple[Tuple[str, str, str], ...]] = {
                                    (HKCU, r"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions")),
     "performance.mpo_off": ((HKLM, r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode"),),
     "performance.mpo_default": ((HKLM, r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode"),),
+    "storage.trim_enable": tuple((HKLM, r"SYSTEM\CurrentControlSet\Control\FileSystem", n) for n in ("DisableDeleteNotification", "RefsDisableDeleteNotification")),
     "performance.end_task_on": ((HKCU, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask"),),
 }
 
@@ -109,7 +110,12 @@ def before_write(root: str, key: str, name: str) -> None:
             pass
 
 
+DECLARERS: Dict[str, Callable[[Journal], None]] = {}  # fixes whose previous state is read through Windows (exact.py)
+
+
 def declare(action_id: str, journal: Journal) -> None:
+    if action_id in DECLARERS:
+        _safe(lambda: DECLARERS[action_id](journal))
     for root, key, name in TOUCHES.get(action_id, ()):
         journal.record(root, key, name)
     for servizio in SERVICE_TOUCHES.get(action_id, ()):
@@ -272,6 +278,7 @@ def describe(voce: dict) -> str:
                 "firewall": lambda v: f"Internet blocked for {v.get('path')}", "dns": lambda v: f"DNS servers (IPv{6 if v.get('v6') else 4})",
                 "default_printer": lambda v: "Default printer", "printer_connection": lambda v: f"Printer {v.get('name')}",
                 "quarantine": lambda v: f"Quarantine of {v.get('path')}",
+                "defender": lambda v: f"Defender {v.get('name')}", "firewall_profile": lambda v: f"Firewall, {v.get('name')} network", "autotuning": lambda v: "TCP auto-tuning",
                 "wake": lambda v: f"Turning on from the network ({v.get('name')})",
                 "script": lambda v: f"Undo script of custom tool {v.get('tool')}"}.get(voce["kind"], lambda v: voce["kind"])(voce)
         if voce["kind"] == "script":
@@ -306,6 +313,31 @@ def restore(entries: Sequence[dict], writer=None, deleter=None) -> Tuple[int, Li
         except OSError as errore:
             errori.append(f"{voce['key']}\\{voce['name']}: {errore}")
     return fatti, errori
+
+
+# Kinds that Windows gives back in the same words they were written with: only these can be compared after an undo.
+COMPARED = ("power", "plan", "service", "defender", "firewall_profile", "autotuning", "dns")
+
+
+def left(entries: Sequence[dict], reader=None) -> List[str]:
+    """What an undo did not put back, read again now: Windows can refuse a change without an error. What cannot be read is not accused."""
+    leggi, fuori = reader or read_value, []
+    for voce in entries:
+        tipo = voce.get("kind")
+        if tipo in OTHER_READERS and tipo in COMPARED:
+            try:
+                ora, prima = OTHER_READERS[tipo](voce), voce.get("value")
+            except (OSError, subprocess.SubprocessError, ValueError):
+                continue
+            uguale = prima is None or ora is None or ((ora["servers"] == prima["servers"]) if tipo == "dns" else ora == prima)
+        elif voce.get("root") in ROOTS:
+            valore = leggi(voce["root"], voce["key"], voce["name"])
+            uguale = valore is None if not voce.get("existed") else valore is not None and encode(*valore)[1] == voce.get("value")
+        else:
+            continue
+        if not uguale:
+            fuori.append(f"{describe(voce).split(': ')[0]}: Windows kept the new value")
+    return fuori
 
 
 def _write_value(root: str, key: str, name: str, value, kind: int) -> None:
