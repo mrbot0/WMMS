@@ -1,0 +1,305 @@
+{
+ "agent": "cleanup",
+ "entries": {
+  "storage.wer": {
+   "goal": "Space taken by old error reports",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "storage.wer"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "none",
+   "consequence": "The reports of old crashes are gone: only who is studying one of them needs them.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: Windows writes new reports when a program crashes.",
+   "every_hours": 168
+  },
+  "storage.thumbnails": {
+   "goal": "Space taken by the previews of pictures and videos",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "storage.thumbnails"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "The first time you open a folder of pictures its previews take a few seconds.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: Windows makes the previews again by itself.",
+   "every_hours": 720
+  },
+  "storage.clear_ie_cache": {
+   "goal": "Space taken by the web files of old programs",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "ie_cache_mb",
+     "from": 200
+    }
+   ],
+   "because": "Programs that use the old internet part of Windows keep {ie_cache_mb} of web files.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "Those programs download their pages again once. Your browser is not touched.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the files are downloaded again when they are needed.",
+   "every_hours": 168
+  },
+  "storage.browser_cache": {
+   "goal": "Space taken by the caches of the browsers",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "storage.browser_cache"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "Close the browsers first. The sites open more slowly once; history, passwords and sign-ins stay.",
+   "avoid": [
+    "in_use"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the browsers fill the cache again.",
+   "every_hours": 168
+  },
+  "cleanup.temp": {
+   "goal": "Temporary files that nobody uses any more",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "cleanup.temp"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "The files of the last 3 days stay. A game can take a little longer the first time it starts.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: programs make again the files they need.",
+   "every_hours": 168
+  },
+  "cleanup.recycle_bin": {
+   "goal": "A Recycle Bin that takes space",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "cleanup.recycle_bin"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "removes",
+   "consequence": "What is in the Recycle Bin can no longer be recovered: open it first.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "There is no way back.",
+   "every_hours": 336
+  },
+  "cleanup.dumps": {
+   "goal": "Space taken by the files of old blue screens",
+   "step": "clean",
+   "when": [
+    {
+     "advice": "cleanup.dumps"
+    }
+   ],
+   "because": "",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "removes",
+   "consequence": "If you are looking for the cause of a blue screen, wait: these files help to find it.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "There is no way back; Windows writes a new file at the next blue screen.",
+   "every_hours": 720
+  },
+  "cleanup.user_crash_dumps": {
+   "goal": "Space taken by programs that crashed",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "crash_dumps_mb",
+     "from": 500
+    }
+   ],
+   "because": "The files written by programs when they crash use {crash_dumps_mb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "none",
+   "consequence": "Only who makes those programs needs these files.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: a program writes a new one if it crashes.",
+   "every_hours": 720
+  },
+  "cleanup.gpu_installer_leftovers": {
+   "goal": "Installers left by the driver of the graphics card",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "gpu_installers_mb",
+     "from": 500
+    }
+   ],
+   "because": "The installers of old graphics drivers use {gpu_installers_mb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "none",
+   "consequence": "The driver in use stays. To install an old one again you have to download it.",
+   "avoid": [],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the drivers can be downloaded from their maker.",
+   "every_hours": 720
+  },
+  "cleanup.dev_caches": {
+   "goal": "Packages kept by the programming tools",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "dev_cache_mb",
+     "from": 2000
+    }
+   ],
+   "because": "pip, npm, Yarn, NuGet and Go keep {dev_cache_mb} of packages already used.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "The next project downloads its packages again: with a slow line it takes longer.",
+   "avoid": [
+    "in_use",
+    "offline"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the packages are downloaded again.",
+   "every_hours": 720
+  },
+  "cleanup.chat_music_caches": {
+   "goal": "Space taken by Discord, Slack, WhatsApp and Spotify",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "chat_cache_mb",
+     "from": 1000
+    }
+   ],
+   "because": "Pictures and songs already seen or heard use {chat_cache_mb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "Close these programs first. Messages and playlists stay.",
+   "avoid": [
+    "in_use"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the programs fill the cache again.",
+   "every_hours": 720
+  },
+  "cleanup.game_launcher_caches": {
+   "goal": "Space taken by the shops of the games",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "launcher_cache_mb",
+     "from": 500
+    }
+   ],
+   "because": "The pages kept by Steam, Epic Games, Battle.net and Ubisoft use {launcher_cache_mb}.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "Close them first. The shop opens more slowly once; the games are not touched.",
+   "avoid": [
+    "in_use",
+    "full_screen"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the programs fill the cache again.",
+   "every_hours": 720
+  },
+  "cleanup.editor_caches": {
+   "goal": "Space taken by the code editors",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "editor_cache_mb",
+     "from": 1000
+    }
+   ],
+   "because": "Visual Studio Code and Cursor keep {editor_cache_mb} of caches and logs.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "Close the editor first. Settings and extensions stay.",
+   "avoid": [
+    "in_use"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the programs fill the cache again.",
+   "every_hours": 720
+  },
+  "cleanup.teams_cache": {
+   "goal": "Space taken by Teams",
+   "step": "clean",
+   "when": [
+    {
+     "fact": "teams_cache_mb",
+     "from": 2000
+    }
+   ],
+   "because": "Teams keeps {teams_cache_mb} of files already seen.",
+   "benefit": "Free space on C:, measured before and after",
+   "impact": "noticeable",
+   "consequence": "Close Teams first; it can ask you to sign in again. The chats stay.",
+   "avoid": [
+    "in_use",
+    "call"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: the programs fill the cache again.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "cleanup.office_cache": "It helps only with a precise problem: ask for it when you have it.",
+  "cleanup.shader_cache": "It helps only with a precise problem: ask for it when you have it.",
+  "cleanup.java_cache": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "cleanup.installer_report",
+  "storage.old_installers"
+ ]
+}

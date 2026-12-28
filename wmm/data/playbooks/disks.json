@@ -1,0 +1,137 @@
+{
+ "agent": "disks",
+ "entries": {
+  "storage.optimize_all": {
+   "goal": "Disks that nobody optimized for a month",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "storage.optimize"
+    }
+   ],
+   "because": "",
+   "benefit": "Files read and written at full speed. There is no measure before and after yet, so it asks.",
+   "impact": "noticeable",
+   "consequence": "The disks work for a few minutes, longer on a hard disk with moving parts.",
+   "avoid": [
+    "in_use",
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: no file changes.",
+   "every_hours": 720
+  },
+  "storage.trim_enable": {
+   "goal": "An SSD that Windows no longer keeps fast",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "has_ssd",
+     "is": true
+    }
+   ],
+   "because": "TRIM is off: with time an SSD writes more and more slowly.",
+   "benefit": "The check says that TRIM is on",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [],
+   "uses": [],
+   "back": "The command fsutil behavior set DisableDeleteNotify 1 turns it off again.",
+   "every_hours": 720
+  },
+  "integrity.trim": {
+   "goal": "An SSD that nobody told which space is free",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "integrity.trim"
+    }
+   ],
+   "because": "",
+   "benefit": "The SSD goes on writing at full speed. There is no measure before and after yet, so it asks.",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: no file changes.",
+   "every_hours": 720
+  },
+  "integrity.disk_scan": {
+   "goal": "Disk errors written by Windows",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "disk_errors",
+     "from": 1
+    }
+   ],
+   "because": "Disk errors written by Windows in the last 30 days: {disk_errors}.",
+   "benefit": "The result says whether the files of the disk are in order. It only reads.",
+   "impact": "noticeable",
+   "consequence": "The disk works for some minutes; you can go on using the PC.",
+   "avoid": [
+    "windows_update",
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: it only reads.",
+   "every_hours": 168
+  },
+  "integrity.disk_repair": {
+   "goal": "A disk whose files are not in order",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "disk_check_failed",
+     "is": true
+    }
+   ],
+   "because": "The last check of C: found errors.",
+   "benefit": "The next check of C: says whether the errors are gone",
+   "impact": "interrupts",
+   "consequence": "At the next restart, which you choose, the PC works for up to an hour before Windows starts. Make a copy of your files first.",
+   "avoid": [
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Before the restart, the command chkntfs /x C: cancels it.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "storage.rescan_disks": "It serves right after you connect or enlarge a disk: only you know when.",
+  "storage.trim_ssd": "Optimize all drives already does it, together with the other disks.",
+  "storage.defrag_hdd": "Optimize all drives already does it, and only where it is needed.",
+  "storage.disks_online": "A disk can be offline on purpose, for example a backup: only you know.",
+  "storage.last_access_off": "On the disks of today the gain cannot be measured.",
+  "integrity.chkdsk_all": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.disk_timeout_off": "You gain something and lose something else: the choice is yours.",
+  "performance.ntfs_memory": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "storage.disk_health",
+  "storage.smart_prediction",
+  "storage.partition_report",
+  "storage.dirty_check",
+  "storage.disk_speed",
+  "storage.trim_status",
+  "performance.disk_latency_report",
+  "integrity.disk_events",
+  "integrity.chkdsk_result",
+  "storage.health_trend",
+  "integrity.early_warning"
+ ]
+}

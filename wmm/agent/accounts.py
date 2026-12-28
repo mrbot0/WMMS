@@ -863,6 +863,16 @@ class Accounts:
         ruolo = self.get_role(u["role_id"])
         return dict(u, role=ruolo["name"], permissions=sorted(ruolo["permissions"]), limited=bool(s["limited"]), session=s["id"])
 
+    def acting(self, user_id: str) -> Optional[dict]:
+        """A user with the permissions of now, for something they left to do (2.28); None when they could not sign in at this moment."""
+        try:
+            u = self.get_user(user_id)
+        except AccountError:
+            return None
+        if u["status"] != "active" or u["must_change"] or self._needs_2fa(u["role_id"], u["totp_on"]) or not self._within_hours(u["hours"], self.clock()):
+            return None
+        return dict(u, permissions=self.get_role(u["role_id"])["permissions"])
+
     def _needs_2fa(self, role_id: str, totp_on: bool) -> bool:
         ruolo = self.get_role(role_id)
         return not totp_on and (ruolo["require_2fa"] or (self.policy()["require_2fa_admins"] and "users.manage" in ruolo["permissions"]))

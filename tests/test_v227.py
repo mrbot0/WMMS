@@ -1,4 +1,4 @@
-"""Tests for 2.27: one agent for each area, with its playbook, the coordinator and the supervisor above them."""
+"""Tests for 2.27: the agents with their playbooks, the coordinator and the supervisor above them (since 2.28 a team of twenty, test_v228)."""
 import ast
 import ctypes
 import json
@@ -18,7 +18,8 @@ import wmm  # noqa: F401  (puts the suite folder on the path)
 from tests import test_api, test_v226
 from wmm import setup
 from wmm.agent import accounts, actions, advisor, appsettings, notify, plus212, scheduler, service, undo, verify
-from wmm.agent.agents import AREAS, coordinator, ledger, observe, playbook, rounds, state, supervisor
+from wmm.agent.agents import AGENTS, coordinator, ledger, observe, playbook, rounds, state, supervisor
+from wmm.agent.agents.roster import TEAM
 from wmm.agent.jobs import JobManager
 from wmm.agent.store import Store
 from wmm.server import api, permissions
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "wmm" / "web"
 NOW = datetime(2026, 12, 27, 15, 0)
 ALONE = {"storage.delivery_optimization", "storage.wer", "storage.thumbnails", "storage.windows_logs", "storage.clear_ie_cache",
-         "network.flush_dns", "security.update_signatures", "security.quick_scan", "security.restore_point"}
+         "cleanup.temp", "network.flush_dns", "security.update_signatures", "security.quick_scan", "security.restore_point", "integrity.time_sync"}
 CLEAR = {c: False for c in playbook.CONDITIONS}
 MB, GB = 1024 ** 2, 1024 ** 3
 
@@ -42,49 +43,44 @@ def run(action_id, hours=1.0, origin="manual", status="ok", **altro):
 
 
 def entry(action_id, **altro):
-    base = {"area": action_id.split(".")[0], "goal": "g", "step": "clean", "when": (), "because": "b", "benefit": "b", "impact": "none", "consequence": "c",
+    base = {"agent": playbook.owner(action_id) or "cleanup", "goal": "g", "step": "clean", "when": (), "because": "b", "benefit": "b", "impact": "none", "consequence": "c",
             "avoid": (), "uses": (), "back": "b", "every_hours": 1}
     return playbook.Entry(action_id, **dict(base, **altro))
 
 
 def proposal(action_id, **altro):
     voce = entry(action_id, **altro)
-    return observe.Proposal(action_id, voce.area, voce, "because")
+    return observe.Proposal(action_id, voce.agent, voce, "because")
 
 
 class Playbooks(unittest.TestCase):
-    def test_every_fix_is_used_or_says_why_not(self):
-        for area in AREAS:
-            libro = playbook.load(area)
-            correzioni = {a.id for a in actions.by_area(area) if a.kind != "report" and not a.id.startswith("custom.")}
-            self.assertEqual(set(libro.entries) | set(libro.unused), correzioni)
-            self.assertFalse(set(libro.entries) & set(libro.unused))
-
     def test_every_text_has_its_italian(self):
         noti = italian()
-        testi = [t for area in AREAS for t in playbook.load(area).texts()] + list(supervisor.REASONS.values())
+        testi = [t for agente in AGENTS for t in playbook.load(agente).texts()] + list(supervisor.REASONS.values())
         self.assertEqual(sorted({t for t in testi if json.dumps(t, ensure_ascii=False) not in noti}), [])
 
     def test_the_advice_it_follows_exists(self):
         """A recommendation renamed in advisor.py would silence an entry for ever."""
         fonte = Path(advisor.__file__).read_text(encoding="utf-8")
-        for area in AREAS:
-            for voce in playbook.load(area).entries.values():
+        for agente in AGENTS:
+            for voce in playbook.load(agente).entries.values():
                 if voce.advice:
                     self.assertIn(f'"{voce.advice}"', fonte)
 
     def test_a_wrong_playbook_is_refused_whole(self):
-        buono = json.loads((playbook.FOLDER / "network.json").read_text(encoding="utf-8"))
-        self.assertEqual(playbook.problems("network", buono), [])
+        buono = json.loads((playbook.FOLDER / "internet.json").read_text(encoding="utf-8"))
+        self.assertEqual(playbook.problems("internet", buono), [])
 
         def rovina(fai):
             dati = json.loads(json.dumps(buono))
             fai(dati["entries"])
             with self.assertRaises(playbook.PlaybookError) as errore:
-                playbook.read("network", dati)
+                playbook.read("internet", dati)
             return str(errore.exception)
-        self.assertIn("not a fix of this area", rovina(lambda v: v.update({"storage.wer": v["network.flush_dns"]})))
-        self.assertIn("missing", rovina(lambda v: v.pop("network.flush_dns")))
+        self.assertIn("not a fix of the catalog", rovina(lambda v: v.update({"network.speed_test": v["network.flush_dns"]})))
+        self.assertIn("not a fix of the catalog", rovina(lambda v: v.update({"network.magic": v["network.flush_dns"]})))
+        self.assertIn("only on request", rovina(lambda v: v.update({"network.reset": v["network.flush_dns"]})))
+        self.assertIn("does not read", rovina(lambda v: v["network.flush_dns"].update(when=[{"advice": "storage.wer"}])))
         self.assertIn("unknown impact", rovina(lambda v: v["network.flush_dns"].update(impact="harmless")))
         self.assertIn("unknown avoid", rovina(lambda v: v["network.flush_dns"].update(avoid=["rain"])))
         self.assertIn("unknown fact speed", rovina(lambda v: v["network.flush_dns"].update(when=[{"fact": "speed", "is": True}])))
@@ -93,24 +89,30 @@ class Playbooks(unittest.TestCase):
         self.assertIn("say when", rovina(lambda v: v["network.flush_dns"].update(when=[])))
         self.assertIn("wrong fields", rovina(lambda v: v["network.flush_dns"].update(safe=True)))
         self.assertIn("unknown fact x in the reason", rovina(lambda v: v["network.renew_ip"].update(because="{x}")))
-        self.assertIn("not a playbook", "".join(playbook.problems("network", [])))
+        self.assertIn("not a playbook", "".join(playbook.problems("internet", [])))
 
     def test_it_travels_with_the_program(self):
         """The package and the setup take every file under wmm, and the playbooks are there."""
         self.assertIn('rglob("*")', (ROOT / "tools" / "build_release.py").read_text(encoding="utf-8"))
         self.assertTrue(playbook.FOLDER.is_relative_to(ROOT / "wmm"))
-        self.assertEqual({f.stem for f in playbook.FOLDER.glob("*.json")}, set(AREAS))
+        self.assertEqual({f.stem for f in playbook.FOLDER.glob("*.json")}, set(AGENTS))
 
 
 class Readings(unittest.TestCase):
-    """What each agent proposes on simulated PCs."""
+    """What the agents propose on simulated PCs, one area at a time."""
 
     def propose(self, area, data, extra=None, checks=None, runs=None, admin=True, personal=True):
+        """The proposals about that area, of all the agents that read it."""
         dati = dict(data)
         consigli = {r.id: r.reason for r in advisor.assess(area, dati)[1]}
         fatti = observe.facts(area, dati, extra or {}, admin)
         self.assertEqual(set(fatti), set(playbook.FACTS[area]))
-        return {p.action_id: p for p in observe.proposals(playbook.load(area), fatti, consigli, checks or {}, runs or {}, NOW, personal)}
+        return {p.action_id: p for agente in AGENTS if area in TEAM[agente].areas for p in observe.proposals(playbook.load(agente), fatti, consigli, checks or {}, runs or {}, NOW, personal)
+                if p.action_id.startswith(area + ".")}
+
+    @staticmethod
+    def entries(area):
+        return {a for agente in AGENTS for a in playbook.load(agente).entries if a.startswith(area + ".")}
 
     def storage(self, free=300, total=500, media="SSD", **altro):
         return dict({"categories": [], "volumes": [{"letter": "C", "free_gb": free, "total_gb": total}], "disks": [{"media": media}], "shadow": [], "storage_sense": True,
@@ -125,18 +127,17 @@ class Readings(unittest.TestCase):
         self.assertEqual(self.propose("security", self.security(), self.QUIET, {a: True for a in verify.CHECKS}), {})
 
     def test_what_cannot_be_read_is_never_proposed(self):
-        for area in AREAS:
-            with mock.patch.dict(advisor.__dict__):
-                fatti = observe.facts(area, {}, {}, True)
+        for agente in AGENTS:
+            fatti = {k: v for area in TEAM[agente].areas for k, v in observe.facts(area, {}, {}, True).items()}
             self.assertTrue(all(v is None for v in fatti.values()), fatti)
-            self.assertEqual(observe.proposals(playbook.load(area), fatti, {}, {a: None for a in verify.CHECKS}, {}, NOW), [])
+            self.assertEqual(observe.proposals(playbook.load(agente), fatti, {}, {a: None for a in verify.CHECKS}, {}, NOW), [])
 
     def test_storage(self):
         pieno = self.storage(free=20, total=250, windows_old_bytes=12 * GB, storage_sense=False, shadow=[{"volume": "C:", "used_gb": 25}], checks={},
                              categories=[{"id": "browser_cache", "bytes": 900 * MB}, {"id": "wer", "bytes": 150 * MB}, {"id": "thumbnails", "bytes": 300 * MB}])
         p = self.propose("storage", pieno, {"delivery_mb": 1500, "windows_logs_mb": 120, "ie_cache_mb": 240, "hiberfile_gb": 12.8},
                          {"storage.pagefile_auto": False, "storage.trim_enable": False})
-        self.assertEqual(set(p), set(playbook.load("storage").entries))
+        self.assertEqual(set(p), self.entries("storage"))
         self.assertEqual(p["storage.delivery_optimization"].why, "Windows keeps 1.5 GB of update files to share with other PCs.")
         self.assertEqual(p["storage.compact_os"].why, "The disk is small (250 GB) and only 8% is free.")
         self.assertEqual(p["storage.wer"].template, "")
@@ -176,7 +177,7 @@ class Readings(unittest.TestCase):
         self.assertIn("network.ncsi_reset", self.propose("network", self.network(), checks={"network.ncsi_reset": False}))
         self.assertEqual(set(self.propose("network", self.network(ms=300))), {"network.dns_cloudflare"})
 
-    QUIET = {"remote_help_on": False, "no_password_first": False, "extensions_hidden": False}
+    QUIET = {"remote_help_on": False, "no_password_first": False}
 
     def security(self, defender=None, **altro):
         difesa = {"realtime": True, "antivirus": True, "mode": "Normal", "signature_age_days": 0, "quick_scan_age_days": 1, "full_scan_age_days": 20}
@@ -190,7 +191,7 @@ class Readings(unittest.TestCase):
                                smartscreen="Off", rdp_enabled=True, smb1=True, pua_protection=False, guest_enabled=True, restore_points=[], autorun_disabled=False,
                                smb_insecure_guest=True, lsa_protection=False, llmnr_disabled=False, telemetry_level=3, advertising_id=True, recent_items=900)
         tutto = self.propose("security", aperto, {k: True for k in self.QUIET}, {a: False for a in verify.CHECKS})
-        self.assertEqual(set(playbook.load("security").entries) - set(tutto), {"security.enable_restore"})
+        self.assertEqual(self.entries("security") - set(tutto), {"security.enable_restore", "security.show_extensions"})
         spento = self.propose("security", dict(aperto, restore_enabled=False), self.QUIET)
         self.assertIn("security.enable_restore", spento)
         self.assertNotIn("security.restore_point", spento)  # it would fail: first the restore must be on
@@ -219,7 +220,7 @@ class Readings(unittest.TestCase):
         """On this Windows, whatever it is: nothing breaks, everything is a yes, a no or unknown."""
         self.assertTrue(all(v in (True, False, None) for v in observe.conditions().values()))
         self.assertGreaterEqual(observe.idle_minutes(), 0)
-        for area in AREAS:
+        for area in actions.AREAS:
             self.assertIsInstance(observe.measure(area), dict)
 
 
@@ -272,13 +273,12 @@ class Supervision(unittest.TestCase):
         return supervisor.Situation(**dict({"mode": "safe", "admin": True, "conditions": dict(CLEAR)}, **altro))
 
     def test_every_fix_of_the_catalog_with_a_playbook_that_calls_it_harmless(self):
-        passate = {a for a, v in actions.CATALOG.items() if not supervisor.refusals(entry(a, area=v.area), self.fine())}
-        # clear_arp is part of flush_dns, so no playbook uses it; time_sync belongs to an area without an agent, and can be undone exactly.
-        self.assertEqual(passate, ALONE | {"network.clear_arp", "integrity.time_sync"})
+        passate = {a for a in actions.CATALOG if not supervisor.refusals(entry(a), self.fine())}
+        self.assertEqual(passate, ALONE | {"network.clear_arp"})  # clear_arp is part of flush_dns: it is done only on request
         for a in ALONE:
             self.assertEqual(actions.CATALOG[a].risk, "safe")
             self.assertTrue(a in verify.CHECKS or a in verify.SPACE_FIXES)
-        self.assertEqual({a for area in AREAS for a in supervisor.alone(area)}, ALONE)
+        self.assertEqual({a for agente in AGENTS for a in supervisor.alone(agente)}, ALONE)
 
     def test_programs_of_others_and_updates_always_ask(self):
         for a, v in actions.CATALOG.items():
@@ -286,7 +286,7 @@ class Supervision(unittest.TestCase):
                 self.assertIn("others", supervisor.by_nature(a))
 
     def test_each_rule_alone_is_enough(self):
-        voce = playbook.load("security").entries["security.quick_scan"]
+        voce = playbook.load("antivirus").entries["security.quick_scan"]
         self.assertEqual(supervisor.refusals(voce, self.fine()), [])
         casi = {"off": {"mode": "off"}, "mode": {"mode": "propose"}, "not_admin": {"admin": False}, "stopped": {"stopped": True}, "asked": {"ask": {voce.action_id}},
                 "worse_before": {"worse": {voce.action_id}}, "approval": {"approval_levels": ["safe"]}, "window": {"window_open": False}, "busy": {"busy": {"disk"}},
@@ -296,9 +296,9 @@ class Supervision(unittest.TestCase):
                 self.assertEqual(supervisor.refusals(voce, self.fine(**caso)), [motivo])
         self.assertEqual(supervisor.refusals(entry("storage.wer", impact="removes"), self.fine()), ["impact"])
         self.assertEqual(supervisor.refusals(entry("storage.wer", impact="interrupts"), self.fine()), ["impact"])
-        self.assertIn("too_long", supervisor.refusals(playbook.load("security").entries["security.full_scan"], self.fine()))
-        self.assertIn("undo", supervisor.refusals(playbook.load("network").entries["network.autotuning_normal"], self.fine()))
-        self.assertIn("undo", supervisor.refusals(playbook.load("security").entries["security.enable_restore"], self.fine()))
+        self.assertIn("too_long", supervisor.refusals(playbook.load("antivirus").entries["security.full_scan"], self.fine()))
+        self.assertIn("undo", supervisor.refusals(playbook.load("internet").entries["network.autotuning_normal"], self.fine()))
+        self.assertIn("undo", supervisor.refusals(playbook.load("backup").entries["security.enable_restore"], self.fine()))
         self.assertTrue(set(casi) <= set(supervisor.REASONS))
         self.assertTrue(supervisor.TEMPORARY <= set(supervisor.REASONS))
         self.assertTrue(set(playbook.CONDITIONS) <= set(supervisor.REASONS))
@@ -320,32 +320,32 @@ class Choices(unittest.TestCase):
         self.assertEqual((d["on"], set(d["modes"].values())), (False, {"off"}))
 
     def test_a_broken_file_is_not_a_yes(self):
-        for testo in ("", "{", "[]", '{"on": 1, "modes": {"storage": "everything"}, "entries": {"x": "auto"}, "worse": 3}'):
+        for testo in ("", "{", "[]", '{"on": 1, "modes": {"cleanup": "everything"}, "entries": {"x": "auto"}, "worse": 3}'):
             (self.dir / state.FILE).write_text(testo, encoding="utf-8")
             d = state.load(self.dir)
-            self.assertEqual((d["on"], d["modes"]["storage"], d["entries"], d["worse"]), (False, "off", {}, []))
+            self.assertEqual((d["on"], d["modes"]["cleanup"], d["entries"], d["worse"]), (False, "off", {}, []))
 
     def test_what_can_be_chosen(self):
         with self.assertRaises(state.StateError):
-            state.set_mode(self.dir, "storage", "everything")
+            state.set_mode(self.dir, "cleanup", "everything")
         with self.assertRaises(state.StateError):
-            state.set_mode(self.dir, "updates", "safe")
+            state.set_mode(self.dir, "storage", "safe")
         with self.assertRaises(state.StateError):
             state.set_entry(self.dir, "storage.wer", "alone")
-        state.set_mode(self.dir, "storage", "safe")
+        state.set_mode(self.dir, "cleanup", "safe")
         state.set_on(self.dir, True)
-        self.assertEqual(state.set_on(self.dir, False)["modes"]["storage"], "safe")  # kept for the next time
+        self.assertEqual(state.set_on(self.dir, False)["modes"]["cleanup"], "safe")  # kept for the next time
 
     def test_alerts_wake_only_their_agent(self):
         state.wake(self.dir, "disk_low")
         self.assertFalse((self.dir / state.FILE).exists())
-        state.set_mode(self.dir, "storage", "propose")
+        state.set_mode(self.dir, "space", "propose")
         state.wake(self.dir, "disk_low")
         self.assertEqual(state.load(self.dir)["wake"], {})  # still off
         state.set_on(self.dir, True)
         for evento in ("disk_low", "connection_down", "goal_missed"):
             state.wake(self.dir, evento)
-        self.assertEqual(state.load(self.dir)["wake"], {"storage": "disk_low"})
+        self.assertEqual(state.load(self.dir)["wake"], {"space": "disk_low"})
         self.assertTrue(set(state.ALERTS) <= set(notify.EVENTS))
 
 
@@ -372,7 +372,7 @@ class Round(unittest.TestCase):
         self.store = Store(self.dir / "wmm.db")
         self.jobs = JobManager(self.store, "pc")
         self.results, self.ran, self.scanned, self.broken, self.now = {}, [], [], {}, dict(CLEAR)
-        self.dirty = {"storage": {"categories": [{"id": "wer", "bytes": 300 * MB}, {"id": "browser_cache", "bytes": GB}], "checks": {"storage.optimize_all": {"status": "ok", "finished": datetime.now().isoformat()}}},
+        self.dirty = {"cleanup": {}, "storage": {"categories": [{"id": "wer", "bytes": 300 * MB}, {"id": "browser_cache", "bytes": GB}], "checks": {"storage.optimize_all": {"status": "ok", "finished": datetime.now().isoformat()}}},
                       "network": {"adapters": [{"status": "Up"}], "targets": [], "dns_ok": True}, "security": {"defender": {}, "restore_points": [{"created": datetime.now().isoformat()}]}}
         finto = mock.patch.object(self.jobs, "run_sync", side_effect=self.run_sync)
         finto.start()
@@ -405,8 +405,8 @@ class Round(unittest.TestCase):
         return fake_run(self.jobs, ids, origin, self.results)
 
     def on(self, **modi):
-        for area, modo in (modi or {"storage": "safe"}).items():
-            state.set_mode(self.dir, area, modo)
+        for agente, modo in (modi or {"cleanup": "safe"}).items():
+            state.set_mode(self.dir, agente, modo)
         state.set_on(self.dir, True)
 
     def states(self):
@@ -422,9 +422,9 @@ class Round(unittest.TestCase):
         self.assertEqual(self.scanned, [])
 
     def test_only_proposes(self):
-        self.on(storage="propose")
+        self.on(cleanup="propose")
         esito = self.rounds.look("manual")
-        self.assertEqual((self.ran, esito["waiting"], self.scanned), ([], 2, ["storage"]))
+        self.assertEqual((self.ran, esito["waiting"], self.scanned), ([], 2, ["cleanup", "storage"]))
         v = self.rounds.view()
         self.assertEqual({p["action_id"]: p["held"] for p in v["waiting"]}, {"storage.wer": ["mode"], "storage.browser_cache": ["mode", "risk", "undo"]})
         self.assertTrue(all(p["goal"] and p["benefit"] and p["back"] and p["title"] for p in v["waiting"]))
@@ -488,7 +488,7 @@ class Round(unittest.TestCase):
 
     def test_an_answer_given_while_the_plan_is_written(self):
         """The refusal of an older proposal, and a yes that is already running, are not written over by the new plan."""
-        self.on(storage="propose")
+        self.on(cleanup="propose")
         self.rounds.look("manual")
         prime = {p["action_id"]: p["id"] for p in self.rounds.ledger.items(ledger.OPEN)}
         self.on()
@@ -528,20 +528,21 @@ class Round(unittest.TestCase):
         self.assertEqual(len(self.ran), 2)
         self.assertEqual(avviso.call_args.args[1], "agent_stopped")
         self.assertIn("agent_stopped", notify.EVENTS)
-        self.assertTrue(self.rounds.view()["agents"][0]["stopped"])
+        fermo = lambda: next(a["stopped"] for a in self.rounds.view()["agents"] if a["id"] == "cleanup")
+        self.assertTrue(fermo())
         with self.assertRaises(rounds.AgentsError):
             self.rounds.look("manual")
-        state.set_mode(self.dir, "storage", "safe")
-        self.assertIsNone(self.rounds.view()["agents"][0]["stopped"])
+        state.set_mode(self.dir, "cleanup", "safe")
+        self.assertIsNone(fermo())
 
     def test_a_stopped_agent_does_not_do_the_rest_of_its_plan(self):
         self.dirty["storage"]["categories"].append({"id": "thumbnails", "bytes": GB})
         self.results = {a: {"status": "error", "verdict": "unknown"} for a in ALONE}
-        with mock.patch.object(observe, "measure", side_effect=lambda area: {"delivery_mb": 900, "windows_logs_mb": 900}):
+        with mock.patch.object(observe, "measure", side_effect=lambda area: {"ie_cache_mb": 900}):
             self.on()
             self.rounds.look("manual")
         self.assertEqual(len(self.ran), 2)
-        self.assertEqual(sorted(self.states().values()), ["failed", "failed", "waiting", "waiting", "waiting"])
+        self.assertEqual(sorted(self.states().values()), ["failed", "failed", "waiting", "waiting"])
 
     def test_stop_in_the_middle(self):
         """The action that is running ends, the next one does not start."""
@@ -559,7 +560,7 @@ class Round(unittest.TestCase):
     def test_a_person_in_a_call_is_left_alone(self):
         self.dirty["security"] = {"defender": {"antivirus": True, "quick_scan_age_days": 30}, "restore_points": [{"created": datetime.now().isoformat()}]}
         self.now["in_use"] = True
-        self.on(security="safe")
+        self.on(antivirus="safe")
         esito = self.rounds.look("manual")
         self.assertEqual((self.ran, esito["postponed"]), ([], 1))
         self.assertEqual(self.rounds.view()["postponed"][0]["held"], ["in_use"])
@@ -569,7 +570,7 @@ class Round(unittest.TestCase):
 
     def test_the_moment_is_looked_at_again_before_each_action(self):
         self.dirty["network"].update(dns_ok=False)
-        self.on(network="safe")
+        self.on(internet="safe")
         momenti = iter([dict(CLEAR), dict(CLEAR, windows_update=True)])
         with mock.patch.object(observe, "conditions", side_effect=lambda: next(momenti)):
             self.rounds.look("manual")
@@ -578,7 +579,7 @@ class Round(unittest.TestCase):
     def test_an_area_that_cannot_be_read(self):
         """The others go on, the page says which one, and its old proposals stay."""
         self.dirty["network"].update(dns_ok=False)
-        self.on(storage="propose", network="propose", security="propose")
+        self.on(cleanup="propose", internet="propose", antivirus="propose")
         self.rounds.look("manual")
         self.assertEqual(self.states()["network.flush_dns"], "waiting")
         self.broken = {"network": OSError("no PowerShell")}
@@ -595,7 +596,7 @@ class Round(unittest.TestCase):
         self.assertEqual(self.states()["network.flush_dns"], "expired")
 
     def test_no_is_no_for_thirty_days(self):
-        self.on(storage="propose")
+        self.on(cleanup="propose")
         self.rounds.look("manual")
         no = next(p for p in self.rounds.view()["waiting"] if p["action_id"] == "storage.wer")
         self.rounds.refuse(no["id"], "marco")
@@ -618,7 +619,7 @@ class Round(unittest.TestCase):
         self.assertNotIn("storage.wer", [p["action_id"] for p in self.rounds.view()["waiting"]])
 
     def test_a_yes_goes_through_the_console(self):
-        self.on(storage="propose")
+        self.on(cleanup="propose")
         self.rounds.look("manual")
         ident = next(p["id"] for p in self.rounds.view()["waiting"] if p["action_id"] == "storage.browser_cache")
         with self.assertRaises(ZeroDivisionError):
@@ -634,7 +635,7 @@ class Round(unittest.TestCase):
             self.rounds.approve(999, lambda a: "", "marco")
 
     def test_what_a_person_ran_by_hand_is_no_longer_proposed(self):
-        self.on(storage="propose")
+        self.on(cleanup="propose")
         self.rounds.look("manual")
         fake_run(self.jobs, ["storage.wer"], "manual", {})
         self.assertEqual([p["action_id"] for p in self.rounds.view()["waiting"]], ["storage.browser_cache"])
@@ -643,7 +644,7 @@ class Round(unittest.TestCase):
     def test_a_console_closed_in_the_middle(self):
         self.on()
         self.rounds.look("manual")
-        self.rounds.ledger.open_round("daily", ["storage"])
+        self.rounds.ledger.open_round("daily", ["cleanup"])
         ident = self.rounds.ledger.items(("waiting",))[0]["id"]
         self.rounds.ledger.mark(ident, "approved", by="agent")
         nuovo = self.make()
@@ -692,16 +693,16 @@ class Round(unittest.TestCase):
             self.assertEqual(self.rounds.tick(), "daily")
             with mock.patch.object(appsettings, "in_window", return_value=False):
                 self.assertIsNone(self.rounds.tick())
-        self.assertEqual(partiti, [("daily", ["storage"])] * 2)
+        self.assertEqual(partiti, [("daily", ["cleanup"])] * 2)
 
     def test_an_alert_wakes_its_agent(self):
-        self.on(storage="safe", network="propose")
+        self.on(cleanup="safe", internet="propose")
         state.change(self.dir, lambda d: d.update(last_daily=datetime.now().isoformat()))
         plus212.enqueue(self.dir, "connection_down")
         with mock.patch.object(self.rounds, "start") as avviato:
             self.assertEqual(self.rounds.tick(), "alert")
-        self.assertEqual(avviato.call_args.args, ("alert", ["network"]))
-        self.rounds.look("alert", ["network"])
+        self.assertEqual(avviato.call_args.args, ("alert", ["internet"]))
+        self.rounds.look("alert", ["internet"])
         self.assertEqual(state.load(self.dir)["wake"], {})
         self.assertIsNone(self.rounds.tick())
 
@@ -712,7 +713,7 @@ class Round(unittest.TestCase):
         self.rounds.look("manual")
         self.assertEqual((self.ran, self.states()), ([], {"storage.wer": "waiting"}))
         self.assertEqual(self.rounds.view()["waiting"][0]["held"], ["asked"])
-        libro = {v["action_id"]: v for v in self.rounds.book("storage")["entries"]}
+        libro = {v["action_id"]: v for v in self.rounds.book("cleanup")["entries"]}
         self.assertEqual((libro["storage.wer"]["choice"], libro["storage.browser_cache"]["choice"], libro["storage.thumbnails"]["choice"]), ("ask", "off", "auto"))
 
 
@@ -738,7 +739,7 @@ class Api(unittest.TestCase):
     def setUp(self):
         test_api.ApiTests.setUp(self)
         dati = {"categories": [{"id": "wer", "bytes": 300 * MB}, {"id": "browser_cache", "bytes": GB}], "volumes": [], "errors": []}
-        for p in (mock.patch.object(test_api.inventory, "collect_storage", return_value=dati), mock.patch.object(observe, "conditions", return_value=dict(CLEAR)),
+        for p in (mock.patch.object(test_api.inventory, "collect_storage", return_value=dati), mock.patch.object(test_api.collectors, "collect_cleanup", return_value={"errors": []}), mock.patch.object(observe, "conditions", return_value=dict(CLEAR)),
                   mock.patch.object(observe, "measure", return_value={}), mock.patch.object(observe, "read_checks", return_value={}), mock.patch.object(observe, "as_system", return_value=False)):
             p.start()
             self.addCleanup(p.stop)
@@ -760,26 +761,26 @@ class Api(unittest.TestCase):
         self.fail("the round did not end")
 
     def proposed(self):
-        self.call("PUT", "", {"on": True, "modes": {"storage": "propose"}})
+        self.call("PUT", "", {"on": True, "modes": {"cleanup": "propose"}})
         return {p["action_id"]: p for p in self.look()["waiting"]}
 
     def test_off_at_the_start(self):
         v = self.call("GET", "")
-        self.assertEqual((v["on"], [a["area"] for a in v["agents"]], v["waiting"], v["last"]), (False, list(AREAS), [], None))
+        self.assertEqual((v["on"], [a["id"] for a in v["agents"]], v["waiting"], v["last"]), (False, list(AGENTS), [], None))
         self.assertEqual({x["id"] for a in v["agents"] for x in a["alone"]}, ALONE)
         self.assertIn("off", self.call("POST", "/look", {}, 409)["error"])
         self.assertIsNone(self.agent.agents_tick())
 
     def test_what_tells_about_people_needs_the_key(self):
         self.call("GET", "", expect=403, token=False)
-        self.call("GET", "/playbook/storage", token=False)
+        self.call("GET", "/playbook/cleanup", token=False)
 
     def test_wrong_requests_change_nothing(self):
-        for corpo in ({"modes": {"storage": "safe", "updates": "safe"}}, {"modes": {"storage": "all"}}, {"modes": []}, {"on": "yes"}, {"entry": {"action_id": "storage.wer", "choice": "alone"}}):
+        for corpo in ({"modes": {"cleanup": "safe", "storage": "safe"}}, {"modes": {"cleanup": "all"}}, {"modes": []}, {"on": "yes"}, {"entry": {"action_id": "storage.wer", "choice": "alone"}}):
             self.call("PUT", "", corpo, 400)
         self.call("PUT", "", {"entry": {"action_id": "updates.sfc", "choice": "off"}}, 404)
         self.assertFalse((self.agent.data_dir / state.FILE).exists())
-        self.call("GET", "/playbook/updates", expect=404)
+        self.call("GET", "/playbook/storage", expect=404)
         self.call("POST", "/proposals/7/refuse", {}, 404)
         self.call("GET", "/proposals/7", expect=404)
 
@@ -794,7 +795,7 @@ class Api(unittest.TestCase):
             self.assertEqual(self.call("POST", f"/proposals/{ident}/approve", {"confirmed": True}, 202)["id"], "x")
         self.assertEqual([x["action_id"] for x in self.call("GET", "")["today"]], ["storage.browser_cache"])
         riga = self.request("GET", "/api/v1/history")[1]["runs"][0]
-        self.assertEqual((riga["origin"], riga["agent"]["area"], riga["agent"]["decided_by"]), ("agent", "storage", "local"))
+        self.assertEqual((riga["origin"], riga["agent"]["agent"], riga["agent"]["decided_by"]), ("agent", "cleanup", "local"))
         self.assertIn("Browser caches", riga["agent"]["why"])
         self.call("POST", f"/proposals/{ident}/approve", {"confirmed": True}, 409)
 
@@ -811,23 +812,23 @@ class Api(unittest.TestCase):
         self.call("POST", f"/proposals/{ident}/again", {}, 409)
 
     def test_stop(self):
-        self.call("PUT", "", {"on": True, "modes": {"storage": "safe"}})
+        self.call("PUT", "", {"on": True, "modes": {"cleanup": "safe"}})
         v = self.call("POST", "/stop", {})
-        self.assertEqual((v["on"], v["agents"][0]["mode"]), (False, "safe"))
+        self.assertEqual((v["on"], [a["mode"] for a in v["agents"] if a["id"] == "cleanup"]), (False, ["safe"]))
 
     def test_the_playbook(self):
         self.call("PUT", "", {"entry": {"action_id": "storage.wer", "choice": "ask"}})
-        libro = self.call("GET", "/playbook/storage")
+        libro = self.call("GET", "/playbook/cleanup")
         voci = {v["action_id"]: v for v in libro["entries"]}
         self.assertEqual((voci["storage.wer"]["choice"], voci["storage.wer"]["alone"], voci["storage.browser_cache"]["alone"]), ("ask", True, False))
-        self.assertEqual(len(voci) + len(libro["unused"]), sum(a.area == "storage" and a.kind != "report" and not a.id.startswith("custom.") for a in actions.CATALOG.values()))
+        self.assertTrue(libro["on_request"] and libro["reports"] and all(x["why"] for x in libro["on_request"]))
 
     def test_every_minute(self):
-        self.call("PUT", "", {"on": True, "modes": {"storage": "safe"}})
+        self.call("PUT", "", {"on": True, "modes": {"cleanup": "safe"}})
         with mock.patch.object(observe, "idle_minutes", return_value=30), mock.patch.dict(observe.READINGS, {"battery": lambda: False}), \
                 mock.patch.object(self.agent.agents, "start") as avviato, mock.patch.object(self.agent, "speed_tick"):
             self.agent.plus_tick()
-        self.assertEqual(avviato.call_args.args, ("daily", ["storage"]))
+        self.assertEqual(avviato.call_args.args, ("daily", ["cleanup"]))
 
     def test_permissions(self):
         self.assertEqual(permissions.required("agents_put", "PUT", ()), ["view.agents", "agents.manage"])
@@ -852,7 +853,7 @@ class Api(unittest.TestCase):
             gestione.user = chi
         with mock.patch.object(api.Handler, "_authorize", entra), mock.patch.object(self.agent.agents.ledger, "last_round", side_effect=lambda: dict(finto)):
             for vede in (False, True):
-                chi["permissions"] = sorted(tutto | {"view.network"} | ({"view.storage", "view.security"} if vede else set()))
+                chi["permissions"] = sorted(tutto | {"view.network"} | ({f"view.{a}" for a in actions.AREAS} if vede else set()))
                 v = self.call("GET", "")
                 self.assertEqual(([x["id"] for x in v["waiting"]], len(v["refused"]), v["partial"]), (aperte, 1, False) if vede else ([], 0, True))
                 self.assertEqual("storage.wer" in json.dumps({k: v[k] for k in ("waiting", "postponed", "today", "recent", "refused", "last", "running")}), vede)
@@ -864,16 +865,16 @@ class Api(unittest.TestCase):
         self.assertEqual(self.agent.agents.ledger.get(wer)["state"], "refused")
 
     def test_nobody_gives_an_agent_more_than_their_own_role(self):
-        gestore = {"username": "g", "permissions": ["view.agents", "agents.manage", "run.storage.safe"]}
+        gestore = {"username": "g", "permissions": ["view.agents", "agents.manage", "run.storage.safe", "run.cleanup.safe"]}
 
         def entra(gestione, funzione, gruppi):
             gestione.user = gestore
         with mock.patch.object(api.Handler, "_authorize", entra):
-            self.call("PUT", "", {"modes": {"storage": "safe", "network": "propose"}, "on": True})
-            self.call("PUT", "", {"modes": {"security": "safe"}}, 403)
+            self.call("PUT", "", {"modes": {"cleanup": "safe", "internet": "propose"}, "on": True})
+            self.call("PUT", "", {"modes": {"antivirus": "safe"}}, 403)
             self.call("PUT", "", {"entry": {"action_id": "storage.wer", "choice": "auto"}})
             self.call("PUT", "", {"entry": {"action_id": "security.quick_scan", "choice": "auto"}}, 403)
-        self.assertEqual(state.load(self.agent.data_dir)["modes"], {"storage": "safe", "network": "propose", "security": "off"})
+        self.assertEqual({a: m for a, m in state.load(self.agent.data_dir)["modes"].items() if m != "off"}, {"cleanup": "safe", "internet": "propose"})
 
 
 class Italian(unittest.TestCase):

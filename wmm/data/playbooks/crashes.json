@@ -1,0 +1,57 @@
+{
+ "agent": "crashes",
+ "entries": {
+  "integrity.verifier_off": {
+   "goal": "Blue screens caused by a test left on",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Driver Verifier is on: it serves who writes drivers, slows the PC and causes blue screens.",
+   "benefit": "The check says that Driver Verifier is off",
+   "impact": "interrupts",
+   "consequence": "It applies after a restart that you choose.",
+   "avoid": [],
+   "uses": [],
+   "back": "The program verifier of Windows turns it on again.",
+   "every_hours": 720
+  },
+  "integrity.memory_diagnostic": {
+   "goal": "Memory that makes mistakes",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "hardware_errors",
+     "from": 1
+    }
+   ],
+   "because": "Hardware errors written by Windows in the last 30 days: {hardware_errors}. Memory is the first thing to check.",
+   "benefit": "After the restart, Windows says whether the memory has errors",
+   "impact": "interrupts",
+   "consequence": "At the next restart, which you choose, the PC tests the memory for about 20 minutes.",
+   "avoid": [],
+   "uses": [],
+   "back": "Nothing to put back: it runs only once.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "integrity.small_memory_dumps": "It helps only with a precise problem: ask for it when you have it."
+ },
+ "reports": [
+  "integrity.reliability_report",
+  "integrity.bsod_report",
+  "integrity.unsigned_drivers",
+  "integrity.crash_settings_report",
+  "integrity.app_crashes_report",
+  "integrity.unexpected_shutdowns",
+  "integrity.whea_report",
+  "integrity.app_hangs",
+  "integrity.event_log_sizes",
+  "integrity.verifier_status",
+  "integrity.bsod_explained",
+  "integrity.periodic_report"
+ ]
+}

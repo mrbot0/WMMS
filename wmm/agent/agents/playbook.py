@@ -1,7 +1,8 @@
-"""The playbooks: one JSON file for each area. For every fix of the area it says when it helps, what is expected from it,
-what it can cost, when it must wait and how to go back; or, under "unused", why the agent never proposes it.
+"""The playbooks: one JSON file for each agent, in three parts. "entries": the fixes it proposes when this PC shows the need,
+each with when it helps, what is expected from it, what it can cost, when it must wait and how to go back. "on_request": the
+fixes it knows but does only if a person asks, with the reason. "reports": the checks it can make, which only read.
 
-A playbook is checked as a whole when it is read: one mistake and the agent of that area does not work, instead of working
+A playbook is checked as a whole when it is read: one mistake and that agent does not work, instead of working
 with half a rule. What a playbook says can only hold an action back: what may start by itself is decided in supervisor.py."""
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 from .. import actions
-from . import AREAS
+from .roster import TEAM
 
 FOLDER = Path(__file__).resolve().parents[2] / "data" / "playbooks"
 # What it can cost: nothing, something you notice for a few seconds, something that stops (programs closed, network down,
@@ -24,9 +25,13 @@ RESOURCES = ("network", "disk")
 CONDITIONS = ("call", "full_screen", "in_use", "battery", "offline", "windows_update", "company", "remote")
 # What a playbook may ask of a PC: read by observe.facts().
 FACTS: Dict[str, Tuple[str, ...]] = {
-    "storage": ("free_percent", "disk_gb", "has_ssd", "delivery_mb", "windows_logs_mb", "ie_cache_mb", "windows_old_gb", "restore_gb", "hiberfile_gb"),
-    "network": ("connected", "internet_ok", "dns_ok"),
-    "security": ("defender_on", "restore_off", "full_scan_days", "remote_help_on", "remote_desktop_open", "extensions_hidden"),
+    "storage": ("free_percent", "disk_gb", "has_ssd", "delivery_mb", "windows_logs_mb", "ie_cache_mb", "windows_old_gb", "restore_gb", "hiberfile_gb", "upgrade_gb"),
+    "cleanup": ("crash_dumps_mb", "gpu_installers_mb", "dev_cache_mb", "chat_cache_mb", "launcher_cache_mb", "editor_cache_mb", "teams_cache_mb"),
+    "integrity": ("disk_errors", "hardware_errors", "disk_check_failed"),
+    "services": ("search_auto", "spooler_stopped", "old_print_jobs"),
+    "performance": ("prefetch_off", "power_saver", "game_mode_off", "extensions_hidden"),
+    "network": ("connected", "internet_ok", "dns_ok", "has_wifi"),
+    "security": ("defender_on", "restore_off", "full_scan_days", "remote_help_on", "remote_desktop_open"),
 }
 TESTS = {"is": lambda a, b: a is b, "below": lambda a, b: a < b, "from": lambda a, b: a >= b}
 TEXTS = ("goal", "because", "benefit", "consequence", "back")
@@ -41,7 +46,7 @@ class PlaybookError(ValueError):
 @dataclass(frozen=True)
 class Entry:
     action_id: str
-    area: str
+    agent: str
     goal: str                # the problem it solves
     step: str                # where it goes in a plan
     when: Tuple[dict, ...]   # all true, or it is not proposed
@@ -61,28 +66,33 @@ class Entry:
 
 @dataclass(frozen=True)
 class Book:
-    area: str
+    agent: str
     entries: Dict[str, Entry]
-    unused: Dict[str, str]
+    on_request: Dict[str, str]
+    reports: Tuple[str, ...]
 
     def texts(self) -> List[str]:
-        return [t for e in self.entries.values() for t in (e.goal, e.because, e.benefit, e.consequence, e.back) if t] + list(self.unused.values())
+        return [t for e in self.entries.values() for t in (e.goal, e.because, e.benefit, e.consequence, e.back) if t] + list(self.on_request.values())
 
 
-def _condition(area: str, c) -> str:
+def _facts(agent: str) -> set:
+    return {n for area in TEAM[agent].areas for n in FACTS.get(area, ())}
+
+
+def _condition(agent: str, c) -> str:
     """What is wrong with one condition of "when", or nothing."""
     if not isinstance(c, dict):
         return "a condition is not an object"
     if set(c) == {"advice"}:
-        return "" if isinstance(c["advice"], str) and c["advice"].startswith(area + ".") else "advice of another area"
+        return "" if isinstance(c["advice"], str) and c["advice"].split(".")[0] in TEAM[agent].areas else "advice of an area it does not read"
     if c == {"check": "bad"}:
         return ""
-    if set(c) == {"tried"}:
-        prima = c["tried"]
-        return "" if isinstance(prima, list) and prima and all(a in actions.CATALOG for a in prima) else "tried: unknown action"
+    if set(c) in ({"tried"}, {"failed"}):
+        quale = next(iter(c))
+        return "" if isinstance(c[quale], list) and c[quale] and all(a in actions.CATALOG for a in c[quale]) else f"{quale}: unknown action"
     if "fact" in c and len(c) == 2:
         prova = next(k for k in c if k != "fact")
-        if c["fact"] not in FACTS[area]:
+        if c["fact"] not in _facts(agent):
             return f"unknown fact {c['fact']}"
         if prova not in TESTS:
             return f"unknown test {prova}"
@@ -91,18 +101,17 @@ def _condition(area: str, c) -> str:
     return f"unknown condition {sorted(c)}"
 
 
-def problems(area: str, dati) -> List[str]:
+def problems(agent: str, dati) -> List[str]:
     """Everything wrong with a playbook, in words."""
     from .. import verify
-    if not isinstance(dati, dict) or dati.get("area") != area or not isinstance(dati.get("entries"), dict) or not isinstance(dati.get("unused"), dict):
-        return ["not a playbook of this area"]
+    if not isinstance(dati, dict) or dati.get("agent") != agent or any(not isinstance(dati.get(k), t) for k, t in (("entries", dict), ("on_request", dict), ("reports", list))):
+        return ["not a playbook of this agent"]
     fuori: List[str] = []
-    correzioni = {a.id for a in actions.by_area(area) if a.kind != "report" and not a.id.startswith("custom.")}
-    voci, scartate = dati["entries"], dati["unused"]
-    fuori += [f"{a}: not a fix of this area" for a in (*voci, *scartate) if a not in correzioni]
-    fuori += [f"{a}: both used and unused" for a in voci if a in scartate]
-    fuori += [f"{a}: missing" for a in sorted(correzioni - set(voci) - set(scartate))]
-    fuori += [f"{a}: say why it is not used" for a, t in scartate.items() if not isinstance(t, str) or len(t) < 10]
+    voci, chieste, verifiche = dati["entries"], dati["on_request"], dati["reports"]
+    fuori += [f"{a}: not a fix of the catalog" for a in (*voci, *chieste) if not _of_kind(a, False)]
+    fuori += [f"{a}: not a report of the catalog" for a in verifiche if not _of_kind(a, True)]
+    fuori += [f"{a}: both proposed and only on request" for a in voci if a in chieste]
+    fuori += [f"{a}: say why only on request" for a, t in chieste.items() if not isinstance(t, str) or len(t) < 10]
     for a, v in voci.items():
         if not isinstance(v, dict) or set(v) != KEYS:
             fuori.append(f"{a}: wrong fields {sorted(set(v) ^ KEYS) if isinstance(v, dict) else ''}")
@@ -118,34 +127,51 @@ def problems(area: str, dati) -> List[str]:
         if not isinstance(v["when"], list) or not v["when"]:
             fuori.append(f"{a}: say when")
             continue
-        fuori += [f"{a}: {p}" for p in (_condition(area, c) for c in v["when"]) if p]
+        fuori += [f"{a}: {p}" for p in (_condition(agent, c) for c in v["when"]) if p]
         if any(isinstance(c, dict) and "check" in c for c in v["when"]) and (a not in verify.CHECKS or verify.CHECKS[a].ok is None):
             fuori.append(f"{a}: no check that can say bad")
         ha_consiglio = any(isinstance(c, dict) and "advice" in c for c in v["when"])
         if not v["because"] and not ha_consiglio:
             fuori.append(f"{a}: say why, there is no advice to follow")
-        fuori += [f"{a}: unknown fact {n} in the reason" for n in HOLE.findall(str(v["because"])) if n not in FACTS[area]]
+        fuori += [f"{a}: unknown fact {n} in the reason" for n in HOLE.findall(str(v["because"])) if n not in _facts(agent)]
     return fuori
 
 
-def read(area: str, dati) -> Book:
-    guai = problems(area, dati)
+def _of_kind(action_id, report: bool) -> bool:
+    a = actions.CATALOG.get(action_id) if isinstance(action_id, str) and not action_id.startswith("custom.") else None
+    return a is not None and (a.kind == "report") == report
+
+
+def read(agent: str, dati) -> Book:
+    guai = problems(agent, dati)
     if guai:
-        raise PlaybookError(f"The playbook of {area} cannot be used: " + "; ".join(guai[:5]))
-    voci = {a: Entry(a, area, **dict(v, when=tuple(v["when"]), avoid=tuple(v["avoid"]), uses=tuple(v["uses"]))) for a, v in dati["entries"].items()}
-    return Book(area, voci, dict(dati["unused"]))
+        raise PlaybookError(f"The playbook of {TEAM[agent].name} cannot be used: " + "; ".join(guai[:5]))
+    voci = {a: Entry(a, agent, **dict(v, when=tuple(v["when"]), avoid=tuple(v["avoid"]), uses=tuple(v["uses"]))) for a, v in dati["entries"].items()}
+    return Book(agent, voci, dict(dati["on_request"]), tuple(dati["reports"]))
 
 
 _BOOKS: Dict[str, Book] = {}
 
 
-def load(area: str) -> Book:
-    if area not in AREAS:
-        raise PlaybookError(f"There is no agent for {area}.")
-    if area not in _BOOKS:
+def load(agent: str) -> Book:
+    if agent not in TEAM:
+        raise PlaybookError(f"There is no agent {agent}.")
+    if agent not in _BOOKS:
         try:
-            dati = json.loads((FOLDER / f"{area}.json").read_text(encoding="utf-8"))
+            dati = json.loads((FOLDER / f"{agent}.json").read_text(encoding="utf-8"))
         except (OSError, ValueError) as errore:
-            raise PlaybookError(f"The playbook of {area} cannot be read: {errore}") from None
-        _BOOKS[area] = read(area, dati)
-    return _BOOKS[area]
+            raise PlaybookError(f"The playbook of {TEAM[agent].name} cannot be read: {errore}") from None
+        _BOOKS[agent] = read(agent, dati)
+    return _BOOKS[agent]
+
+
+def owner(action_id: str) -> str:
+    """The agent a fix or a report belongs to; empty when nobody knows it (custom tools, a playbook that cannot be read)."""
+    for agent in TEAM:
+        try:
+            libro = load(agent)
+        except PlaybookError:
+            continue
+        if action_id in libro.entries or action_id in libro.on_request or action_id in libro.reports:
+            return agent
+    return ""

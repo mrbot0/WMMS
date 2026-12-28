@@ -1,0 +1,72 @@
+{
+ "agent": "power",
+ "entries": {
+  "performance.power_balanced": {
+   "goal": "A PC slowed down by the power saver plan",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.power"
+    },
+    {
+     "fact": "power_saver",
+     "is": true
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that the Balanced plan is on",
+   "impact": "noticeable",
+   "consequence": "On battery the PC lasts a little less.",
+   "avoid": [
+    "battery"
+   ],
+   "uses": [],
+   "back": "The power options of Windows go back to the plan of before.",
+   "every_hours": 720
+  },
+  "performance.power_high": {
+   "goal": "A desktop PC that slows its processor down",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.power"
+    },
+    {
+     "fact": "power_saver",
+     "is": false
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that the High performance plan is on",
+   "impact": "noticeable",
+   "consequence": "The PC uses more electricity and the fans can be louder.",
+   "avoid": [
+    "battery"
+   ],
+   "uses": [],
+   "back": "The tool Balanced power plan goes back.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "performance.cpu_min_default": "It only undoes another action: ask for it to go back.",
+  "performance.reset_power_plans": "It only undoes another action: ask for it to go back.",
+  "performance.usb_suspend_off": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.wake_timers_off": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.power_ultimate": "You gain something and lose something else: the choice is yours.",
+  "performance.core_parking_off": "You gain something and lose something else: the choice is yours.",
+  "performance.cpu_min_100": "You gain something and lose something else: the choice is yours.",
+  "performance.cpu_boost_aggressive": "You gain something and lose something else: the choice is yours.",
+  "performance.pcie_aspm_off": "You gain something and lose something else: the choice is yours.",
+  "performance.sleep_never_ac": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "performance.battery_report",
+  "performance.power_plans_report",
+  "performance.thermal_report",
+  "performance.energy_report",
+  "performance.sleep_study",
+  "performance.power_requests",
+  "performance.wake_report"
+ ]
+}

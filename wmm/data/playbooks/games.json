@@ -1,0 +1,57 @@
+{
+ "agent": "games",
+ "entries": {
+  "performance.game_dvr_off": {
+   "goal": "Recording in the background while you play",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.game_dvr"
+    }
+   ],
+   "because": "",
+   "benefit": "The graphics card and the disk have one job less while you play",
+   "impact": "removes",
+   "consequence": "You can no longer save the last moments of a game with the Game Bar.",
+   "avoid": [
+    "full_screen"
+   ],
+   "uses": [],
+   "back": "The tool Turn on background game recording puts it back.",
+   "every_hours": 720
+  },
+  "performance.game_mode_on": {
+   "goal": "Updates that start during a game",
+   "step": "tune",
+   "when": [
+    {
+     "fact": "game_mode_off",
+     "is": true
+    }
+   ],
+   "because": "Game Mode is off: updates and notifications can start while you play.",
+   "benefit": "The check says that Game Mode is on",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [
+    "full_screen"
+   ],
+   "uses": [],
+   "back": "Settings of Windows › Games turns it off again.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "performance.mouse_precision_off": "It is a matter of taste: ask for it if you like it.",
+  "performance.game_dvr_on": "It only undoes another action: ask for it to go back.",
+  "performance.mpo_default": "It only undoes another action: ask for it to go back.",
+  "performance.mpo_off": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.hags_on": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.network_throttling_off": "You gain something and lose something else: the choice is yours.",
+  "performance.games_priority": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "performance.gpu_report",
+  "performance.gpu_processes"
+ ]
+}

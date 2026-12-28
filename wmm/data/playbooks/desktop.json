@@ -1,0 +1,73 @@
+{
+ "agent": "desktop",
+ "entries": {
+  "security.show_extensions": {
+   "goal": "Programs dressed up as documents",
+   "step": "protect",
+   "when": [
+    {
+     "fact": "extensions_hidden",
+     "is": true
+    }
+   ],
+   "because": "Windows hides the end of the file names: invoice.pdf.exe looks like a document.",
+   "benefit": "You see at once what a file is before you open it",
+   "impact": "noticeable",
+   "consequence": "When you rename a file you also see its ending: leave it as it is.",
+   "avoid": [],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 720
+  },
+  "startup.reset_notifications": {
+   "goal": "Notifications that do not arrive",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "The service of the notifications is stopped: no program can tell you anything.",
+   "benefit": "The check says that the service of the notifications is running",
+   "impact": "removes",
+   "consequence": "The notifications still in the list are lost.",
+   "avoid": [],
+   "uses": [],
+   "back": "There is no way back for the old notifications; the new ones arrive again.",
+   "every_hours": 168
+  },
+  "services.restart_text_input": {
+   "goal": "Letters that do not arrive in Start and in Settings",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "The program that receives what you type is not running: Start and Settings do not take letters.",
+   "benefit": "The check says that the program is running",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [],
+   "uses": [],
+   "back": "Nothing to put back: Windows starts it at every sign-in.",
+   "every_hours": 24
+  }
+ },
+ "on_request": {
+  "performance.widgets_off": "It is a matter of taste: ask for it if you like it.",
+  "performance.copilot_off": "It is a matter of taste: ask for it if you like it.",
+  "performance.search_highlights_off": "It is a matter of taste: ask for it if you like it.",
+  "performance.classic_context_menu": "It is a matter of taste: ask for it if you like it.",
+  "performance.end_task_on": "It is a matter of taste: ask for it if you like it.",
+  "performance.context_menu_default": "It only undoes another action: ask for it to go back.",
+  "performance.restart_explorer": "It helps only with a precise problem: ask for it when you have it.",
+  "integrity.rebuild_icon_cache": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.folder_views_reset": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.folder_type_off": "It helps only with a precise problem: ask for it when you have it.",
+  "startup.reset_start_menu": "It helps only with a precise problem: ask for it when you have it."
+ },
+ "reports": [
+  "storage.user_folders"
+ ]
+}

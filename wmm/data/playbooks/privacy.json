@@ -1,0 +1,66 @@
+{
+ "agent": "privacy",
+ "entries": {
+  "security.reduce_telemetry": {
+   "goal": "Data on how you use the PC sent to Microsoft",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "security.telemetry"
+    }
+   ],
+   "because": "",
+   "benefit": "Windows sends only the data it needs to work",
+   "impact": "noticeable",
+   "consequence": "Some personal tips of Windows disappear.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 720
+  },
+  "security.disable_advertising_id": {
+   "goal": "Apps that recognise you to show advertising",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "security.advertising"
+    }
+   ],
+   "because": "",
+   "benefit": "Apps no longer have a number that follows you from one to the other",
+   "impact": "noticeable",
+   "consequence": "The advertising of the apps stays, but it is the same for everybody.",
+   "avoid": [],
+   "uses": [],
+   "back": "Settings of Windows › Privacy turns it on again.",
+   "every_hours": 720
+  },
+  "security.clear_recent_items": {
+   "goal": "A long list of the files you opened",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "security.recent"
+    }
+   ],
+   "because": "",
+   "benefit": "Who uses the PC after you does not see what you opened",
+   "impact": "removes",
+   "consequence": "You lose the list of the recent files; the files stay where they are.",
+   "avoid": [],
+   "uses": [],
+   "back": "There is no way back: the list starts again from zero.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "performance.web_search_off": "It is a matter of taste: ask for it if you like it.",
+  "performance.tips_off": "It is a matter of taste: ask for it if you like it.",
+  "cleanup.clipboard": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "security.usb_history"
+ ]
+}

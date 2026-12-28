@@ -1,0 +1,133 @@
+{
+ "agent": "speed",
+ "entries": {
+  "storage.pagefile_auto": {
+   "goal": "A page file whose size was set by hand",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Windows does not manage the size of the page file: when it is too small, programs close by themselves.",
+   "benefit": "The check says that Windows manages the page file",
+   "impact": "interrupts",
+   "consequence": "The size set by hand is removed, and it applies after a restart that you choose.",
+   "avoid": [],
+   "uses": [],
+   "back": "The size can be written again by hand in the advanced settings of the system.",
+   "every_hours": 720
+  },
+  "performance.close_unused": {
+   "goal": "Memory full of programs that nobody is looking at",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.memory"
+    }
+   ],
+   "because": "",
+   "benefit": "The memory in use goes down at once. There is no measure before and after yet, so it asks.",
+   "impact": "interrupts",
+   "consequence": "It closes extras without a window, such as Widgets, Game Bar and Edge kept in memory. Your open programs stay.",
+   "avoid": [
+    "call",
+    "full_screen"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: those programs open again when they are needed.",
+   "every_hours": 24
+  },
+  "performance.background_off": {
+   "goal": "Store apps that work without being open",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.background"
+    }
+   ],
+   "because": "",
+   "benefit": "Less memory, processor and network for apps that you do not see",
+   "impact": "noticeable",
+   "consequence": "Some apps, such as Mail or Calendar, bring the news only when you open them.",
+   "avoid": [],
+   "uses": [],
+   "back": "The tool Allow background apps puts it back.",
+   "every_hours": 720
+  },
+  "performance.visual_best": {
+   "goal": "Effects too heavy for this PC",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.visual"
+    }
+   ],
+   "because": "",
+   "benefit": "Windows and menus open at once",
+   "impact": "noticeable",
+   "consequence": "Animations, shadows and transparency disappear.",
+   "avoid": [
+    "full_screen"
+   ],
+   "uses": [],
+   "back": "The tool Visual effects: Windows default puts them back.",
+   "every_hours": 720
+  },
+  "performance.transparency_off": {
+   "goal": "Transparency on a PC with little memory",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "performance.transparency"
+    }
+   ],
+   "because": "",
+   "benefit": "A little less work for the graphics card",
+   "impact": "noticeable",
+   "consequence": "The taskbar and the Start menu are no longer transparent.",
+   "avoid": [],
+   "uses": [],
+   "back": "The tool Turn on transparency effects puts it back.",
+   "every_hours": 720
+  },
+  "performance.prefetch_default": {
+   "goal": "Programs slow to start because of an old tweak",
+   "step": "tune",
+   "when": [
+    {
+     "fact": "prefetch_off",
+     "is": true
+    }
+   ],
+   "because": "Somebody turned off the preloading of Windows: programs start more slowly.",
+   "benefit": "Programs start faster after a few days of use",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "performance.menu_delay": "It is a matter of taste: ask for it if you like it.",
+  "performance.animations_off": "It is a matter of taste: ask for it if you like it.",
+  "performance.transparency_on": "It is a matter of taste: ask for it if you like it.",
+  "performance.visual_default": "It only undoes another action: ask for it to go back.",
+  "performance.background_on": "It only undoes another action: ask for it to go back.",
+  "performance.foreground_boost": "You gain something and lose something else: the choice is yours.",
+  "performance.hung_app_timeout": "You gain something and lose something else: the choice is yours.",
+  "performance.free_memory": "You start it when you need it: Windows already does it by itself."
+ },
+ "reports": [
+  "performance.top_processes",
+  "performance.cpu_report",
+  "performance.memory_report",
+  "performance.handle_leaks_report",
+  "performance.winsat_report",
+  "performance.pagefile_report",
+  "performance.uptime_report",
+  "performance.cpu_throttling"
+ ]
+}

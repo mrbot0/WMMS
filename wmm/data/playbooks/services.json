@@ -1,0 +1,91 @@
+{
+ "agent": "services",
+ "entries": {
+  "services.safe": {
+   "goal": "Services that only take resources",
+   "step": "tune",
+   "when": [
+    {
+     "advice": "services.safe"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan of the services says how many are left. There is no measure of speed, so it asks.",
+   "impact": "removes",
+   "consequence": "The list shows each service before you say yes. Updaters and helpers of other programs are never in it.",
+   "avoid": [
+    "company",
+    "windows_update"
+   ],
+   "uses": [],
+   "back": "The tool Restore modified services puts everything back.",
+   "every_hours": 720
+  },
+  "services.restart_search": {
+   "goal": "A search that finds nothing",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "search_auto",
+     "is": true
+    }
+   ],
+   "because": "Windows Search is stopped, although it should start with Windows.",
+   "benefit": "The check says that Windows Search is running",
+   "impact": "none",
+   "consequence": "You notice nothing; after a few minutes the search finds everything again.",
+   "avoid": [],
+   "uses": [],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "services.rebuild_search_index": {
+   "goal": "A damaged list of the search",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "search_auto",
+     "is": true
+    },
+    {
+     "tried": [
+      "services.restart_search"
+     ]
+    }
+   ],
+   "because": "Windows Search stopped again, although it was restarted.",
+   "benefit": "The check says that Windows Search is running",
+   "impact": "noticeable",
+   "consequence": "For some hours the search is incomplete, while the list is made again.",
+   "avoid": [
+    "battery"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: Windows makes the list again by itself.",
+   "every_hours": 168
+  }
+ },
+ "on_request": {
+  "services.restore": "It only undoes another action: ask for it to go back.",
+  "services.xbox": "You gain something and lose something else: the choice is yours.",
+  "services.print": "You gain something and lose something else: the choice is yours.",
+  "services.search_manual": "You gain something and lose something else: the choice is yours.",
+  "services.sysmain_manual": "You gain something and lose something else: the choice is yours."
+ },
+ "reports": [
+  "services.stopped_auto_report",
+  "startup.third_party_services",
+  "services.disabled_report",
+  "services.delayed_start_report",
+  "services.failed_report",
+  "security.unquoted_services"
+ ]
+}

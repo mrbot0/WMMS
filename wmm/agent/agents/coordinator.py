@@ -13,7 +13,7 @@ MAX_ACTIONS, MAX_MINUTES = 5, 20
 CHOICE_HOURS = 30 * 24  # what a person ran by hand is not contradicted for this long
 # The first already does the others.
 COVERS: Dict[str, FrozenSet[str]] = {
-    "storage.optimize_all": frozenset({"storage.trim_ssd", "storage.defrag_hdd"}),
+    "storage.optimize_all": frozenset({"storage.trim_ssd", "storage.defrag_hdd", "integrity.trim"}),
     "security.full_scan": frozenset({"security.quick_scan"}),
     "network.reset": frozenset({"network.winsock_reset", "network.reset_tcpip", "network.renew_ip"}),
     "network.optimize": frozenset({"network.flush_dns", "network.autotuning_normal"}),
@@ -27,6 +27,9 @@ CONTRARY: Tuple[FrozenSet[str], ...] = tuple(frozenset(g) for g in (
     {"storage.delete_oldest_restore_point", "security.restore_point"},
     {"performance.power_high", "performance.power_balanced", "performance.power_ultimate"},
     {"performance.fast_startup_off", "performance.fast_startup_on"},
+    {"services.safe", "services.restore"}, {"startup.optimize", "startup.restore_all"},
+    {"performance.visual_best", "performance.visual_default"}, {"performance.transparency_off", "performance.transparency_on"},
+    {"performance.background_off", "performance.background_on"}, {"performance.game_dvr_off", "performance.game_dvr_on"},
 ))
 Dropped = Tuple[Proposal, str, str]  # (proposal, "covered" | "contrary" | "your_choice", the other action)
 

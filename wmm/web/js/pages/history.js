@@ -152,7 +152,7 @@
             { key: "area", title: "Area", value: function (r) { return UI.AREA_LABEL[r.area] || r.area; } },
             { key: "origin", title: "Origin", value: function (r) { return UI.ORIGIN_LABEL[r.origin] || r.origin; }, render: function (r) {
               var a = r.agent;  // 2.27: which agent wanted it, why, and who said yes
-              return "<span>" + esc(UI.ORIGIN_LABEL[r.origin] || r.origin) + "</span>" + (a ? '<div class="cell-sub"><span>' + esc(UI.AREA_LABEL[a.area] || a.area) + "</span> · " + (a.decided_by === "agent" ? "<span>alone</span>" : "<span>with your yes</span>") +
+              return "<span>" + esc(UI.ORIGIN_LABEL[r.origin] || r.origin) + "</span>" + (a ? '<div class="cell-sub"><span data-no-i18n>' + esc(a.name) + "</span> · " + (a.decided_by === "agent" ? "<span>alone</span>" : "<span>with your yes</span>") +
                 "</div><div class=\"cell-sub\">" + Agents227.why(a) + "</div>" : ""); } },
             { key: "status", title: "Result", render: function (r) {
               return UI.statusBadge(r.status) + '<div class="cell-sub">' + esc(Clarity.sentence(r)) + "</div>"; } },

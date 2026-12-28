@@ -202,7 +202,7 @@ const SIDEWAYS = () => { const s = document.getElementById("scroller"); return s
 /* Takes the grip of a card and goes to a point of another one, at the pace of a hand. */
 async function carry(page, from, to, fx, fy) {
   const grip = page.locator(`#content .card[data-card$="|${from}"] .card-grip`).first(), card = page.locator(`#content .card[data-card$="|${to}"]`).first();
-  await grip.scrollIntoViewIfNeeded();
+  await grip.scrollIntoViewIfNeeded().catch(async () => { await calm(page); await grip.scrollIntoViewIfNeeded(); });  // the data of the page came right then, and drew the card again
   await grip.hover();
   const a = await grip.boundingBox(), b = await card.boundingBox(), x = b.x + b.width * fx, y = b.y + b.height * fy;
   await page.mouse.down();

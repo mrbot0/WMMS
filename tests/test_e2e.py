@@ -395,9 +395,15 @@ class Console(unittest.TestCase):
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
 
     def test_agents(self):
-        """2.27: the agents on a pretend PC with something to do in every area, while its owner is using it. What runs only pretends."""
-        from wmm.agent.agents import observe
+        """2.27, 2.28: the agents on a pretend PC with something to do, while its owner is using it: they look, talk, search and think
+        with a model. What runs only pretends, and neither the model nor the two sites are real."""
+        from tests import test_v228
+        from wmm.agent.agents import models, observe, research
         from wmm.server import routes227
+        modello = test_v228.fake_server(self)
+        modello.answers = ['{"move":"answer","text":"ok"}', '{"move":"look"}', '{"move":"answer","text":"Hai 300 GB liberi su **C:**.\\n- Foto <img src=x onerror=\\"window.hacked=1\\">\\n- Giochi"}']
+        siti = test_v228.Research("test_two_sites_and_only_those")
+        siti.asked = []
         self.agent.preview = self.agent.jobs.preview = True
         gb = 1024 ** 3
         dati = {"collect_storage": {"categories": [{"id": "browser_cache", "bytes": gb}], "volumes": [{"letter": "C", "free_gb": 300, "total_gb": 500}], "disks": [{"media": "SSD"}], "windows_old_bytes": 0,
@@ -406,16 +412,17 @@ class Console(unittest.TestCase):
                 "collect_security": {"defender": {"antivirus": True, "realtime": True, "mode": "Normal", "signature_age_days": 9, "quick_scan_age_days": 30, "full_scan_age_days": 10}, "firewall": [], "uac": {"enabled": True},
                                      "restore_points": [{"created": "2026-01-02T10:00:00"}], "errors": []}}
         libere = {c: False for c in observe.conditions()}
-        letture = {"storage": {"delivery_mb": 1500, "windows_logs_mb": 5, "ie_cache_mb": 3}, "network": {}, "security": {"remote_help_on": True, "no_password_first": False, "extensions_hidden": False}}
+        letture = {"storage": {"delivery_mb": 1500, "windows_logs_mb": 5, "ie_cache_mb": 3}, "security": {"remote_help_on": True, "no_password_first": False}}
         finti = [(test_api.inventory, k, mock.Mock(side_effect=lambda *a, v=v: json.loads(json.dumps(v)))) for k, v in dati.items()]
-        finti += [(observe, "measure", letture.get), (observe, "read_checks", lambda ids, *a: {}), (observe, "as_system", lambda: False), (observe, "conditions", lambda: dict(libere, in_use=True)),
+        finti += [(observe, "measure", lambda area: letture.get(area, {})), (research, "OPEN", siti.open),
+                  (models, "PROVIDERS", {k: p for k, p in models.PROVIDERS.items() if not p.local}), (observe, "read_checks", lambda ids, *a: {}), (observe, "as_system", lambda: False), (observe, "conditions", lambda: dict(libere, in_use=True)),
                   (routes227, "conditions", lambda: dict(libere, in_use=True))]
         for oggetto, nome, finto in finti:
             p = mock.patch.object(oggetto, nome, finto)
             p.start()
             self.addCleanup(p.stop)
         risultato = subprocess.run(["node", str(AGENTS_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token] + [x for x in [os.environ.get("WMM_PICTURES")] if x], capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+                                   encoding="utf-8", errors="replace", timeout=300, env=dict(os.environ, NODE_PATH=MODULES, MODEL_URL=f"http://127.0.0.1:{modello.server_port}/v1"))
         try:
             esito = json.loads(risultato.stdout or "{}")
         except ValueError:

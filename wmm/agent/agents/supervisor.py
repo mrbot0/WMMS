@@ -14,14 +14,14 @@ ALONE_IMPACTS = ("none", "noticeable")
 NOTHING_TO_UNDO: FrozenSet[str] = frozenset({
     "storage.delivery_optimization", "storage.wer", "storage.thumbnails", "storage.windows_logs", "storage.clear_ie_cache",
     "network.flush_dns", "network.clear_arp",
-    "security.update_signatures", "security.quick_scan", "security.restore_point",
+    "security.update_signatures", "security.quick_scan", "security.restore_point", "cleanup.temp",
 })
 # Services, programs that start with Windows, updates of Windows, apps and drivers: always the person, whatever a playbook says.
 ALWAYS_ASK_AREAS = ("services", "startup", "updates")
 BAD_ENOUGH = 2  # bad results in a row after which an agent stops
 
 REASONS: Dict[str, str] = {
-    "off": "The agent of this area is off.",
+    "off": "This agent is off.",
     "stopped": "The agent stopped after two bad results.",
     "mode": "This agent only proposes.",
     "asked": "You chose to be always asked for this.",
@@ -100,10 +100,10 @@ def refusals(entry: Entry, s: Situation) -> List[str]:
     return fuori
 
 
-def alone(area: str) -> List[str]:
-    """What the agent of an area may do without asking when everything else allows it: what the console shows before turning it on."""
+def alone(agent: str) -> List[str]:
+    """What an agent may do without asking when everything else allows it: what the console shows before turning it on."""
     from . import playbook
-    return [a for a, v in playbook.load(area).entries.items() if not by_nature(a) and v.impact in ALONE_IMPACTS]
+    return [a for a, v in playbook.load(agent).entries.items() if not by_nature(a) and v.impact in ALONE_IMPACTS]
 
 
 def outcome(risultato: dict) -> str:

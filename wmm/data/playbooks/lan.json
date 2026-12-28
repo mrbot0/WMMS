@@ -1,0 +1,91 @@
+{
+ "agent": "lan",
+ "entries": {
+  "services.restart_wlan": {
+   "goal": "A Wi‑Fi that does not connect",
+   "step": "repair",
+   "when": [
+    {
+     "fact": "connected",
+     "is": false
+    },
+    {
+     "fact": "has_wifi",
+     "is": true
+    },
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "This PC has a Wi‑Fi card, but no connection at all.",
+   "benefit": "The check says that the Wi‑Fi card is connected",
+   "impact": "interrupts",
+   "consequence": "The Wi‑Fi goes away for a few seconds.",
+   "avoid": [
+    "call",
+    "remote"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "services.restart_network_location": {
+   "goal": "The icon that says No internet when the internet is there",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    },
+    {
+     "fact": "internet_ok",
+     "is": true
+    },
+    {
+     "fact": "dns_ok",
+     "is": true
+    },
+    {
+     "tried": [
+      "network.ncsi_reset"
+     ]
+    }
+   ],
+   "because": "The internet works, but Windows still says that there is none, although its test was already repaired.",
+   "benefit": "The check of the connection says that Windows sees the internet",
+   "impact": "noticeable",
+   "consequence": "The icon of the network can blink for a moment.",
+   "avoid": [
+    "call",
+    "company"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 72
+  }
+ },
+ "on_request": {
+  "network.purge_netbios": "No reading of the PC says that an old name is the problem: run it by hand when an old file server does not answer.",
+  "network.discovery_on": "It makes the PC visible to the others: it is a choice of yours.",
+  "network.profile_private": "Only you know whether a network can be trusted.",
+  "performance.nic_power_off": "It helps only with a precise problem: ask for it when you have it."
+ },
+ "reports": [
+  "network.wifi_report",
+  "network.wlan_report",
+  "performance.nic_power_report",
+  "network.arp_report",
+  "network.wifi_profiles_report",
+  "network.profiles_report",
+  "network.mapped_drives",
+  "network.wifi_networks",
+  "network.nic_errors",
+  "network.share_sessions",
+  "network.bt_watch",
+  "network.wifi_watch",
+  "network.upnp_report"
+ ]
+}

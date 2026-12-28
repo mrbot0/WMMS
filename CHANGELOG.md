@@ -3,6 +3,37 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.28.0 — 2026-12-28
+
+**Twenty agents with a name, and you can talk with them.**
+
+- **The team** (`wmm/agent/agents/roster.py`): twenty agents, each with a name, a part of the PC and its playbook in
+  `wmm/data/playbooks/`. Every tool of the catalogue belongs to one of them: it proposes it, does it only when asked, or uses
+  it to check. The choices made for the three agents of 2.27 go to those who took over their work.
+- **Chat** (`chat.py`, `words.py`, `routes228.py`, `team228.js`): with one agent or with the whole team, and then whoever knows
+  about it answers. An agent looks at its area, runs the checks that only read, and hands in cards with Do it and No. "Check
+  the disks every week" becomes a task. Conversations are private to each person.
+- **Models** (`models.py`, `talk.py`): Ollama, LM Studio, llama.cpp or LocalAI, Jan and GPT4All are found on this PC; Claude,
+  OpenAI, Gemini, Mistral, Groq, OpenRouter and any server that speaks like OpenAI work with their key. One for all, or a
+  different one for an agent. A model picks among a few moves, written as a line of JSON, so that a small one is enough; what
+  it cannot do stays forbidden whatever it writes. When it fails, the playbook answers.
+- **Without a model** the agents understand the common questions and orders in Italian and in English from the words of the
+  tools, the known problems and the error codes. A question that wants a figure ("how much space is left?") gets it at once,
+  without reading the whole area first.
+- **Doubts** (`research.py`): first the notes, then Microsoft Learn and Super User. The answer shows its source and goes to the
+  notes, which all the agents read: those of a conversation only for the person who was talking, those of a round for everybody.
+  Without internet the question waits and is tried again once a day, for five days. Notes
+  last 180 days.
+- **What leaves the PC** (`scrub.py`): names of the people and of the PC, folders, networks, addresses, e-mails, serial numbers and
+  keys are taken out of what goes to a model outside and to the two sites. A model that Ollama lists here but runs on its own
+  servers counts as outside. At most 200 requests a day, a number that can be changed.
+- **With accounts on** an agent reads, scans and shows only what the role of the person allows, also among the proposals and the
+  notes that are of everybody; a task runs with the rights that person
+  has at that moment (and only when they could sign in), and an API token has its own conversations and cannot leave tasks. An action done at once from a
+  conversation goes to the audit log.
+- **What an agent does alone** is decided by the supervisor and by the person, as before: eleven actions of the whole catalogue.
+- Settings › Connections: two switches, for the models outside this PC and for the searches.
+
 ## 2.27.0 — 2026-12-28
 
 **The first agents: they look, propose, and do alone only the safe things you allow.**

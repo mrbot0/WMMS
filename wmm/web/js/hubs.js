@@ -8,7 +8,7 @@
     { id: "overview", title: "Overview", icon: "dashboard", text: "The state of this PC at a glance and the improvements worth doing first.",
       pages: [["dashboard", "Dashboard", "Overall health, live system, key figures and this visit."],
         ["recommendations", "Recommendations", "Every improvement found by the scans, sorted by impact, with one-click fixes."],
-        ["agents", "Agents", "One for each area: it looks, proposes and does alone only the safe things you allow."]] },
+        ["agents", "Agents", "Twenty, each with a name and its own part of the PC: ask them, or let them look by themselves."]] },
     { id: "optimize", title: "Optimize", icon: "bolt", text: "Make the PC faster and free space: performance, cleanup, disks, startup and services.",
       pages: [["performance", "Performance", "Memory, CPU, power plans, visual effects and 80+ speed tools."],
         ["cleanup", "Cleanup", "Temporary files, caches, crash dumps and obsolete Windows components."],

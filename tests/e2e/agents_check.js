@@ -1,6 +1,7 @@
-/* The page Agents (2.27) in the browser, in Italian, on the pretend PC of tests/test_e2e.py:
-     node tests/e2e/agents_check.js http://127.0.0.1:PORT TOKEN [folder for pictures]
-   From off to on, a look, yes, no, details, the playbook, History, stop, and the same at the width of a phone. Prints JSON
+/* The page Agents (2.27; since 2.28 a team of twenty) in the browser, in Italian, on the pretend PC of tests/test_e2e.py:
+     node tests/e2e/agents_check.js http://127.0.0.1:PORT TOKEN [folder for pictures]        (MODEL_URL: a model that is not real)
+   Talking without a model, from off to on, a look, yes, no, details, the playbook, notes, tasks, models, History, stop, and the
+   same at the width of a phone. Prints JSON
    like privacy_check.js. The steps follow one another, because each one needs what the one before it did: the first that fails ends the check. */
 "use strict";
 const { chromium } = require("playwright");
@@ -36,30 +37,131 @@ let steps = 0, step = "start";
   };
 
   try {
+    const said = async (text) => shows("[data-talk]", text);
+    const ask = async (text) => { await page.fill("[data-write] textarea", text); await page.keyboard.press("Enter"); await page.waitForFunction(() => !document.querySelector("[data-write] textarea").value); };
+    const answered = async (n) => page.waitForFunction((k) => document.querySelectorAll(".tm-msg:not(.tm-mine) .tm-when").length >= k && !document.querySelector("[data-talk] .tm-live"), n);
+    const tab = async (id) => { await page.click("[data-page-tab=" + id + "]"); await page.waitForSelector("[data-tab-group=" + id + "]:not(.tab-hidden)"); };
+
     step = "off";
     await page.goto(BASE + "/#/agents");
     await shows("#page-title", "Agenti");
     await shows("[data-agents]", "Gli agenti sono spenti");
-    await shows("[data-agents]", "Da solo, se lo permetti");
+    await shows("[data-agents]", "fanno da soli soltanto le cose sicure");
     check(await page.locator("[data-look]").count() === 0, "a look can be asked while the agents are off");
-    await picture("1-off");
+    await picture("01-off");
+
+    step = "talk to the team";
+    await page.click("[data-head] [data-talk-with=team]");
+    await said("Come sta il PC?");
+    check(await page.evaluate(() => document.activeElement.tagName) === "TEXTAREA", "the conversation opens without the cursor in its box");
+    check(await page.locator("[data-with] option").count() === 21, "the list does not have the team and its twenty agents");
+    await picture("02-chat");
+    await page.locator("[data-ask]", { hasText: "Come sta il PC?" }).click();
+    await said("La squadra non ha ancora guardato");
+    await answered(1);
+    await ask("Svuota il cestino");
+    await said("Ecco che cosa puoi fare");
+    await answered(2);
+    await said("Lindo");
+    check(await page.locator(".tm-cards [data-yes]").count() === 1, "the order has no card to answer");
+    await picture("03-card");
+    await page.locator(".tm-cards").getByText("Dettagli").click();
+    await shows(".modal", "Non si torna indietro");
+    await picture("04-card-details");
+    await page.keyboard.press("Escape");
+    await page.locator(".tm-cards [data-no]").click();
+    await said("Hai detto no");
+    check(await page.locator(".tm-cards [data-yes]").count() === 0, "a card refused can still be answered");
+
+    step = "a doubt";
+    await ask("Che cosa vuol dire l'errore 0x80070005 di Windows Update?");
+    await said("Non ero sicuro, quindi ho cercato");
+    await answered(3);
+    check(await page.getAttribute(".tm-found a", "href") === "https://learn.microsoft.com/it-it/troubleshoot/windows-client/update", "the source is not a link to its page");
+    check(await page.locator("[data-talk] script").count() === 0 && !(await page.evaluate(() => window.hacked)), "something in a page of the internet ran");
+    await picture("05-doubt");
+    await ask("errore 0x80070005 di Windows Update");
+    await said("L'avevo già cercato");
+    await answered(4);
+
+    step = "a task";
+    await ask("Controlla la salute dei dischi ogni settimana");
+    await said("Lo farò, e troverai la risposta qui");
+    await answered(5);
+    await page.selectOption("[data-with]", "disks");
+    await said("I miei dischi sono in salute?");
+    await tab("notes");
+    await shows("[data-notes]", "Controlla la salute dei dischi");
+    await shows("[data-notes]", "Ogni settimana");
+    await shows("[data-notes]", "Microsoft Learn");
+    await picture("06-notes");
+    await page.fill(".tm-search", "stampante");
+    await shows("[data-list]", "Nessun risultato");
+    await page.fill(".tm-search", "");
+    await page.click("[data-task]");
+    await shows("[data-notes]", "Ancora nessun compito");
+    await page.click("[data-notes] [data-note]");
+    await shows("[data-notes]", "Ancora nessun appunto");
+
+    step = "a model";
+    await page.click("[data-chat] [data-models]");
+    await shows("[data-tab-group=models]", "Come pensano gli agenti");
+    await page.fill("[data-url] input", "ftp://x");
+    await page.click("[data-url] button");
+    await shows("body", "Scrivi un indirizzo come");
+    await page.fill("[data-url] input", process.env.MODEL_URL);
+    await page.click("[data-url] button");
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("[data-default] option")).some((o) => o.value === "custom/small-3b"));
+    await page.selectOption("[data-default]", "custom/small-3b");
+    await page.click("[data-try]");
+    await shows("[data-tried]", "Funziona e capisce gli agenti");
+    await picture("07-models");
+    await page.locator("summary", { hasText: "Un modello diverso per un agente" }).click();
+    await page.selectOption("select[data-agent=games]", "none");
+    await page.waitForFunction(() => document.querySelector("select[data-agent=games]").value === "none" && document.querySelector("select[data-agent=games]").closest("details").open);
+    await page.selectOption("[data-with]", "space");
+    await shows("[data-foot]", "small-3b");
+    await ask("Quanto spazio ho?");
+    await said("Hai 300 GB liberi");
+    await answered(1);
+    check(await page.locator(".tm-prose strong").count() === 1 && await page.locator(".tm-prose li").count() === 2, "the answer of the model lost its bold or its bullets");
+    check(await page.locator(".tm-prose img, .tm-prose script").count() === 0, "what the model wrote became part of the page");
+    await page.locator(".tm-steps summary").click();
+    await said("Guarda");
+    await picture("08-model-answer");
+    await page.click("[data-forget]");
+    await page.click(".modal .btn-danger");
+    await said("Chiedimi qualcosa");
+    await page.click("[data-close]");
+    check(await page.locator("[data-chat]").isHidden(), "the conversation does not close");
 
     step = "turn on";
+    await tab("today");
     await page.click("[data-on]");
-    await shows(".modal", "Elimina");  // the exact list of what is done alone
+    await shows(".modal", "Propongono, e fanno da soli le cose sicure");
+    await shows(".modal", "Lindo (");  // who does what alone, by name
     await shows(".modal", "te lo chiede sempre");
-    await picture("2-turn-on");
-    await page.selectOption(".modal select[data-area=storage]", "propose");
-    check(!(await page.locator(".modal .ag-choice").first().locator("[data-alone]").isVisible()), "an agent that only proposes still lists what it does alone");
-    await page.selectOption(".modal select[data-area=network]", "off");
+    check(!(await page.locator(".modal [data-each]").isVisible()), "the choice for each one shows before it is asked");
+    await picture("09-turn-on");
+    await page.check(".modal [value=own]");
+    await page.selectOption(".modal select[data-agent=space]", "propose");
+    await page.selectOption(".modal select[data-agent=cleanup]", "propose");
+    await page.selectOption(".modal select[data-agent=lan]", "off");
+    check(await page.locator(".modal select[data-agent=games] option[value=safe]").isDisabled(), "an agent with nothing safe can be told to act alone");
+    await picture("10-each");
     await page.click(".modal .btn-primary");
     await shows("[data-agents]", "Gli agenti non hanno ancora guardato");
-    check(await page.locator("[data-mode][aria-checked=true]").evaluateAll((l) => l.map((b) => b.dataset.mode).join()) === "propose,off,safe", "the choices of the dialog were not kept");
+    await tab("team");
+    const modes = (l) => page.locator(l.map((a) => "[data-tile=" + a + "] [data-mode][aria-checked=true]").join(",")).evaluateAll((x) => x.map((b) => b.dataset.agent + ":" + b.dataset.mode).join());
+    check(await modes(["space", "lan", "antivirus"]) === "space:propose,lan:off,antivirus:safe", "the choices of the dialog were not kept: " + await modes(["space", "lan", "antivirus"]));
+    check(await page.locator(".tm-tile").count() === 20, "the team does not have twenty");
+    await picture("11-team");
+    await tab("today");
 
     step = "look";
     await page.click("[data-look]");
     await shows("[data-agents]", "Le cache dei browser occupano 1,0 GB");
-    await page.waitForFunction(() => !document.querySelector("[data-look]").disabled);
+    await page.waitForFunction(() => !document.querySelector("[data-look]").disabled, null, { timeout: 60000 });
     await shows("[data-agents]", "Toglie qualcosa");
     await shows("[data-agents]", "Windows tiene 1,5 GB di file di aggiornamento");
     await shows("[data-agents]", "L'agente, da solo");
@@ -68,16 +170,17 @@ let steps = 0, step = "start";
     await shows("[data-agents]", "Ultima analisi rapida 30 giorni fa");
     await shows("[data-agents]", "Le firme hanno 9 giorni");
     check(/^data$/i.test(await page.innerText("[data-agents] .table th")), "the column of the dates is not «Data»: " + await page.innerText("[data-agents] .table th"));
-    check(Number(await page.innerText("#nav a[href='#/agents'] .nav-score")) === await page.locator("[data-yes]").count() - 1, "the number in the menu is not the one of the proposals that wait");
-    await picture("3-waiting");
+    const count = await page.locator("[data-agents] .card").first().locator("[data-yes]").count();
+    check(Number(await page.innerText("#nav a[href='#/agents'] .nav-score")) === count, "the number in the menu is not the one of the proposals that wait");
+    await picture("12-waiting");
     await page.evaluate(() => { document.getElementById("scroller").scrollTop = 1200; });
-    await picture("4-below");
+    await picture("13-below");
 
     step = "details";
     await page.evaluate(() => { document.getElementById("scroller").scrollTop = 0; });
     await waiting("cache dei browser").getByText("Dettagli").click();
     for (const t of ["Che cosa ci guadagni", "Che cosa puoi notare", "Come tornare indietro", "Meglio aspettare", "Stai usando il PC, e lo noterai", "Perché non parte da sola"]) await shows(".modal", t);
-    await picture("5-details");
+    await picture("14-details");
     await page.keyboard.press("Escape");
 
     step = "no";
@@ -85,47 +188,53 @@ let steps = 0, step = "start";
     await shows("body", "L'agente non lo chiederà più per trenta giorni");
     await shows("[data-agents]", "Hai detto no");
     check(await waiting("Assistenza remota").locator("[data-yes]").count() === 0, "a proposal refused still waits");
-    await page.click("[data-rethink]");
-    await page.waitForFunction(() => !document.querySelector("[data-rethink]"));
+    await page.locator(".ag-item", { hasText: "Assistenza remota" }).locator("[data-rethink]").click();
+    await page.waitForFunction(() => !Array.from(document.querySelectorAll(".ag-item")).some((x) => /Assistenza remota/.test(x.innerText)));
 
     step = "yes";
     await waiting("cache dei browser").locator("[data-yes]").click();
     await shows(".modal", "Chiudi prima i browser");
-    await picture("6-confirm");
+    await picture("15-confirm");
     await page.click(".modal .btn-primary");
     await page.waitForFunction(() => Array.from(document.querySelectorAll("[data-agents] .table tr")).some((r) => /cache dei browser/i.test(r.innerText) && /Tu/.test(r.innerText)));
     check(await waiting("cache dei browser").locator("[data-yes]").count() === 0, "an action already run still waits");
 
     step = "the playbook";
-    await page.click("[data-book=storage]");
-    await shows(".modal", "Che cosa sa l'agente");
+    await tab("team");
+    await page.click("[data-book=cleanup]");
+    await shows(".modal", "Lindo · ");
+    await shows(".modal", "Che cosa fa solo se lo chiedi");
+    await shows(".modal", "Che cosa può controllare");
     const entry = page.locator(".modal .ag-entry", { hasText: "Non di nuovo prima di" }).first();
     await page.locator(".modal .ag-entry summary").first().click();
-    await picture("7-playbook");
-    await page.locator(".modal [data-entry='storage.wer']").evaluate((s) => { s.closest("details").open = true; });
-    await page.selectOption(".modal [data-entry='storage.wer']", "off");
+    await picture("16-playbook");
+    const held = await page.locator(".modal [data-entry]").evaluateAll((l) => l.filter((s) => s.options.length === 3).map((s) => s.dataset.entry)[0]);
+    await page.locator(".modal [data-entry='" + held + "']").evaluate((s) => { s.closest("details").open = true; });
+    await page.selectOption(".modal [data-entry='" + held + "']", "off");
     await shows("body", "Salvato");
     check(await page.locator(".modal [data-entry='storage.browser_cache'] option").count() === 2, "an action that always asks offers more than two choices");
     check(!!(await entry.count()), "the entries do not say when the action may run again");
     await page.keyboard.press("Escape");
 
     step = "a mode";
-    await page.click("[data-mode=safe][data-area=storage]");
+    const mode = (m) => "[data-tile=cleanup] [data-mode=" + m + "]";
+    await page.click(mode("safe"));
     await shows(".modal", "Fa queste da solo");
     await page.keyboard.press("Escape");
-    check(await page.getAttribute("[data-mode=propose][data-area=storage]", "aria-checked") === "true", "the mode changed without the yes");
-    await page.focus("[data-mode=propose][data-area=storage]");
+    check(await page.getAttribute(mode("propose"), "aria-checked") === "true", "the mode changed without the yes");
+    await page.focus(mode("propose"));
     await page.keyboard.press("ArrowLeft");
     check(await page.evaluate(() => document.activeElement.dataset.mode) === "off", "the arrows do not move between the choices");
-    await page.click("[data-mode=off][data-area=storage]");
-    await page.waitForFunction(() => document.querySelector("[data-mode=off][data-area=storage]").getAttribute("aria-checked") === "true");
+    await page.click(mode("off"));
+    await page.waitForFunction((s) => document.querySelector(s).getAttribute("aria-checked") === "true", mode("off"));
 
     step = "history";
     await page.evaluate(() => { location.hash = "#/history"; });
     await shows("#runs-table", "Agente");
     await shows("#runs-table", "con il tuo sì");
     await shows("#runs-table", "da solo");
-    await picture("8-history");
+    await shows("#runs-table", "Scudo");
+    await picture("17-history");
 
     step = "stop";
     await page.evaluate(() => { location.hash = "#/agents"; });
@@ -135,12 +244,20 @@ let steps = 0, step = "start";
 
     step = "phone";
     await page.setViewportSize({ width: 375, height: 812 });
+    await tab("today");
     await narrow("the page of the agents off");
+    for (const t of ["team", "notes", "models"]) { await tab(t); await narrow("the tab " + t); await picture("18-phone-" + t); }
+    await tab("today");
+    await page.click("[data-head] [data-talk-with=team]");
+    await said("Svuota il cestino");
+    check(await page.evaluate(() => { const r = document.querySelector("[data-chat]").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= innerHeight - 1; }), "on a phone the conversation is not as large as the screen");
+    await picture("19-phone-chat");
+    await page.click("[data-close]");
     await page.click("[data-on]");
     await page.click(".modal .btn-primary");
     await shows("[data-agents]", "Ti aspettano");
     await narrow("the page of the agents on");
-    await picture("9-phone");
+    await picture("20-phone");
   } catch (e) { failures.push({ step: step, problem: String(e.message).slice(0, 500) }); await picture("failed"); }
   if (errors.length) failures.push({ step: "scripts", problem: errors.slice(0, 3).join(" | ") });
   const misses = await page.evaluate(() => I18N.misses()).catch(() => []);

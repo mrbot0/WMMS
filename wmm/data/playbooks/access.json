@@ -1,0 +1,258 @@
+{
+ "agent": "access",
+ "entries": {
+  "security.firewall_on": {
+   "goal": "A PC open to the others of the network",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.firewall"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that no profile of the firewall is off",
+   "impact": "noticeable",
+   "consequence": "A program that others reach from the network can ask for a permission.",
+   "avoid": [
+    "remote"
+   ],
+   "uses": [],
+   "back": "Windows Security › Firewall turns it off again.",
+   "every_hours": 24
+  },
+  "security.uac_on": {
+   "goal": "Programs that change the PC without asking",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.uac"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that the control is on",
+   "impact": "interrupts",
+   "consequence": "It applies after a restart that you choose; old programs can start asking for a permission.",
+   "avoid": [],
+   "uses": [],
+   "back": "Settings of Windows › User Account Control goes back to the level of before.",
+   "every_hours": 168
+  },
+  "security.disable_smb1": {
+   "goal": "An old way of sharing files, used by the worst viruses",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.smb1"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that SMBv1 is off",
+   "impact": "removes",
+   "consequence": "Very old network disks, printers and PCs can no longer reach the folders of this one.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "Features of Windows turns it on again.",
+   "every_hours": 168
+  },
+  "security.block_smb_guest": {
+   "goal": "Shared folders opened without a password",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.smb_guest"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan of the security says whether it is still allowed",
+   "impact": "removes",
+   "consequence": "A network disk that lets everybody in without a password is no longer reached.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 168
+  },
+  "security.disable_guest": {
+   "goal": "An account that anybody can use without a password",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.guest"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that the account is off",
+   "impact": "removes",
+   "consequence": "Nobody can sign in as Guest any more.",
+   "avoid": [],
+   "uses": [],
+   "back": "Management of the computer › Users turns it on again.",
+   "every_hours": 168
+  },
+  "security.rdp_nla_on": {
+   "goal": "Remote Desktop that opens the PC before asking the password",
+   "step": "protect",
+   "when": [
+    {
+     "fact": "remote_desktop_open",
+     "is": true
+    }
+   ],
+   "because": "Remote Desktop is on and opens a session before it asks the password.",
+   "benefit": "Who does not know the password no longer gets to the sign-in screen",
+   "impact": "noticeable",
+   "consequence": "A very old Remote Desktop program can no longer connect.",
+   "avoid": [
+    "remote"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 168
+  },
+  "security.rdp_off": {
+   "goal": "A door open to who connects from another PC",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.rdp"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that Remote Desktop is off",
+   "impact": "removes",
+   "consequence": "Nobody can connect to this PC with Remote Desktop, not even you.",
+   "avoid": [
+    "remote",
+    "company"
+   ],
+   "uses": [],
+   "back": "Settings of Windows › Remote Desktop turns it on again.",
+   "every_hours": 720
+  },
+  "security.remote_assistance_off": {
+   "goal": "Invitations to take control of the PC, loved by phone scammers",
+   "step": "protect",
+   "when": [
+    {
+     "fact": "remote_help_on",
+     "is": true
+    }
+   ],
+   "because": "Remote Assistance is on: with an invitation somebody can take control of this PC.",
+   "benefit": "No invitation can be made any more",
+   "impact": "removes",
+   "consequence": "Help through Remote Assistance stops working; other remote help programs are not touched.",
+   "avoid": [
+    "remote",
+    "company"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 720
+  },
+  "security.disable_autorun": {
+   "goal": "USB sticks and discs that start programs by themselves",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.autorun"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan of the security says whether it is still allowed",
+   "impact": "noticeable",
+   "consequence": "The programs of a disc must be opened by hand.",
+   "avoid": [],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 168
+  },
+  "security.wdigest_off": {
+   "goal": "The password of Windows kept readable in memory",
+   "step": "protect",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Windows keeps your password in memory in a form that a virus can read.",
+   "benefit": "The check says that it is no longer kept",
+   "impact": "noticeable",
+   "consequence": "Very old company sites can ask for the password again.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 168
+  },
+  "security.lsa_protection": {
+   "goal": "Viruses that steal passwords from the memory of Windows",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.lsa"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan of the security says whether it is on",
+   "impact": "interrupts",
+   "consequence": "It applies after a restart that you choose; some old smart cards can stop working.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 720
+  },
+  "security.disable_llmnr": {
+   "goal": "A way of asking names that lets others steal passwords",
+   "step": "protect",
+   "when": [
+    {
+     "advice": "security.llmnr"
+    }
+   ],
+   "because": "",
+   "benefit": "The next scan of the security says whether it is off",
+   "impact": "noticeable",
+   "consequence": "On a small network without a router the names of the other PCs can stop working.",
+   "avoid": [
+    "company"
+   ],
+   "uses": [],
+   "back": "History puts back the value it changes.",
+   "every_hours": 720
+  }
+ },
+ "on_request": {
+  "network.reset_firewall": "It deletes every rule made by you and by your programs: only by hand.",
+  "security.powershell_logging_on": "It serves who investigates an attack: it is a choice of who looks after the PC.",
+  "security.ps_policy_remotesigned": "On most PCs the rule of Windows is already stricter than this one."
+ },
+ "reports": [
+  "network.open_ports",
+  "security.bitlocker_status",
+  "security.tpm_status",
+  "security.secure_boot_status",
+  "security.local_admins_report",
+  "security.firewall_rules_report",
+  "security.shares_report",
+  "security.password_policy_report",
+  "security.autologon_report",
+  "security.uac_report",
+  "security.smb_report",
+  "security.rdp_report",
+  "security.vbs_report",
+  "security.users_report",
+  "security.certificates_report",
+  "security.secure_boot_2023",
+  "security.failed_logons",
+  "security.execution_policy",
+  "security.firewall_profiles",
+  "security.compliance_report"
+ ]
+}

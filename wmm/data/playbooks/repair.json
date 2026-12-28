@@ -1,0 +1,150 @@
+{
+ "agent": "repair",
+ "entries": {
+  "integrity.dism": {
+   "goal": "The copy that Windows uses to repair itself",
+   "step": "repair",
+   "when": [
+    {
+     "advice": "integrity.dism"
+    }
+   ],
+   "because": "",
+   "benefit": "The result says whether the image of Windows is healthy. There is no measure before and after yet, so it asks.",
+   "impact": "noticeable",
+   "consequence": "It works for 10 to 20 minutes and can download files from Microsoft.",
+   "avoid": [
+    "in_use",
+    "battery",
+    "windows_update",
+    "offline"
+   ],
+   "uses": [
+    "disk",
+    "network"
+   ],
+   "back": "Nothing to put back: it replaces damaged files with the original ones.",
+   "every_hours": 720
+  },
+  "integrity.sfc": {
+   "goal": "Files of Windows damaged or changed",
+   "step": "repair",
+   "when": [
+    {
+     "advice": "integrity.sfc"
+    }
+   ],
+   "because": "",
+   "benefit": "The result says which files were repaired. There is no measure before and after yet, so it asks.",
+   "impact": "noticeable",
+   "consequence": "The PC is slower for about 15 minutes.",
+   "avoid": [
+    "in_use",
+    "battery",
+    "windows_update"
+   ],
+   "uses": [
+    "disk"
+   ],
+   "back": "Nothing to put back: it replaces damaged files with the original ones.",
+   "every_hours": 720
+  },
+  "integrity.time_sync": {
+   "goal": "A clock that nobody checks",
+   "step": "repair",
+   "when": [
+    {
+     "advice": "integrity.time"
+    }
+   ],
+   "because": "",
+   "benefit": "The check says that the time service is running",
+   "impact": "none",
+   "consequence": "If the clock was wrong, the time changes at once.",
+   "avoid": [
+    "offline",
+    "company"
+   ],
+   "uses": [
+    "network"
+   ],
+   "back": "Nothing to put back: the right time comes from the time server of Windows.",
+   "every_hours": 168
+  },
+  "services.restart_cryptsvc": {
+   "goal": "Updates and certificates refused without a reason",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Cryptographic Services is stopped: updates, signatures and certificates fail.",
+   "benefit": "The check says that the service is running",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: it only starts a service again.",
+   "every_hours": 24
+  },
+  "integrity.reregister_msi": {
+   "goal": "Programs that cannot be installed or removed",
+   "step": "repair",
+   "when": [
+    {
+     "check": "bad"
+    }
+   ],
+   "because": "Windows Installer is turned off: many programs can be neither installed nor removed.",
+   "benefit": "The check says that Windows Installer can start",
+   "impact": "none",
+   "consequence": "You notice nothing.",
+   "avoid": [
+    "windows_update"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: it goes back to how Windows sets it.",
+   "every_hours": 168
+  },
+  "integrity.store_reset": {
+   "goal": "A Microsoft Store that does not update the apps",
+   "step": "repair",
+   "when": [
+    {
+     "failed": [
+      "updates.store_apps"
+     ]
+    }
+   ],
+   "because": "The last update of the Store apps failed.",
+   "benefit": "The next update of the Store apps says whether it worked",
+   "impact": "noticeable",
+   "consequence": "The Store can open by itself once; the apps stay.",
+   "avoid": [
+    "offline"
+   ],
+   "uses": [],
+   "back": "Nothing to put back: the Store fills its cache again.",
+   "every_hours": 72
+  }
+ },
+ "on_request": {
+  "services.restart_time": "It helps only with a precise problem: ask for it when you have it.",
+  "cleanup.font_cache": "It helps only with a precise problem: ask for it when you have it.",
+  "performance.rebuild_perf_counters": "It helps only with a precise problem: ask for it when you have it.",
+  "integrity.repair_wmi": "It helps only with a precise problem: ask for it when you have it.",
+  "startup.reregister_apps": "It is among the last things to try, when the others did not help.",
+  "integrity.reset_group_policy": "It is among the last things to try, when the others did not help."
+ },
+ "reports": [
+  "integrity.wmi_verify",
+  "integrity.dism_scan",
+  "integrity.sfc_verify",
+  "integrity.boot_config_report",
+  "security.activation",
+  "integrity.boot_debug"
+ ]
+}

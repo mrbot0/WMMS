@@ -215,8 +215,11 @@ Conveniences:
 
 ## Automation
 
-- **Agents** (off until you turn them on), for now for Storage, Network and Security.
-  - Once a day, while nobody uses the PC, each one compares its area with its playbook and proposes what helps: why, what you gain, what you may notice, how to go back.
+- **A team of twenty agents**, each with a name, its part of the PC and its own playbook.
+  - Talk with one of them, or with the whole team: ask, have something checked, give an order or a task for every week.
+  - They think with the model you choose, on this PC (Ollama, LM Studio, llama.cpp, Jan, GPT4All) or outside with your key, and work without one too.
+  - When an agent is not sure it looks the answer up on Microsoft Learn and Super User and writes it in its notes for the next time.
+  - Turned on, once a day, while nobody uses the PC, each one compares its area with its playbook and proposes what helps: why, what you gain, what you may notice, how to go back.
   - If you allow it, an agent does by itself only the safe actions of its list. Each result is checked; after two bad ones the agent stops.
   - Updates, services, programs of others and everything that cannot be undone always ask.
 - **Schedules** in Windows Task Scheduler, run as SYSTEM even with the console closed. They can run once, daily, weekly or monthly, at startup, at sign-in, or **when the PC is idle**.

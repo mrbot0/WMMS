@@ -81,6 +81,7 @@ class AgentPlus:
         agente: Any = self
         agente.speed_tick()
         agente.agents_tick()
+        agente.team_tick()
         if self.accounts.enabled:
             plus212.end_delegations(self.accounts, self.data_dir)
         adesso = datetime.now().timestamp()

@@ -779,7 +779,7 @@ def enqueue(data_dir: Path, evento: str) -> None:
     p = Path(data_dir) / QUEUE
     coda = [c for c in _json_file(p, []) if isinstance(c, dict)][-50:] + [{"event": evento, "at": now()}]
     _write_json(p, coda)
-    from .agents import state  # 2.27: the agent of that area looks at the same time
+    from .agents import state  # 2.27: the agents of that area look at the same time
     state.wake(Path(data_dir), evento)
 
 

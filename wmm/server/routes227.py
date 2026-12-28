@@ -1,12 +1,13 @@
-"""2.27: the agents, one for each area: what they do and propose, what the person allows, the answers to their proposals.
+"""2.27: the agents: what they do and propose, what the person allows, the answers to their proposals.
 AgentAgents is mixed into Agent, HandlerAgents into Handler (api.py); permissions.py merges RULES and PERSONAL."""
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional
 
-from ..agent import accounts, actions
-from ..agent.agents import AREAS, playbook, state, supervisor
+from ..agent import accounts
+from ..agent.agents import AGENTS, playbook, state, supervisor
 from ..agent.agents.observe import conditions
+from ..agent.agents.roster import TEAM
 from ..agent.agents.rounds import AgentsError, Rounds
 from .errors import ApiError
 
@@ -22,7 +23,13 @@ class AgentAgents:
     @property
     def agents(self) -> Rounds:
         agente: Any = self
-        return agente._part("agents", lambda: Rounds(agente.data_dir, agente.store, agente.machine_id, agente.jobs, agente.scan, agente.admin, agente.progress))
+
+        def crea() -> Rounds:
+            r = Rounds(agente.data_dir, agente.store, agente.machine_id, agente.jobs, agente.scan, agente.admin, agente.progress)
+            # What an agent does not know is written down and looked up at the end of the round (routes228).
+            r.doubt, r.after = (lambda *cosa: agente.chats.doubt(*cosa)), (lambda origine: agente.chats.clear_up(origine))
+            return r
+        return agente._part("agents", crea)
 
     def agents_tick(self) -> Optional[str]:
         """Every minute; nothing is made nor read while the agents are off."""
@@ -35,10 +42,10 @@ class AgentAgents:
         return sum(Rounds.visible(p["action_id"], see) for p in self.agents.ledger.items(("waiting",))) if state.load(agente.data_dir)["on"] else 0
 
     def agents_of_runs(self, runs: List[dict]) -> List[dict]:
-        """The runs of History, each one started for an agent with its area, its reason and who said yes."""
+        """The runs of History, each one started for an agent with its name, its reason and who said yes."""
         nostre = [r["id"] for r in runs if r["origin"] == "agent"]
         proposte: Dict[int, dict] = self.agents.ledger.of_runs(nostre) if nostre else {}
-        return [dict(r, agent={k: proposte[r["id"]][k] for k in ("area", "why", "template", "figures", "decided_by")}) if r["id"] in proposte else r for r in runs]
+        return [dict(r, agent=dict({k: proposte[r["id"]][k] for k in ("agent", "why", "template", "figures", "decided_by")}, name=TEAM[proposte[r["id"]]["agent"]].name if proposte[r["id"]]["agent"] in TEAM else "")) if r["id"] in proposte else r for r in runs]
 
 
 class HandlerAgents:
@@ -75,18 +82,18 @@ class HandlerAgents:
         modi, voce = corpo.get("modes", {}), corpo.get("entry")
         if not isinstance(modi, dict) or not (voce is None or isinstance(voce, dict)) or not isinstance(corpo.get("on", False), bool):
             raise ApiError(400, "Write what to change: on, modes or entry.")
-        if any(x not in AREAS or m not in state.MODES for x, m in modi.items()) or (voce is not None and voce.get("choice") not in state.CHOICES):
+        if any(x not in AGENTS or m not in state.MODES for x, m in modi.items()) or (voce is not None and voce.get("choice") not in state.CHOICES):
             raise ApiError(400, "Unknown agent or choice.")
         futuri = dict(state.load(dove)["modes"], **modi)
         # Whoever lets an agent act alone must be allowed to run the same actions.
-        da_solo = [a for a, m in futuri.items() if m == "safe" and a in AREAS and (a in modi or corpo.get("on"))]
+        da_solo = [a for a, m in futuri.items() if m == "safe" and a in AGENTS and (a in modi or corpo.get("on"))]
         self._check_role_tools([x for a in da_solo for x in supervisor.alone(a)])
-        if voce is not None and voce.get("action_id") not in {a for area in AREAS for a in playbook.load(area).entries}:
+        if voce is not None and voce.get("action_id") not in {a for agente in AGENTS for a in playbook.load(agente).entries}:
             raise ApiError(404, "No agent knows this action.")
         if voce is not None:  # "as the rules say" can let the agent do it alone
             self._check_role_tools([voce["action_id"]])
-        for area, modo in modi.items():
-            state.set_mode(dove, area, modo)
+        for agente, modo in modi.items():
+            state.set_mode(dove, agente, modo)
         if voce is not None:
             state.set_entry(dove, voce["action_id"], voce["choice"])
         if "on" in corpo:
@@ -136,11 +143,11 @@ class HandlerAgents:
         self._note(f"agents.{risposta}", p["action_id"])
         self.agents_get(query)
 
-    def agents_book(self, query, area):
-        """The playbook of an agent: what it knows how to do, what it can cost, what it never proposes"""
-        if area not in AREAS:
-            raise ApiError(404, f"There is no agent for {actions.AREA_TITLES.get(area, area)}.")
-        self._json(200, self.agent.agents.book(area, sees(self.user)))
+    def agents_book(self, query, agent):
+        """The playbook of an agent: what it proposes and what it can cost, what it does only if asked, what it can check"""
+        if agent not in AGENTS:
+            raise ApiError(404, "There is no agent with this name.")
+        self._json(200, self.agent.agents.book(agent, sees(self.user)))
 
 
 AGENT_ROUTES = [
