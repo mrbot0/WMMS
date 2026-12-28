@@ -564,6 +564,7 @@
     [/^(\d+)% free · (\d+)% after cleanup$/, "$1% libero · $2% dopo la pulizia"],
     [/^Drivers older than (\d+) years$/, "Driver più vecchi di $1 anni"],
     [/^Last (\d+) readings, from (.+) to (.+)$/, "Ultime $1 letture, da $2 a $3"],
+    [/^(Full Maintenance|Executive Summary|Cleanup|System Integrity|Services|Performance|Storage|Network|Startup & Apps|Security|Updates & Drivers) report( · .+)?$/, function (m, a, pc) { return "Report " + (IT[a] || a) + (pc || ""); }],
     [/^Before \/ After report( · .+)?$/, function (m, pc) { return "Report Prima / Dopo" + (pc || ""); }],
     // 2.6: precise undo, router ports, Bluetooth sightings, Wi-Fi history.
     [/^Put back only the (\d+) registry values this fix changed$/, "Ripristina solo i $1 valori di registro modificati da questo fix"],

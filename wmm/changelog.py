@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "2.28.2",
+        "date": "2026-12-28",
+        "title": "The Auditor can make the reports again",
+        "highlights": [
+            "With accounts on, the Full report and the report of one area work for the Auditor too: they were refused",
+        ],
+        "changes": [
+            "The Auditor reads the last scan of an area and nothing more: no page of an area, no scan and no tool",
+            "The pages of the categories no longer say 0 open improvements to a role that does not see the Recommendations: they leave the number out",
+            "The console no longer asks for programs and new versions on behalf of a role that may not know them",
+            "The titles of the reports and the last English words in those of Security, Storage and System Integrity are in Italian",
+        ],
+    },
+    {
         "version": "2.28.1",
         "date": "2026-12-28",
         "title": "The shared pages show only the areas of your role",

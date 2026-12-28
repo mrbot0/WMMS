@@ -44,8 +44,7 @@ const HIDDEN = ["storage", "security", "integrity"];
     };
     const links = (selector) => page.$$eval(selector, (l) => l.map((a) => a.getAttribute("href").slice(2)));
     await visit(page, open, links);
-    const known = name === "all" ? ["403 /recommendations"] : [];  // the pages of the categories ask it for the Auditor too, who has no Recommendations
-    check(refused.every((r) => known.includes(r)), "answers", refused.join(", "));
+    check(refused.length === 0, "answers", refused.join(", "));
     for (const m of await page.evaluate(() => I18N.misses()).catch(() => [])) misses.add(m);
     await context.close();
   }
@@ -81,6 +80,7 @@ const HIDDEN = ["storage", "security", "integrity"];
     for (const c of await page.evaluate(() => Object.keys(Pages).filter((p) => p.startsWith("cat-")))) {
       await open(c);
       check(!(await links("#content .hub-page")).some((p) => HIDDEN.includes(p)), c, "a page of a hidden area");
+      if (c === "cat-health") check((await page.textContent("#content")).includes("Miglioramenti aperti"), c, "no number of the improvements for who may read them");
     }
     await open("activity");
   });
@@ -106,7 +106,26 @@ const HIDDEN = ["storage", "security", "integrity"];
     await page.waitForSelector("#boost summary", { timeout: 20000 });
     check((await page.textContent("#boost summary")).trim() === "I dieci controlli", "dashboard", "not the ten checks");
     check(!(await open("history")).includes(NOTE), "history", "a note for who sees everything");
-    check(!(await open("cat-health")).includes(NOTE) && (await links("#content .hub-page")).length === 4, "cat-health", "something is missing");
+    const health = await open("cat-health");
+    check(!health.includes(NOTE) && (await links("#content .hub-page")).length === 4, "cat-health", "something is missing");
+    check(health.includes("Punteggio della categoria") && !/miglioramenti aperti|miglioramento/i.test(health), "cat-health", "a number of improvements it was not told");
+    // 2.28.2: its reports, from the last scans. An area never scanned is not in the list: the Auditor cannot scan it.
+    await open("reports");
+    const areas = await page.$$eval("#report-form [name=scope] option", (o) => o.map((x) => x.value).slice(3));
+    check(areas.length === 9, "reports", "areas: " + areas.join(" "));
+    for (const [scope, sections] of [["full", 10], ["storage", 1], ["security", 1]]) {
+      await page.selectOption("#report-form [name=scope]", scope);
+      await page.waitForFunction(([n, a]) => { const d = document.querySelector(".report-frame").contentDocument, t = d ? [...d.querySelectorAll("section > h2")].map((h) => h.textContent) : [];
+        return t.length === n && (a !== "security" || /Sicurezza/.test(t[0])); }, [sections, scope], { timeout: 20000 })
+        .catch(async () => check(false, "reports", scope + ": " + await page.$eval(".report-frame", (f) => f.contentDocument.body.innerText.slice(0, 200))));
+      const title = await page.$eval(".report-frame", (f) => (f.contentDocument.querySelector("h1") || {}).textContent || "");
+      check(/^Report /.test(title), "reports", "a title in English: " + title);
+      await page.waitForTimeout(300);
+    }
+    if (PICTURES) await page.screenshot({ path: path.join(PICTURES, "roles_all_report.png") });
+    await page.evaluate(() => { App.state.scanned = Object.assign({}, App.state.scanned, { network: null }); });
+    await open("reports");
+    check(!(await page.$$eval("#report-form [name=scope] option", (o) => o.map((x) => x.value))).includes("network"), "reports", "a report that would need a scan");
   });
 
   await browser.close();

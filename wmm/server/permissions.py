@@ -38,6 +38,7 @@ def _script(gruppi: tuple) -> str:
 RULES: Dict[str, Rule] = {
     # pages: what a role sees
     "dashboard": "view.dashboard", "recommendations": "view.recommendations", "area": _area,
+    "area_saved": "view.reports",  # and the area must be one the role may know about (Handler._see_area)
     "event_list": "view.events", "event_meta": "view.events",
     "hardware_inventory": "view.hardware", "hardware_sensors": "view.hardware", "trends_get": "view.hardware", "trends_post": "view.hardware",
     "hardware_monitor_tool": "view.hardware",

@@ -3,6 +3,21 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.28.2 — 2026-12-28
+
+**The Auditor can make the reports again.**
+
+- **What happened**: a report read each area with the request of its page, which needs `view.<area>` and scans an area that was
+  never scanned. The Auditor opens no page of an area, so the Full report and the report of one area were refused.
+- **Now**: `GET /api/v1/areas/<area>/saved` answers with the last scan and never starts one. It needs `view.reports`, and an area
+  the role may know about (`areas.py`): the Auditor of the program for all of them, any other role for its own. An area that was
+  never scanned answers 404, and the page Reports does not offer it to who cannot scan it by opening its page.
+- The pages of the categories asked for the improvements also for a role without Recommendations, and wrote "0" when they were
+  refused. Now they do not ask, and leave the number out.
+- The console no longer asks for the programs and for a new version on behalf of a role without Applications or Settings.
+- The titles of the reports and the last English words in those of Security, Storage and System Integrity are in Italian.
+- Tests: `SavedArea` in `tests/test_v2281.py`, and the Auditor's reports in `tests/e2e/roles_check.js`.
+
 ## 2.28.1 — 2026-12-28
 
 **The shared pages show only the areas of your role.**
