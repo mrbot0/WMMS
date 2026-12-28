@@ -79,6 +79,7 @@ class HandlerStart:
     agent: Any
     _json: Any
     _body: Any
+    _check_change: Any
 
     def language_choose(self, query):
         """The language of the first start: only until somebody chooses one"""
@@ -91,7 +92,10 @@ class HandlerStart:
 
     def removal_post(self, query):
         """Closes the console and removes the program; history, settings and backups only with delete_data"""
-        self._json(200, self.agent.remove_program(self._body()))
+        corpo = self._body()
+        # Without its data nothing can be undone any more: a high-risk change for the rules of Settings › Runs.
+        self._check_change("agent.uninstall", "integrity", "high" if corpo.get("delete_data") is True else "moderate", corpo)
+        self._json(200, self.agent.remove_program(corpo))
 
 
 START_ROUTES = [("POST", r"/language", HandlerStart.language_choose), ("GET", r"/agent/uninstall", HandlerStart.removal_get),

@@ -21,7 +21,9 @@ window.Removal = (function () {
   }
 
   function start(data) {
-    return API.post("/agent/uninstall", { confirmed: true, delete_data: data }).then(function (r) {
+    return Auth.runExtras([{ risk: data ? "high" : "moderate", kind: "fix" }], App.state.info).then(function (extra) {
+      return API.post("/agent/uninstall", Object.assign({ confirmed: true, delete_data: data }, extra));
+    }).then(function (r) {
       if (r.preview) { UI.toast("Preview mode: the uninstall was simulated, nothing changed.", "info"); return; }
       (window.Nav224 && Nav224.PANE ? window.parent : window).App.goodbye("Windows Maintenance Manager is being removed", r.kind === "copy" ? "A message says when it is done. You can close this tab."
         : "Windows shows how it goes. You can close this tab.");
@@ -33,7 +35,7 @@ window.Removal = (function () {
       if (f.refusal) return UI.modal("Uninstall Windows Maintenance Manager", '<p class="modal-text">' + esc(f.refusal) + '</p><p class="cell-mono sensitive">' + esc(f.root) + "</p>", [{ label: "Close", cls: "btn-primary" }]);
       return UI.modal("Uninstall Windows Maintenance Manager", text(f), [{ label: "Cancel", cls: "btn-ghost" },
         { label: "Uninstall", cls: "btn-danger", value: function (wrap) { return { data: wrap.querySelector("[data-removal-data]").checked }; } }]).then(function (scelta) { return scelta ? start(scelta.data) : null; });
-    }).catch(function (e) { UI.toast(e.message, "error"); });
+    }).catch(function (e) { if (e.message !== "cancelled") UI.toast(e.message, "error"); });
   }
 
   function mount(box) {

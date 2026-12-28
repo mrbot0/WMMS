@@ -157,8 +157,9 @@ Check ($line.DisplayName -eq "Windows Maintenance Manager" -and $line.DisplayVer
 Check ((Test-Path $icon) -and (New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath -eq "$app\start_wmm.bat") "the desktop has the console here too"
 Write-Host "  $($line.QuietUninstallString)"
 $exe, $rest = [regex]::Match($line.QuietUninstallString, '^"([^"]+)"\s*(.*)$').Groups[1, 2].Value  # as Windows starts it
-Start-Process $exe -ArgumentList $rest -Wait
-Check (Wait-Gone "$app\wmm" 90) "its line in Windows removes the program, with the console open"
+$removal = Start-Process $exe -ArgumentList $rest -PassThru -Wait
+Check ($removal.ExitCode -eq 0 -and (Wait-Gone "$app\wmm" 90)) "its line in Windows removes the program, with the console open ($($removal.ExitCode))"
+if (Test-Path "$app\dati\uninstall.log") { Copy-Item "$app\dati\uninstall.log" "$Logs\6-removal.log" }
 Check ((Wait-Gone $entry 15) -and -not (Test-Path $icon) -and -not (Test-Path "$app\wmm.py") -and $null -eq (Get-Info)) "line, shortcut and console are gone too"
 Check (Test-Path "$app\dati\wmm.db") "the data stays, nobody asked to delete it"
 

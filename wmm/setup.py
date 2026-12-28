@@ -142,11 +142,25 @@ def usual_port(target: Path) -> int:
     return appsettings.load(Path(target) / "dati")["console_port"] or DEFAULT_PORT
 
 
-def busy(target: Path, aperte: Optional[List[dict]] = None) -> bool:
-    """Is a maintenance run in progress, in a console of this folder or in a schedule? Nothing may cut it halfway."""
+BRIEF_WAIT = 120.0  # seconds
+
+
+def busy(target: Path, aperte: Optional[List[dict]] = None, sleep: Callable[[float], None] = time.sleep) -> bool:
+    """Is a maintenance run in progress, in a console of this folder or in a schedule? Nothing may cut it halfway. A console
+    opened a moment ago is making its restore point: that is worth a short wait, not a refusal."""
     solita, aperte = usual_port(target), consoles(target) if aperte is None else aperte
     porte = {port_of(p["command"], solita) for p in aperte} | {solita, open_port(Path(target) / "dati") or solita}
-    return any("--run-schedule" in p["command"] for p in aperte) or any((ask(porta) or {}).get("run_active") for porta in sorted(porte))
+    if any("--run-schedule" in p["command"] for p in aperte):
+        return True
+    fine = time.monotonic() + BRIEF_WAIT
+    for porta in sorted(porte):
+        r = ask(porta) or {}
+        while r.get("run_active") and r.get("run_brief") and time.monotonic() < fine:
+            sleep(1)
+            r = ask(porta) or {}
+        if r.get("run_active"):
+            return True
+    return False
 
 
 def before(target: Path, log: Callable[[str], None] = print, wait: float = 15.0) -> int:

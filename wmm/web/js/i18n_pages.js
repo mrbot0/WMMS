@@ -5251,7 +5251,7 @@ window.I18N_PAGES = {
 "This console runs from a folder and is not installed: close it and delete the folder. An installed copy is removed from Windows › Installed apps.": "Questa console parte da una cartella e non è installata: chiudila ed elimina la cartella. Una copia installata si toglie da Windows › App installate.",
 "Confirm the removal of the program.": "Conferma la rimozione del programma.",
 "Something is in progress: wait for its end, or stop it from Activity.": "C'è qualcosa in corso: aspetta la fine, o fermalo da Attività.",
-"This console is not removed with a list: use Settings › This agent › Uninstall.": "Questa console non si toglie con un elenco: usa Impostazioni › Questo agente › Disinstalla.",
+"This console is removed only from Settings › This agent › Uninstall.": "Questa console si toglie soltanto da Impostazioni › Questo agente › Disinstalla.",
 "Windows Maintenance Manager removed from this PC, the data stays": "Windows Maintenance Manager rimosso da questo PC, i dati restano",
 "Windows Maintenance Manager removed from this PC, with its data": "Windows Maintenance Manager rimosso da questo PC, con i suoi dati",
 "The program can be removed, whatever put it on the PC": "Il programma si può disinstallare, comunque sia arrivato sul PC",

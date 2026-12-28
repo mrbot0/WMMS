@@ -19,10 +19,12 @@ robocopy $root $stage /E /XD .git .github .claude dati tests __pycache__ dist pa
 
 # Harvest the files into a component group (one component per file, stable GUIDs from the path).
 $files = Get-ChildItem $stage -Recurse -File
+# Where the program starts, written like the paths of its files: the temporary folder can have a short name (RUNNER~1) that they do not.
+$base = ($files | Where-Object Name -eq "wmm.py" | Sort-Object { $_.FullName.Length } | Select-Object -First 1).DirectoryName
 $xml = New-Object System.Text.StringBuilder
 [void]$xml.AppendLine('<?xml version="1.0" encoding="UTF-8"?><Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"><Fragment><ComponentGroup Id="WmmFiles" Directory="INSTALLFOLDER">')
 foreach ($f in $files) {
-  $rel = $f.FullName.Substring($stage.Length + 1)
+  $rel = $f.FullName.Substring($base.Length + 1)
   $sub = Split-Path $rel -Parent
   $md5 = [BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($rel))).Replace("-", "")
   $guid = "{0}-{1}-{2}-{3}-{4}" -f $md5.Substring(0, 8), $md5.Substring(8, 4), $md5.Substring(12, 4), $md5.Substring(16, 4), $md5.Substring(20, 12)

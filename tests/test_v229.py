@@ -1,10 +1,12 @@
 """Tests for 2.29: the program can be removed, whatever put it on the PC. Files are deleted for real, in temporary folders; the
 registry is a key of the test in HKEY_CURRENT_USER; tasks, firewall rules, processes and installers are never the real ones."""
+import ctypes
 import os
 import re
 import secrets
 import shlex
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -15,7 +17,7 @@ from unittest import mock
 from tests import test_v29
 from tests.test_v226 import ROOT, program
 from wmm import APP_NAME, VERSION, installer, setup, swap, uninstall
-from wmm.agent import accounts, bulk, scheduler, shutdown, updater
+from wmm.agent import accounts, apps, appsettings, bulk, scheduler, shutdown, updater
 from wmm.server import permissions
 
 CODE = "{11111111-2222-3333-4444-555555555555}"
@@ -47,6 +49,7 @@ class Base(unittest.TestCase):
         self.patch(mock.patch.object(uninstall, "LIST", self.key))
         self.patch(mock.patch.dict(os.environ, {"ProgramFiles": str(self.programs)}))
         self.msi = self.patch(mock.patch.object(updater, "msi_installed", return_value=False))
+        self.loose = self.patch(mock.patch.object(scheduler, "unprotected_paths", return_value=[]))
 
     def patch(self, p):
         self.addCleanup(p.stop)
@@ -140,6 +143,26 @@ class InstalledApps(Base):
         self.by_setup()
         self.assertFalse(uninstall.register(self.root, "python.exe"))
         self.assertEqual(self.entry(uninstall.COPY), {})
+
+    def test_never_a_python_that_anybody_can_change(self):
+        """Windows runs that line with the rights of an administrator: whoever can change that Python would get them."""
+        self.write(uninstall.COPY, DisplayVersion="2.0.0", UninstallString="old")
+        self.assertFalse(uninstall.register(self.root, r"C:\Users\anna\AppData\Local\Programs\Python\Python312\python.exe"))
+        self.assertEqual(self.entry(uninstall.COPY), {})  # the old line went too: it could lead to the same Python
+        self.loose.assert_not_called()
+        self.loose.return_value = [sys.executable]
+        with mock.patch.object(uninstall.runtime, "per_user", return_value=False):  # whatever Python runs the tests
+            self.assertFalse(uninstall.register(self.root, sys.executable))
+        self.assertIn(sys.executable, self.loose.call_args[0][0])
+        self.assertIn(str(self.root / "wmm.py"), self.loose.call_args[0][0])
+        self.assertEqual(self.entry(uninstall.COPY), {})
+
+    def test_the_python_of_every_start_takes_its_place(self):
+        with mock.patch.object(uninstall.runtime, "configured", return_value=r"C:\Program Files\Python312\python.exe"):
+            self.assertTrue(uninstall.register(self.root, r"C:\Users\anna\AppData\Local\Programs\Python\Python312\python.exe"))
+            self.assertFalse(uninstall.register(self.root, r"C:\Users\anna\AppData\Local\Programs\Python\Python312\python.exe"))
+        self.assertIn(r"C:\Program Files\Python312", self.entry(uninstall.COPY)["UninstallString"])
+        self.assertEqual(self.loose.call_count, 1)  # read only when the line is written
 
     def test_a_folder_is_not_in_the_list(self):
         self.assertFalse(uninstall.register(self.base, "python.exe"))
@@ -306,6 +329,17 @@ class Traces(unittest.TestCase):
                 with mock.patch.object(shutdown, "wmm_processes", return_value=processi), mock.patch.object(setup, "ask", return_value=risposta):
                     self.assertEqual(setup.busy(Path(nome)), atteso)
 
+    def test_a_console_opened_a_moment_ago(self):
+        """It makes a restore point at every start: the uninstaller waits for it. A maintenance that comes after it still counts."""
+        breve, lunga, attese = {"run_active": True, "run_brief": True}, {"run_active": True, "run_brief": False}, []
+        with tempfile.TemporaryDirectory() as nome, mock.patch.object(shutdown, "wmm_processes", return_value=[]):
+            for risposte, atteso, quante in (([breve, breve, {}], False, 2), ([breve, lunga], True, 1), ([lunga], True, 0), ([breve, None], False, 1)):
+                attese.clear()
+                with mock.patch.object(setup, "ask", side_effect=risposte):
+                    self.assertEqual((setup.busy(Path(nome), sleep=attese.append), len(attese)), (atteso, quante))
+            with mock.patch.object(setup, "ask", return_value=breve), mock.patch.object(setup, "BRIEF_WAIT", 0.0):
+                self.assertTrue(setup.busy(Path(nome), sleep=attese.append))  # it does not end: better not to cut it
+
 
 class Packages(unittest.TestCase):
     ISS = (ROOT / "packaging" / "WindowsMaintenanceManager.iss").read_text(encoding="utf-8-sig")
@@ -333,6 +367,24 @@ class Packages(unittest.TestCase):
         self.assertIn('Impersonate="no"', azione)
         self.assertIn('Return="ignore"', azione)  # a broken Python must not leave a program that cannot be removed
         self.assertIn("REMOVE=&quot;ALL&quot;", quando)
+
+    def test_every_file_goes_in_its_folder(self):
+        """The temporary folder of GitHub has a short name, C:\\Users\\RUNNER~1, and the paths of its files do not: the package put
+        everything in a folder ".0". A pretended WiX is enough to see the list of the files."""
+        with tempfile.TemporaryDirectory() as cartella:
+            lunga = Path(cartella) / "a long name for a folder"
+            lunga.mkdir()
+            corta = ctypes.create_unicode_buffer(500)
+            ctypes.windll.kernel32.GetShortPathNameW(str(lunga), corta, 500)
+            if "~" not in Path(corta.value).name:
+                self.skipTest("this disk has no short names")
+            (Path(cartella) / "wix.cmd").write_text("@exit /b 0\n")
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "build_msi.ps1"), "-OutDir", str(Path(cartella) / "out")],
+                           env={k: v for k, v in dict(os.environ, TEMP=corta.value, PATH=cartella + os.pathsep + os.environ["PATH"]).items() if not k.startswith("WMM_SIGN")},
+                           check=True, capture_output=True, timeout=100)
+            elenco = next(lunga.glob("wmm-msi-*/WmmFiles.wxs")).read_text(encoding="utf-8-sig")
+        dove = {Path(sorgente).name: sotto for sotto, sorgente in re.findall(r'<Component Guid="[^"]+"(?: Subdirectory="([^"]*)")?><File Source="([^"]+)"', elenco)}
+        self.assertEqual((dove["wmm.py"], dove["uninstall.py"], dove["scheduler.py"]), ("", "wmm", r"wmm\agent"))
 
     def test_an_update_is_not_a_removal(self):
         """Windows Installer updates by removing the old version: schedules and background agent must survive it."""
@@ -377,6 +429,17 @@ class Api(test_v29.ApiBase):
         self.closing.assert_called_once()
         self.assertEqual(self.agent.store.runs(self.agent.machine_id, limit=1)[0]["action_id"], "agent.uninstall")
 
+    def test_the_restore_point_of_the_start_is_brief(self):
+        jobs = self.agent.jobs
+        self.assertEqual((jobs.busy, jobs.brief), (False, False))
+        for azioni, origine, atteso in ((["security.restore_point"], "auto", True), (["security.restore_point"], "manual", False), (["cleanup.temp"], "auto", False)):
+            jobs._prepare(azioni, origine, True)
+            try:
+                self.assertEqual((self.agent.info()["run_active"], self.agent.info()["run_brief"]), (True, atteso), (azioni, origine))
+            finally:
+                jobs._release()
+        self.assertFalse(jobs.brief)
+
     def test_the_data_stays_unless_asked(self):
         for corpo in ({"confirmed": True}, {"confirmed": True, "delete_data": "yes"}):
             self.ask(corpo)
@@ -391,6 +454,19 @@ class Api(test_v29.ApiBase):
         self.facts.return_value = dict(self.FACTS)
         self.agent.admin = False
         self.assertEqual(self.ask({"confirmed": True})[0], 409)
+        self.launch.assert_not_called()
+
+    def test_the_rules_of_the_runs_hold(self):
+        """Settings › Runs: a reason, the name of the PC, no high-risk changes. Deleting the history is a high one."""
+        appsettings.save(self.agent.data_dir, {"require_reason": True, "confirm_high_with_name": True})
+        self.assertEqual(self.ask({"confirmed": True})[0], 400)
+        self.assertEqual(self.ask({"confirmed": True, "delete_data": True, "reason": "new PC"})[0], 400)
+        self.launch.assert_not_called()
+        self.assertEqual(self.ask({"confirmed": True, "delete_data": True, "reason": "new PC", "confirm_name": self.agent.hostname})[0], 200)
+        self.assertEqual(self.ask({"confirmed": True, "reason": "new PC"})[0], 200)
+        appsettings.save(self.agent.data_dir, {"require_reason": False, "confirm_high_with_name": False, "block_high_risk": True})
+        self.launch.reset_mock()
+        self.assertEqual(self.ask({"confirmed": True, "delete_data": True})[0], 409)
         self.launch.assert_not_called()
 
     def test_preview_changes_nothing(self):
@@ -413,6 +489,16 @@ class Api(test_v29.ApiBase):
             with self.assertRaisesRegex(Exception, "Settings"):
                 self.agent.remove_programs(["x"], True)
         parte.assert_not_called()
+
+    def test_not_from_the_page_of_the_programs_either(self):
+        """Whoever may remove programs is not always an administrator: this console has its own way out."""
+        for voce in ({"name": APP_NAME, "folder": ""}, {"name": APP_NAME + " 2.29.0", "folder": ""}, {"name": "Another name", "folder": str(ROOT) + "\\"}):
+            with self.subTest(voce), mock.patch.object(type(self.agent), "_installed", return_value=dict(voce, id="x", uninstall="x", broken=False, version="")):
+                with mock.patch.object(apps, "run_uninstaller") as parte:
+                    stato, dati = self.call("POST", "/apps/0123456789abcdef/uninstall", {})[:2]
+                self.assertEqual(stato, 409)
+                self.assertIn("Settings › This agent", str(dati))
+                parte.assert_not_called()
 
 
 class Words(unittest.TestCase):

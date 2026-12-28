@@ -53,6 +53,22 @@ let steps = 0, step = "start";
     await shows("#toasts", "Modalità anteprima: la disinstallazione");
     check(JSON.stringify(sent[0]) === '{"confirmed":true,"delete_data":false}', "sent " + JSON.stringify(sent[0]));
 
+    step = "the rules of the runs";  // Settings › Runs: a reason, and the name of the PC for what cannot be undone
+    const rules = (on) => page.evaluate(([token, on]) => fetch("/api/v1/app-settings", { method: "PUT", headers: { "Content-Type": "application/json", "X-WMM-Token": token },
+      body: JSON.stringify({ require_reason: on, confirm_high_with_name: on }) }).then((r) => r.status), [TOKEN, on]);
+    check(await rules(true) === 200, "the rules were not saved");
+    await page.reload();
+    await page.click("[data-removal]");
+    await page.check("[data-removal-data]");
+    await page.locator(".modal-foot .btn-danger").click();
+    await shows(".modal", "Prima di eseguire");
+    await page.locator(".modal-foot button", { hasText: "Annulla" }).click();
+    await gone();
+    await page.waitForTimeout(300);
+    check(sent.length === 1 && !await page.locator(".toast-error, .toast.error").count(), "Cancel of the reason asked for the removal, or showed an error");
+    check(await rules(false) === 200, "the rules were not taken back");
+    await page.reload();  // the page read the rules when it opened
+
     step = "the data goes, from the search";
     await page.goto(BASE + "/#/dashboard");
     await page.waitForSelector("#content .card");

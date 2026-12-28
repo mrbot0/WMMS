@@ -22,6 +22,13 @@ All notable changes to Windows Maintenance Manager. The console shows the same n
   (`UPGRADINGPRODUCTCODE`) no longer deletes the task of the background agent.
 - `setup.remove`: a console that is an ancestor of the uninstaller is closed without its children, and the tasks of another
   installation that is still there are left alone.
+- **The MSI installs the program where it says**: on GitHub, whose temporary folder has a short name (`RUNNER~1`), `tools/build_msi.ps1`
+  put every file in a folder called `.0`, and nothing started. Found by the new check that installs the MSI for real.
+- A console opened a moment ago is making its restore point (`run_brief` in `/agent/info`): setup and uninstaller wait for it, up
+  to two minutes, instead of refusing.
+- **Who may remove it**: this console is never removed from Applications, not even alone; `POST /agent/uninstall` follows the rules of
+  Settings › Runs (reason, name of the PC, high-risk changes: with the data it is one); and Windows › Installed apps never gets a line
+  that starts a Python which standard users can change, because Windows runs that line as administrator.
 - Tests: `tests/test_v229.py`, `tests/e2e/removal_check.js`, and on GitHub the real thing: `tests/setup/try_msi.ps1` (new) and
   `tests/setup/try_setup.ps1` (removal asked from the console, copy without setup).
 

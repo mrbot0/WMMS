@@ -140,7 +140,7 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
 
     def info(self) -> dict:
         return {"name": APP_NAME, "version": VERSION, "machine_id": self.machine_id, "hostname": self.hostname,
-                "admin": self.admin, "preview": self.preview, "run_active": self.jobs.busy,
+                "admin": self.admin, "preview": self.preview, "run_active": self.jobs.busy, "run_brief": self.jobs.brief,
                 "actions": len(actions.CATALOG), "reports": len(actions.REPORTS), "accounts": self.accounts.enabled,
                 "org_name": appsettings.load(self.data_dir)["org_name"],
                 "run_rules": {k: appsettings.load(self.data_dir)[k] for k in ("block_high_risk", "require_reason", "confirm_high_with_name")},

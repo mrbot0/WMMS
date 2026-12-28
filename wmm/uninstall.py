@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Union
 
 from . import APP_NAME, VERSION, installer, runtime, setup, swap
-from .agent import updater
+from .agent import scheduler, updater
 
 HIVE = winreg.HKEY_LOCAL_MACHINE
 LIST = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"  # what Windows > Installed apps shows
@@ -106,15 +106,24 @@ def _size(folder: Path) -> int:
 
 def register(root: Union[str, Path], python: str) -> bool:
     """Keeps the line of a copy made without the setup: its version, and a command that starts with the Python of now. With
-    the setup there is already a line, and ours goes. True when something was written."""
+    the setup there is already a line, and ours goes. Windows runs that command as administrator: with a Python that others
+    can change there is no line at all, until "Fix automatically" gives the program a protected one. True when something was written."""
     root = Path(root)
     tipo = kind(root)
     if tipo == "setup":
         forget()
     if tipo != "copy":
         return False
+    if runtime.per_user(python):
+        python = runtime.configured(root) or ""
+    if not python:
+        forget()
+        return False
     voluta, attuale = _entry(root, python), _values(COPY)
     if all(attuale.get(n) == v for n, v in voluta.items()):
+        return False
+    if scheduler.unprotected_paths(scheduler.protected_targets(python, str(root / "wmm.py"))):
+        forget()
         return False
     with winreg.CreateKeyEx(HIVE, f"{LIST}\\{COPY}", 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as k:
         for n, v in {**voluta, "EstimatedSize": max(1, _size(root / swap.PACKAGE) // 1024)}.items():

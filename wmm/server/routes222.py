@@ -13,7 +13,6 @@ import subprocess
 from datetime import datetime
 from typing import Any, Callable, List, Optional
 
-from .. import APP_NAME
 from ..agent import accounts, apps, appsettings, bulk, centralmove, consent, driverstore, pcmove, processes, pwned, quarantine, restore, suspicious, traffic, winupdates
 from .errors import ApiError
 
@@ -84,8 +83,7 @@ class AgentCare:
             a = agente._installed(i)
             if not a["uninstall"] or a["broken"]:
                 raise ApiError(409, f"{a['name']} has no uninstaller: use Remove entry if the program is already gone.")
-            if a["name"] == APP_NAME:  # it would close the console that works through the list
-                raise ApiError(409, "This console is not removed with a list: use Settings › This agent › Uninstall.")
+            agente._not_this_console(a)
             voci.append({"id": a["id"], "name": a["name"], "app": a})
         agente._uninstalls.pop("list", None)
 

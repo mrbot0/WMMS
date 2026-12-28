@@ -194,6 +194,12 @@ class JobManager:
     def busy(self) -> bool:
         return self._busy.locked()
 
+    @property
+    def brief(self) -> bool:
+        """Only the restore point made at every start is in progress: a few seconds, and nothing is changed meanwhile."""
+        job = self._jobs.get(self.current_id or "")
+        return self.busy and job is not None and job.active and job.origin == "auto" and job.action_ids == ["security.restore_point"]
+
     def _acquire(self) -> None:
         if not self._busy.acquire(blocking=False):
             raise RunInProgress("A run is already in progress.")
