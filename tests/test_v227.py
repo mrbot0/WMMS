@@ -1,5 +1,6 @@
 """Tests for 2.27: one agent for each area, with its playbook, the coordinator and the supervisor above them."""
 import ast
+import ctypes
 import json
 import os
 import re
@@ -920,6 +921,18 @@ class DesktopIcon(unittest.TestCase):
             setup.remove(self.root, righe.append)
         self.assertFalse(self.link.exists())
         self.assertFalse((self.root / "dati" / setup.ICON_NOTE).exists())  # an installation made later has its icon again
+
+    def test_found_by_its_short_name_too(self):
+        """Windows writes the long name in the shortcut: an installation opened as C:\\USERS\\RUNNER~1\\... must still know its own icon."""
+        corto = ctypes.create_unicode_buffer(600)
+        self.assertTrue(ctypes.windll.kernel32.GetShortPathNameW(str(self.root), corto, 600))
+        if corto.value.lower() == str(self.root.resolve()).lower():
+            self.skipTest("this disk has no short names")
+        for fatta, tolta in ((corto.value, self.root.resolve()), (self.root.resolve(), corto.value), (corto.value, corto.value)):
+            setup._icon(Path(fatta), setup.SCRIPT_ICON, "x")
+            self.assertTrue(self.link.exists())
+            setup._icon(Path(tolta), setup.SCRIPT_NO_ICON)
+            self.assertFalse(self.link.exists(), (str(fatta), str(tolta)))
 
     def test_the_answer_given_to_the_setup_holds(self):
         with mock.patch("wmm.swap.protect", return_value=True), mock.patch.object(scheduler, "unprotected_paths", return_value=["x"]), mock.patch.object(service, "status", return_value={"installed": False}):

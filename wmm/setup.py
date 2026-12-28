@@ -229,13 +229,14 @@ if (Test-Path -LiteralPath $file) { $file }
 """
 SCRIPT_NO_ICON = r"""
 $file = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) $args_icon
-if ((Test-Path -LiteralPath $file) -and (New-Object -ComObject WScript.Shell).CreateShortcut($file).TargetPath -eq "$args_root\start_wmm.bat") { Remove-Item -LiteralPath $file -Force }
+if ((Test-Path -LiteralPath $file) -and (New-Object -ComObject WScript.Shell).CreateShortcut($file).TargetPath -in "$args_root\start_wmm.bat", "$args_real\start_wmm.bat") { Remove-Item -LiteralPath $file -Force }
 """
 
 
 def _icon(root: Path, script: str, text: str = "") -> str:
     from .agent import scheduler
-    valori = {"icon": ICON, "root": str(root), "text": text}
+    # Windows writes the long name in a shortcut, and the folder may be known by its short one (C:\\Users\\RUNNER~1): both are this installation.
+    valori = {"icon": ICON, "root": str(root), "real": os.path.realpath(root), "text": text}
     return scheduler._powershell("".join(f"$args_{k} = '" + re.sub("(['\u2018-\u201b])", r"\1\1", v) + "'\n" for k, v in valori.items()) + script)
 
 
