@@ -64,7 +64,7 @@
   }
 
   // Reads about people (permissions.py, PERSONAL) carry the key like a change does; the others never send it around.
-  var PERSONAL = /^\/(usage|privacy\/uses|printers)\b/;
+  var PERSONAL = /^\/(usage|privacy\/uses|printers|agents)\b/;
   function request(method, path, body) {
     if (HELD) return Promise.reject(new Error("The console is being updated."));
     var options = { method: method, headers: { "Accept": "application/json" }, credentials: "same-origin" };

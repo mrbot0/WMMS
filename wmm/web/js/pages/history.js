@@ -145,12 +145,15 @@
         Components.dataTable(el.querySelector("#runs-table"), {
           rows: runs, exportName: "wmm-history", placeholder: "Search actions, notes…", sort: "started", desc: true, pageSize: 15, alwaysFoot: true,
           filters: [{ key: "status", label: "All results", options: STATUS_COLORS.map(function (s) { return [s[0], s[1]]; }) },
-            { key: "origin", label: "All origins", options: [["manual", "Manual"], ["auto", "Automatic"], ["schedule", "Scheduled"]] }],
+            { key: "origin", label: "All origins", options: [["manual", "Manual"], ["auto", "Automatic"], ["schedule", "Scheduled"], ["agent", "Agent"]] }],
           columns: [
             { key: "started", title: "Date", render: function (r) { return esc(UI.formatDate(r.started)); } },
             { key: "action", title: "Action", value: function (r) { return title(r.action_id); }, render: function (r) { return '<span class="cell-title">' + esc(title(r.action_id)) + "</span>"; } },
             { key: "area", title: "Area", value: function (r) { return UI.AREA_LABEL[r.area] || r.area; } },
-            { key: "origin", title: "Origin", value: function (r) { return UI.ORIGIN_LABEL[r.origin] || r.origin; } },
+            { key: "origin", title: "Origin", value: function (r) { return UI.ORIGIN_LABEL[r.origin] || r.origin; }, render: function (r) {
+              var a = r.agent;  // 2.27: which agent wanted it, why, and who said yes
+              return "<span>" + esc(UI.ORIGIN_LABEL[r.origin] || r.origin) + "</span>" + (a ? '<div class="cell-sub"><span>' + esc(UI.AREA_LABEL[a.area] || a.area) + "</span> · " + (a.decided_by === "agent" ? "<span>alone</span>" : "<span>with your yes</span>") +
+                "</div><div class=\"cell-sub\">" + Agents227.why(a) + "</div>" : ""); } },
             { key: "status", title: "Result", render: function (r) {
               return UI.statusBadge(r.status) + '<div class="cell-sub">' + esc(Clarity.sentence(r)) + "</div>"; } },
             { key: "note", title: "Note", render: function (r) { return '<span class="cell-sub">' + esc(r.note || "") + "</span>"; } },

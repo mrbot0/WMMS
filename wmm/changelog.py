@@ -2,6 +2,26 @@
 
 CHANGELOG = [
     {
+        "version": "2.27.0",
+        "date": "2026-12-28",
+        "title": "The first agents: they look, propose, and do alone only the safe things you allow",
+        "highlights": [
+            "The new page Agents: one for Storage, one for Network and one for Security. Once a day, while nobody uses the PC, each one compares its area with its playbook and proposes what helps",
+            "Each proposal says why, what you gain, what you may notice and how to go back; you answer Do it or No, and a no lasts thirty days",
+            "If you allow it, an agent does nine safe things by itself, one at a time, and checks each one: after two bad results it stops and tells you",
+        ],
+        "changes": [
+            "The agents are off until you turn them on, and Stop them all is always on the page. Updates, services, programs of others and what cannot be undone always ask you",
+            "They wait when you are in a call, use the whole screen or run on battery, while Windows Update works, and outside your maintenance window",
+            "What the agent knows shows its whole playbook: you can hold an action back or never have it proposed",
+            "History says which runs were of an agent, for which reason and who said yes",
+            "At the end of every installation there is a shortcut on the desktop, also when you install without the setup. If you delete it, the updates do not bring it back",
+            "In Italian: the reasons of the recommendations that contain a figure are translated too, and a few words were translated twice (Date was shown as Dati)",
+            "The activity log sent to the event log of Windows (Settings › Integrations) really gets there: before, nothing was written",
+            "An antivirus scan that was never done is no longer shown as billions of days old",
+        ],
+    },
+    {
         "version": "2.26.0",
         "date": "2026-12-27",
         "title": "The language at the first start, and a setup that takes care of everything",

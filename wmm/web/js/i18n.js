@@ -500,7 +500,7 @@
     [/^Score of (.+)$/, function (m, a) { return "Punteggio di " + (IT[a] || a); }],
     [/^(.+) (at least|at most) (\d+(?:\.\d+)?)$/, function (m, a, op, v) { var t = translate(a); return (t || a) + (op === "at least" ? " almeno " : " al massimo ") + v; }],
     [/^By the scan of (.+), (.+)\.$/, function (m, a, q) { return "Dalla scansione di " + (IT[a] || a) + ", " + (translate(q) || q) + "."; }],
-    [/^About (\d+) minutes\.$/, "Circa $1 minuti."],
+    [/^About a minute\.$/, "Circa un minuto."], [/^About (\d+) minutes\.$/, "Circa $1 minuti."],
     [/^Open (.+) to see the details: this improvement has no one-click fix\.$/, function (m, a) { return "Apri " + (IT[a] || a) + " per i dettagli: questo miglioramento non ha una correzione con un clic."; }],
     [/^When nobody uses the PC for (\d+) min$/, "Quando nessuno usa il PC per $1 min"],
     [/^Build (\d+)$/, "Build $1"],
@@ -593,6 +593,39 @@
       return t == null ? m : { "Open": "Apri ", "More in": "Altro in ", "Hide the pages of": "Nascondi le pagine di " }[verb] + t;
     }],
     [/^Run (.+) again$/, function (m, what) { var t = translate(what); return t == null ? m : "Esegui di nuovo " + t; }],
+    // The advice of the scans, whose reasons carry a figure or a name (2.27). tests/test_v227.py fills in every one of them.
+    [/^([\d.,]+ \w+) of temporary files and caches can be recovered\.$/, "Si possono recuperare $1 di file temporanei e cache."],
+    [/^The Recycle Bin holds ([\d.,]+ \w+)\.$/, "Il Cestino contiene $1."],
+    [/^Crash dumps use ([\d.,]+ \w+)\. Keep them only if a crash is being investigated\.$/, "I dump degli arresti anomali occupano $1. Tienili solo se stai cercando la causa di un arresto."],
+    [/^([\d.,]+)% free \((.+) GB\)\.$/, "$1% libero ($2 GB)."], [/^([\d.,]+)% free\. Review the largest folders and files below\.$/, "$1% libero. Guarda qui sotto le cartelle e i file più grandi."],
+    [/^Free up space on drive (\w+):$/, "Libera spazio sull'unità $1:"], [/^Drive (\w+): is almost full$/, "L'unità $1: è quasi piena"], [/^Drive (\w+): is getting full$/, "L'unità $1: si sta riempiendo"],
+    [/^Replace or back up (.+)$/, "Sostituisci $1 o fanne una copia"], [/^Plan the replacement of (.+)$/, "Prevedi la sostituzione di $1"], [/^Check (.+) for bad sectors$/, "Cerca settori danneggiati su $1"],
+    [/^Disk health is reported as (.+)\.$/, "Lo stato di salute indicato dal disco è $1."], [/^SSD wear is at ([\d.,]+)%\.$/, "L'usura dell'SSD è al $1%."],
+    [/^(\d+) uncorrected read errors\.$/, function (m, n) { return n === "1" ? "Un errore di lettura non corretto." : n + " errori di lettura non corretti."; }],
+    [/^(\d+) WHEA hardware errors in the last 30 days \(CPU, RAM or PCIe\)\.$/, function (m, n) { return (n === "1" ? "Un errore hardware WHEA" : n + " errori hardware WHEA") + " negli ultimi 30 giorni (CPU, RAM o PCIe)."; }],
+    [/^Signatures are (\d+) days old\.$/, function (m, n) { return n === "1" ? "Le firme sono di ieri." : "Le firme hanno " + n + " giorni."; }],
+    [/^(\d+) errors in 7 days; most from (.+) \((\d+)\)\.$/, "$1 errori in 7 giorni; la maggior parte da $2 ($3)."],
+    [/^(\d+) services can be turned off or set to Manual without losing anything: (.+)$/, function (m, n, x) { return (n === "1" ? "Un servizio si può" : n + " servizi si possono") + " disattivare o impostare su Manuale senza perdere niente: " + x; }],
+    [/^(\d+) non-essential services are enabled: (.+)$/, function (m, n, x) { return (n === "1" ? "Un servizio non essenziale è attivo: " : n + " servizi non essenziali sono attivi: ") + x; }],
+    [/^Commit charge at ([\d.,]+)% of the limit\. Enlarge the page file or close applications\.$/, "La memoria impegnata è al $1% del limite. Aumenta il file di paging o chiudi qualche programma."],
+    [/^Running for ([\d.,]+) days without a restart\.$/, function (m, n) { return "Acceso da " + (n === "1" ? "un giorno" : n + " giorni") + " senza un riavvio."; }],
+    [/^The battery holds ([\d.,]+)% of its design capacity\.$/, "La batteria tiene il $1% della capacità di fabbrica."],
+    [/^Windows Error Reporting keeps ([\d.,]+ \w+) of reports\.$/, "Segnalazione errori di Windows conserva $1 di segnalazioni."], [/^The thumbnail cache uses ([\d.,]+ \w+)\.$/, "La cache delle anteprime occupa $1."],
+    [/^Windows\.old uses ([\d.,]+ \w+)\. Remove it with Disk Cleanup › Clean up system files once the upgrade is confirmed\.$/, "Windows.old occupa $1. Quando sei sicuro dell'aggiornamento, eliminalo con Pulizia disco › Pulizia file di sistema."],
+    [/^Restore points use ([\d.,]+) GB on (\w+):\.$/, "I punti di ripristino occupano $1 GB su $2:."],
+    [/^Packet loss towards (.+)$/, "Pacchetti persi verso $1"], [/^(\d+) of (\d+) packets lost\.$/, "$1 pacchetti persi su $2."],
+    [/^(\d+) of (\d+) packets lost: the problem is on the local network \(cable, Wi-Fi, router\)\.$/, "$1 pacchetti persi su $2: il problema è nella rete locale (cavo, Wi-Fi, router)."],
+    [/^Average ([\d.,]+) ms towards (.+)\.$/, "Media di $1 ms verso $2."], [/^Jitter of ([\d.,]+) ms: calls and games will stutter\.$/, "Variazione di $1 ms: chiamate e giochi andranno a scatti."],
+    [/^DNS lookups take ([\d.,]+) ms\.$/, "Le ricerche DNS durano $1 ms."],
+    [/^Traffic goes through (.+)\. Check it is expected \(malware often sets one\)\.$/, function (m, x) { return "Il traffico passa da " + (x === "a proxy" ? "un proxy" : x) + ". Controlla che sia voluto (spesso lo imposta un malware)."; }],
+    [/^(\d+) custom entries, e\.g\. (.+)\.$/, function (m, n, x) { return (n === "1" ? "Una voce aggiunta: " : n + " voci aggiunte, per esempio ") + x + "."; }],
+    [/^Slow link on (.+)$/, "Collegamento lento su $1"], [/^The adapter links at (.+)\.$/, "La scheda è collegata a $1."],
+    [/^(\d+) programs start with Windows\. Optimize startup turns off the non-essential ones\.$/, "$1 programmi partono con Windows. Ottimizza avvio disattiva quelli non essenziali."],
+    [/^(\d+) non-Microsoft scheduled tasks are registered\.$/, "Ci sono $1 attività pianificate non di Microsoft."],
+    [/^Last quick scan (\d+) days ago\.$/, function (m, n) { return "Ultima analisi rapida " + (n === "1" ? "ieri." : n + " giorni fa."); }], [/^Firewall off on: (.+)\.$/, "Firewall spento su: $1."],
+    [/^(\d+) accounts are local administrators: (.+)\.$/, "$1 account sono amministratori di questo PC: $2."],
+    [/^(\d+) updates are waiting, (\d+) critical or important\.$/, function (m, a, b) { return (a === "1" ? "Un aggiornamento in attesa" : a + " aggiornamenti in attesa") + ", " + (b === "1" ? "uno critico o importante." : b + " critici o importanti."); }],
+    [/^(\d+) devices report an error: (.+)\. Check Device Manager\.$/, function (m, n, x) { return (n === "1" ? "Un dispositivo segnala un errore: " : n + " dispositivi segnalano un errore: ") + x + ". Guarda in Gestione dispositivi."; }],
     // Numbers in the middle of page texts (2.7).
     [/^(.+) score: (\d+) of 100$/, function (m, what, n) { var t = translate(what); return t == null ? m : "Punteggio " + t + ": " + n + " su 100"; }],
     [/^Overall health: (\d+) of 100$/, "Salute generale: $1 su 100"],
@@ -747,17 +780,24 @@
   function attrs(el) {
     ATTRS.forEach(function (a) {
       var v = el.getAttribute(a);
-      if (v) { var t = translate(v); if (t != null && t !== v) el.setAttribute(a, t); }
+      var done = DONE.get(el);
+      if (!v || done && done[a] === v) return;
+      var t = translate(v);
+      if (t != null && t !== v) { DONE.set(el, Object.assign(done || {}, { [a]: t })); el.setAttribute(a, t); }
     });
   }
   // Decimal comma, only for a number followed by its unit: versions, addresses and codes keep their dots.
   var DECIMAL = /(^|[^\d.,\w])([+-]?\d+)\.(\d{1,2})(?=\s?(?:%|°C|GB|MB|KB|TB|kB|ms|GHz|MHz|kWh|Mbps|Mb\/s|MB\/s|KB\/s|W|V|s|h)(?![\w])|\s(?:di|\/)\s\d)/g;
   function comma(s) { return lang !== "it" || s.indexOf(".") < 0 ? s : s.replace(DECIMAL, "$1$2,$3"); }
+  // What was written here already: the observer sees that change too, and "Data" (from "Date") is an English word of its own.
+  var DONE = new WeakMap();
   function text(node) {
-    var before = node.nodeValue, t = translate(before);
+    var before = node.nodeValue;
+    if (DONE.get(node) === before) return;
+    var t = translate(before);
     if (t == null) t = before;
     t = comma(t);
-    if (t !== before) { if (AUDIT) MADE[t.trim()] = true; node.nodeValue = t; }
+    if (t !== before) { if (AUDIT) MADE[t.trim()] = true; DONE.set(node, t); node.nodeValue = t; }
   }
   function translateNode(node) {
     if (node.nodeType === 3) { if (!skipped(node.parentNode)) text(node); return; }

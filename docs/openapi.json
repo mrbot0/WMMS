@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Windows Maintenance Manager API",
-  "version": "2.26.0",
+  "version": "2.27.0",
   "description": "The API of the console. Every write needs the X-WMM-Token header of the console or, with accounts on, an API token (Settings › API tokens) sent as Authorization: Bearer wmm_…. With accounts on, x-permissions lists what the role of the user (or the scopes of the token) must include. Runs of tools are also checked tool by tool."
  },
  "servers": [
@@ -417,6 +417,271 @@
      "agent"
     ],
     "x-permissions": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents": {
+   "get": {
+    "operationId": "agents_get",
+    "summary": "The agents, what they are doing, what waits for an answer and what they did",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    }
+   },
+   "put": {
+    "operationId": "agents_put",
+    "summary": "Turns the agents on or off, says how much each one may do, holds back one action of a playbook",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "agents.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/look": {
+   "post": {
+    "operationId": "agents_look",
+    "summary": "The agents look now, without waiting for the daily round",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "scan.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/playbook/{name}": {
+   "get": {
+    "operationId": "agents_book",
+    "summary": "The playbook of an agent: what it knows how to do, what it can cost, what it never proposes",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z]+$"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v1/agents/proposals/{id}": {
+   "get": {
+    "operationId": "agents_proposal",
+    "summary": "One proposal, with what is going on now that would make it better to wait",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d{1,9}$"
+      }
+     }
+    ]
+   }
+  },
+  "/api/v1/agents/proposals/{id}/{action}": {
+   "post": {
+    "operationId": "agents_answer",
+    "summary": "Yes (the action starts, with the permissions and the rules it always has), no for thirty days, or ask me again",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {}
+      }
+     },
+     "401": {
+      "description": "Sign in (accounts on) or a valid token is needed"
+     },
+     "403": {
+      "description": "The role lacks a permission listed in x-permissions"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d{1,9}$"
+      }
+     },
+     {
+      "name": "action",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^approve|refuse|again$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/stop": {
+   "post": {
+    "operationId": "agents_stop",
+    "summary": "Stops all the agents: nothing else starts, the action already running reaches its end",
+    "tags": [
+     "agents"
+    ],
+    "x-permissions": [
+     "view.agents",
+     "agents.manage"
+    ],
     "responses": {
      "200": {
       "description": "OK",

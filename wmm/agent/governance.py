@@ -141,7 +141,11 @@ def _send_syslog(s: dict, riga: bytes) -> None:
 
 def _write_eventlog(entry: dict) -> None:
     import ctypes
-    advapi = ctypes.windll.advapi32
+    advapi = ctypes.WinDLL("advapi32")
+    # A handle has 64 bits: without its type it comes back cut in half.
+    advapi.RegisterEventSourceW.restype = ctypes.c_void_p
+    advapi.DeregisterEventSource.argtypes = [ctypes.c_void_p]
+    advapi.ReportEventW.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
     sorgente = advapi.RegisterEventSourceW(None, "Windows Maintenance Manager")
     if not sorgente:
         return

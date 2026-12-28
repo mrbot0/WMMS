@@ -188,7 +188,7 @@ def restart_as_admin(*extra: str) -> bool:
 
 
 def install(target: Optional[str]) -> int:
-    from wmm import installer
+    from wmm import installer, setup
     from wmm.agent import scheduler
 
     destinazione = Path(target) if target else installer.default_target(os.environ)
@@ -212,6 +212,8 @@ def install(target: Optional[str]) -> int:
         print(f"Warning: Python at {sys.executable} can be changed by standard users, so schedules stay disabled.")
         print("Fix it from the console: Settings > This agent > Fix automatically. It installs Python for all users")
         print("when needed and makes every start use it.")
+    if same_folder(destinazione, installed_target()):
+        setup.desktop_icon(destinazione)
     print(f"Start the console from: {destinazione / 'start_wmm.bat'}")
     print("Schedules created before the installation show 'Program moved': press Resync on each of them.")
     return 0

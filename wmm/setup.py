@@ -26,6 +26,8 @@ from . import APP_NAME, VERSION
 READY, BUSY, STILL_OPEN, WAS_OPEN = 0, 3, 4, 10
 DEFAULT_PORT = 8765
 OTHER_PORTS = range(100, 120)  # added to the usual port when a program holds it: the ones right after it are of the phone and of the network
+ICON = "Windows Maintenance Manager.lnk"  # on the desktop of everybody, with the name the setup gives it
+ICON_NOTE = "desktop-icon"  # in dati: the icon was made, or offered by the setup. Whoever deletes it does not find it again after an update
 NOTE = "console.json"  # in dati: the console that is open, its port, process and start
 FOLDERS = ("\\WindowsMaintenanceManager\\", "\\Windows Maintenance Manager\\")  # of Task Scheduler
 UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B8E52-3C7B-4C1E-9B8F-6A2D5C1F7E31}_is1"  # AppId of the setup
@@ -36,11 +38,13 @@ WORDS = {
     "en": {"declined": "The console works on the whole PC, so Windows asks for the administrator rights. Open it again and answer Yes.",
            "blocked": "The console cannot start:", "busy": "A maintenance run is in progress. Wait for its end, then try again.",
            "open": "An older console is still open. Close it with the power button at the top right, then try again.",
-           "failed": "The installation did not succeed. The details are in the window or in dati\\wmm-console.log."},
+           "failed": "The installation did not succeed. The details are in the window or in dati\\wmm-console.log.",
+           "icon": "Maintenance console for this PC"},
     "it": {"declined": "La console lavora su tutto il PC, per questo Windows chiede i diritti di amministratore. Aprila di nuovo e rispondi Sì.",
            "blocked": "La console non può partire:", "busy": "È in corso una manutenzione. Aspetta la fine, poi riprova.",
            "open": "C'è ancora aperta una console precedente. Chiudila con il pulsante di spegnimento in alto a destra, poi riprova.",
-           "failed": "L'installazione non è riuscita. I dettagli sono nella finestra o in dati\\wmm-console.log."},
+           "failed": "L'installazione non è riuscita. I dettagli sono nella finestra o in dati\\wmm-console.log.",
+           "icon": "Console di manutenzione di questo PC"},
 }
 
 
@@ -211,6 +215,48 @@ def repair(python: str, script: str, log: Callable[[str], None] = print) -> int:
     return fatte
 
 
+# ---------- the icon on the desktop ----------
+
+SCRIPT_ICON = r"""
+$file = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) $args_icon
+if (-not (Test-Path -LiteralPath $file)) {
+  $l = (New-Object -ComObject WScript.Shell).CreateShortcut($file)
+  $l.TargetPath = "$args_root\start_wmm.bat"; $l.Arguments = '--hidden'; $l.WorkingDirectory = $args_root
+  $l.IconLocation = "$args_root\wmm\wmm.ico"; $l.Description = $args_text; $l.WindowStyle = 7
+  $l.Save()
+}
+if (Test-Path -LiteralPath $file) { $file }
+"""
+SCRIPT_NO_ICON = r"""
+$file = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) $args_icon
+if ((Test-Path -LiteralPath $file) -and (New-Object -ComObject WScript.Shell).CreateShortcut($file).TargetPath -in "$args_root\start_wmm.bat", "$args_real\start_wmm.bat") { Remove-Item -LiteralPath $file -Force }
+"""
+
+
+def _icon(root: Path, script: str, text: str = "") -> str:
+    from .agent import scheduler
+    # Windows writes the long name in a shortcut, and the folder may be known by its short one (C:\\Users\\RUNNER~1): both are this installation.
+    valori = {"icon": ICON, "root": str(root), "real": os.path.realpath(root), "text": text}
+    return scheduler._powershell("".join(f"$args_{k} = '" + re.sub("(['\u2018-\u201b])", r"\1\1", v) + "'\n" for k, v in valori.items()) + script)
+
+
+def desktop_icon(root: Path, log: Callable[[str], None] = print) -> bool:
+    """2.27: an installation made without the setup (start_wmm.bat, Fix automatically) puts the console on the desktop too, once."""
+    segno = Path(root) / "dati" / ICON_NOTE
+    if segno.exists():
+        return False
+    try:
+        fatta = _icon(root, SCRIPT_ICON, words(segno.parent)["icon"])
+        if fatta:
+            segno.parent.mkdir(parents=True, exist_ok=True)
+            segno.write_text(fatta, encoding="utf-8")
+    except (OSError, subprocess.SubprocessError) as errore:
+        log(f"Desktop icon: {errore}")
+        return False
+    log(f"Icon on the desktop: {fatta}" if fatta else "The icon on the desktop could not be made: open start_wmm.bat in the installation folder.")
+    return bool(fatta)
+
+
 # ---------- after the files are in place, and before they go ----------
 
 def after(root: Path, lang: str = "", autostart: bool = False, log: Callable[[str], None] = print) -> int:
@@ -220,6 +266,7 @@ def after(root: Path, lang: str = "", autostart: bool = False, log: Callable[[st
     root, script = Path(root), str(Path(root) / "wmm.py")
     dati = root / "dati"
     dati.mkdir(parents=True, exist_ok=True)
+    (dati / ICON_NOTE).touch()  # the setup asked about the icon: its answer holds for the updates that come from elsewhere
     if lang in ("it", "en") and not appsettings.load(dati)["console_lang"]:  # an update keeps the language in use
         appsettings.save(dati, {"console_lang": lang})
         log(f"Language: {lang}")
@@ -252,6 +299,8 @@ def remove(root: Path, log: Callable[[str], None] = print) -> int:
             log(f"Task removed: {nome.strip()}")
     for p in consoles(root):
         shutdown.kill_tree(p["pid"])
+    _icon(root, SCRIPT_NO_ICON)
+    (Path(root) / "dati" / ICON_NOTE).unlink(missing_ok=True)  # an installation made later starts from the beginning
     for regola in (fleet.FIREWALL_RULE, phone.FIREWALL_RULE, lanspeed.RULE):
         subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={regola}"], capture_output=True, creationflags=NO_WINDOW)
     tolte = canary.remove(Path(root) / "dati") if canary.state(Path(root) / "dati")["decoys"] else 0

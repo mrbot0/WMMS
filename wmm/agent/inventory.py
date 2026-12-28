@@ -608,8 +608,12 @@ def collect_security(ctx) -> dict:
     smartscreen = "Off" if politica == 0 else (raw.get("smartscreen") or ("On" if politica == 1 else None))
     rdp = raw.get("rdp_deny")
     ospite = raw.get("guest")
+    difesa = raw.get("defender") or {}
+    for chiave in ("quick_scan_age_days", "full_scan_age_days"):
+        if (difesa.get(chiave) or 0) >= 0xFFFFFFFF:  # 2.27: how Defender says "never"
+            difesa[chiave] = None
     return {
-        "defender": raw.get("defender") or {},
+        "defender": difesa,
         "firewall": op.come_lista(raw.get("firewall")),
         "uac": {"enabled": None if uac.get("enabled") is None else bool(uac.get("enabled")), "level": uac.get("level")},
         "smartscreen": smartscreen,

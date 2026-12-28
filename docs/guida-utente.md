@@ -46,6 +46,21 @@ Se in azienda gli account sono attivi, accedi con il tuo nome utente e la passwo
 - **Pianificazioni:** scegli uno strumento, per esempio la pulizia dei file temporanei, e quando eseguirlo: ogni giorno, ogni settimana, all'avvio o all'accesso. Le pianificazioni funzionano anche con la console chiusa.
 - **Playbook:** più strumenti in fila, per esempio una "manutenzione del venerdì".
 
+## Gli agenti
+
+La pagina **Agenti** (Panoramica) ha un agente per ogni area: per ora Archiviazione, Rete e Sicurezza. Sono spenti finché non premi
+**Attiva gli agenti…**. Per ognuno scegli:
+
+| Scelta | Che cosa succede |
+|---|---|
+| **Spento** | Non guarda e non propone niente. |
+| **Propone** | Guarda la sua area una volta al giorno e ti dice che cosa farebbe. Non cambia niente finché non rispondi. |
+| **Fa le cose sicure** | In più fa da solo le azioni dell'elenco che vedi prima di accettare. |
+
+Ogni proposta dice perché, che cosa ci guadagni, che cosa puoi notare e come tornare indietro. Rispondi **Fallo** o **No**: un no vale
+trenta giorni. Aggiornamenti, servizi, programmi di altri e tutto quello che non si può annullare ti vengono sempre chiesti. **Ferma
+tutti** è sempre in alto nella pagina. Con **Che cosa sa** leggi il playbook dell'agente e puoi trattenere una singola azione.
+
 ## Avvisi
 
 Impostazioni › Avvisi manda un messaggio quando qualcosa non va, per esempio un disco quasi pieno, la protezione spenta o errori gravi. I canali sono email, Telegram o webhook; puoi scegliere quali avvisi ricevere e le ore di silenzio.

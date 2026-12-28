@@ -3,6 +3,34 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.27.0 — 2026-12-28
+
+**The first agents: they look, propose, and do alone only the safe things you allow.**
+
+- **Agents** (`wmm/agent/agents/`, `routes227.py`, `pages/agents.js`), off until somebody turns them on. One for Storage, one
+  for Network, one for Security, each with its playbook (`wmm/data/playbooks/*.json`): when an action helps, what you gain,
+  what you may notice, when it is better to wait, how to go back, how often. An action that is missing from a playbook, or a
+  fact that cannot be read, never becomes a proposal.
+- **Two layers above them.** The coordinator puts the proposals of all the agents in one order, drops what another one
+  already covers or contradicts, and keeps a round short. The supervisor decides what may start alone, and looks again right
+  before each action: only actions that are safe in the catalogue, can be put back or only delete what Windows makes again,
+  last little, and have a check that judges them. Nine actions of these three areas pass. Everything else asks.
+- **After each action** the check says whether it helped. Worse than before: it is undone and from then on it asks. Two bad
+  results in a row: the agent stops and sends an alert.
+- A round runs once a day while nobody uses the PC, after an alert of its area, or with **Look now**. It waits during a call, a
+  program on the whole screen, on battery, while Windows Update works and outside the maintenance window.
+- A no lasts thirty days. Taking back what an agent did counts as a no.
+- Roles: who may see the page and who may turn the agents on are two permissions; an agent never does alone what the person
+  who allows it could not run. Of an area that the role does not show, the page tells nothing: no proposals, no results.
+- **Shortcut on the desktop** at the end of every installation, also from the folder and with Fix automatically. The setup
+  still lets you say no; a shortcut that was deleted does not come back with an update.
+- **Italian**: every reason of a recommendation that carries a figure has its translation, and a test fills in each of them.
+  The page no longer translates its own translations ("Date" became "Data", then "Dati").
+- Defender says 4294967295 days for a scan that was never done: it is now read as "never".
+- The activity log sent to the event log of Windows (Settings › Integrations) really gets there: the handle was cut to 32 bits,
+  Windows refused it and the error was swallowed.
+- The job `setup` on GitHub lets the agents clean, propose, change and undo on a real Windows (`tests/setup/try_agents.py`).
+
 ## 2.26.0 — 2026-12-27
 
 **The language at the first start, and a setup that takes care of everything.**

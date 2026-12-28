@@ -351,7 +351,7 @@ class WakeTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: not w.status()["active"]))
         self.assertTrue(w.status()["answered"])
         self.assertEqual(len(inviati), 3)
-        muto = wake.Waker(inviati.append, lambda ip: None, 0.01, 0.05)
+        muto = wake.Waker(inviati.append, lambda ip: None, 0.01, 1)  # long enough for the second start to find it at work
         muto.start("1C-69-7A-12-34-56", "192.168.1.7")
         with self.assertRaises(wake.WakeError):
             muto.start("1C-69-7A-12-34-56", "192.168.1.8")

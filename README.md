@@ -122,14 +122,16 @@ makes one by hand):
 
 1. choose the language, which is also the one of the console;
 2. the setup shows what the PC needs and downloads Python from python.org if it is missing;
-3. it closes an open console, installs in `C:\Program Files\WindowsMaintenanceManager` and opens the console.
+3. it closes an open console, installs in `C:\Program Files\WindowsMaintenanceManager`, puts the shortcuts on the desktop
+   and in the Start menu, and opens the console.
 
 Nothing changes when a maintenance is in progress or the new version does not work on this PC. For a silent installation:
 `/VERYSILENT /LANG=italian /TASKS="desktopicon,autostart" /LOG=setup.log`. Without `/LANG` the console asks the language at
 its first start.
 
 **From the folder**: copy it to the PC, or clone this repository, and double-click **`start_wmm.bat`**. It finds or installs
-Python, installs or updates the protected copy in Program Files (UAC prompt), runs the health check and opens the console.
+Python, installs or updates the protected copy in Program Files (UAC prompt), puts the shortcut on the desktop, runs the
+health check and opens the console.
 
 Every start repeats these checks: if Python was removed it is installed again, and scheduled tasks that pointed to it are
 mended.
@@ -176,7 +178,7 @@ To publish a version: Actions › Release › Run workflow (or push a `v2.18.0` 
 
 | Section | Pages |
 |---|---|
-| **Overview** | Dashboard (health, what changed, goals, pinned pages) · Recommendations |
+| **Overview** | Dashboard (health, what changed, goals, pinned pages) · Recommendations · Agents |
 | **Optimize** | Performance · Cleanup · Storage · Startup & Apps · Applications |
 | **Health** | Services · System Integrity · Security · Updates & Drivers · Network · Hardware |
 | **System** | Event Viewer · Task Manager · Registry · Network scanner · Toolbox |
@@ -213,6 +215,10 @@ Conveniences:
 
 ## Automation
 
+- **Agents** (off until you turn them on), for now for Storage, Network and Security.
+  - Once a day, while nobody uses the PC, each one compares its area with its playbook and proposes what helps: why, what you gain, what you may notice, how to go back.
+  - If you allow it, an agent does by itself only the safe actions of its list. Each result is checked; after two bad ones the agent stops.
+  - Updates, services, programs of others and everything that cannot be undone always ask.
 - **Schedules** in Windows Task Scheduler, run as SYSTEM even with the console closed. They can run once, daily, weekly or monthly, at startup, at sign-in, or **when the PC is idle**.
 - **Playbooks and routines**: several tools in a row, such as "Quick tune-up" or "Full maintenance".
 - **Rules "when this happens, run a tool"**: for example, when the disk is almost full, clean the temporary files. Rules run only safe tools.

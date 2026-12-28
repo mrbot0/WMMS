@@ -44,10 +44,19 @@ class AgentEnterprise:
         self.central_client = central.Client(self.data_dir, self._central_execute, self.pc_summary, self.hostname, self.machine_id, wmm.VERSION)
         if not self.preview:
             self.central_client.start()
-        threading.Thread(target=self._ticker, name="wmm-ticker", daemon=True).start()
+        self._enterprise_end = threading.Event()
+        self._enterprise_thread = threading.Thread(target=self._ticker, name="wmm-ticker", daemon=True)
+        self._enterprise_thread.start()
+
+    def stop_enterprise(self) -> None:
+        """Ends the threads of start_enterprise (the tests make hundreds of agents in one process) and waits for the ticker,
+        which may be writing in the data folder."""
+        self._enterprise_end.set()
+        self.central_client.stop()
+        self._enterprise_thread.join(15)
 
     def _ticker(self) -> None:
-        while True:
+        while not self._enterprise_end.is_set():
             try:
                 incidents.escalate_due(self.data_dir)
             except Exception:  # noqa: BLE001 - try again in a minute
@@ -58,7 +67,7 @@ class AgentEnterprise:
                     tick()
                 except Exception:  # noqa: BLE001 - the same
                     pass
-            time.sleep(60)
+            self._enterprise_end.wait(60)
 
     def central_server_settings(self) -> dict:
         s = governance.load_settings(self.data_dir).get("central_server") or {}

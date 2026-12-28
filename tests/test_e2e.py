@@ -25,6 +25,7 @@ SUPPORT_SCRIPT = Path(__file__).parent / "e2e" / "support_check.js"
 NAVIGATION_SCRIPT = Path(__file__).parent / "e2e" / "navigation_check.js"
 EVERYONE_SCRIPT = Path(__file__).parent / "e2e" / "everyone_check.js"
 LANGUAGE_SCRIPT = Path(__file__).parent / "e2e" / "language_check.js"
+AGENTS_SCRIPT = Path(__file__).parent / "e2e" / "agents_check.js"
 I18N_BASELINE = Path(__file__).parent / "e2e" / "i18n_baseline.json"
 
 
@@ -75,7 +76,7 @@ def from_the_app(testo: str) -> bool:
 
 # Names, units and codes that are the same in both languages.
 SAME = {"Windows", "Dashboard", "Boost", "Backup", "Computer", "Hardware", "Software", "Driver", "Server", "Client", "Router", "Password", "Online", "Offline", "Email", "Script",
-        "Browser", "Firewall", "Playbook", "Defender", "Microsoft", "Antivirus", "Audio", "BitLocker", "Cloudflare 1.1.1.1", "Desktop", "English", "Firmware", "Google 8.8.8.8", "Italiano",
+        "Browser", "Download", "Firewall", "Playbook", "Defender", "Microsoft", "Antivirus", "Audio", "BitLocker", "Cloudflare 1.1.1.1", "Desktop", "English", "Firmware", "Google 8.8.8.8", "Italiano",
         "Microsoft Defender", "Provider", "Secure Boot", "Segoe UI", "Slot", "Standard", "Windows Firewall", "Windows Maintenance Manager", "Windows Update"}
 
 
@@ -389,6 +390,36 @@ class Console(unittest.TestCase):
             esito = json.loads(risultato.stdout or "{}")
         except ValueError:
             self.fail(f"no result from the privacy check: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
+        self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
+        self.assertEqual(left_in_english(esito["misses"]), [])
+        self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])
+
+    def test_agents(self):
+        """2.27: the agents on a pretend PC with something to do in every area, while its owner is using it. What runs only pretends."""
+        from wmm.agent.agents import observe
+        from wmm.server import routes227
+        self.agent.preview = self.agent.jobs.preview = True
+        gb = 1024 ** 3
+        dati = {"collect_storage": {"categories": [{"id": "browser_cache", "bytes": gb}], "volumes": [{"letter": "C", "free_gb": 300, "total_gb": 500}], "disks": [{"media": "SSD"}], "windows_old_bytes": 0,
+                                    "storage_sense": True, "errors": []},
+                "collect_network": {"adapters": [{"name": "Ethernet", "status": "Up"}], "targets": [], "dns_ok": True, "errors": []},
+                "collect_security": {"defender": {"antivirus": True, "realtime": True, "mode": "Normal", "signature_age_days": 9, "quick_scan_age_days": 30, "full_scan_age_days": 10}, "firewall": [], "uac": {"enabled": True},
+                                     "restore_points": [{"created": "2026-01-02T10:00:00"}], "errors": []}}
+        libere = {c: False for c in observe.conditions()}
+        letture = {"storage": {"delivery_mb": 1500, "windows_logs_mb": 5, "ie_cache_mb": 3}, "network": {}, "security": {"remote_help_on": True, "no_password_first": False, "extensions_hidden": False}}
+        finti = [(test_api.inventory, k, mock.Mock(side_effect=lambda *a, v=v: json.loads(json.dumps(v)))) for k, v in dati.items()]
+        finti += [(observe, "measure", letture.get), (observe, "read_checks", lambda ids, *a: {}), (observe, "as_system", lambda: False), (observe, "conditions", lambda: dict(libere, in_use=True)),
+                  (routes227, "conditions", lambda: dict(libere, in_use=True))]
+        for oggetto, nome, finto in finti:
+            p = mock.patch.object(oggetto, nome, finto)
+            p.start()
+            self.addCleanup(p.stop)
+        risultato = subprocess.run(["node", str(AGENTS_SCRIPT), f"http://127.0.0.1:{self.port}", self.agent.token] + [x for x in [os.environ.get("WMM_PICTURES")] if x], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=300, env=dict(os.environ, NODE_PATH=MODULES))
+        try:
+            esito = json.loads(risultato.stdout or "{}")
+        except ValueError:
+            self.fail(f"no result from the check of the agents: {risultato.stdout[-500:]} {risultato.stderr[-500:]}")
         self.assertEqual(esito.get("failures"), [], json.dumps(esito.get("failures"), indent=1, ensure_ascii=False))
         self.assertEqual(left_in_english(esito["misses"]), [])
         self.assertEqual([m for m in esito["misses"] if re.search(r"\b(the|of|is|was|with|from|and)\b", m) and from_the_app(m)], [])

@@ -34,6 +34,19 @@ CREATE TABLE IF NOT EXISTS schedules (
     last_status TEXT, last_run TEXT
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_rounds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id TEXT NOT NULL, origin TEXT NOT NULL, areas TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
+    status TEXT NOT NULL DEFAULT 'running', summary TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS agent_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id TEXT NOT NULL, action_id TEXT NOT NULL, area TEXT NOT NULL, state TEXT NOT NULL,
+    created TEXT NOT NULL, updated TEXT NOT NULL, why TEXT NOT NULL, template TEXT NOT NULL DEFAULT '', figures TEXT NOT NULL DEFAULT '{}',
+    held TEXT NOT NULL DEFAULT '[]', round_id INTEGER, after_run INTEGER NOT NULL DEFAULT 0, run_id INTEGER, decided TEXT, decided_by TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS agent_proposals_state ON agent_proposals (machine_id, state, action_id);
+CREATE INDEX IF NOT EXISTS agent_proposals_run ON agent_proposals (run_id);
 """
 
 SETTINGS_DEFAULTS = {"technician": "", "company": "", "report_header": "", "report_footer": "", "notes": "",
