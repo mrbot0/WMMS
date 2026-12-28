@@ -10,7 +10,8 @@ from typing import Any, Dict, Optional
 
 import wmm
 
-from ..agent import actions, advisor, apps, appsettings, central, governance, notify, plus212
+from ..agent import actions, advisor, apps, appsettings, areas, central, governance, notify, plus212
+from ..agent.areas import See, everything, sees
 from .errors import ApiError
 
 
@@ -26,10 +27,10 @@ class AgentPlus:
 
     _plus_goals_at = 0.0
 
-    def plus_metrics(self) -> Dict[str, Optional[float]]:
-        ultime = {a: self.store.last_scan(self.machine_id, a) for a in actions.AREAS}
+    def plus_metrics(self, see: See = everything) -> Dict[str, Optional[float]]:
+        ultime = {a: self.store.last_scan(self.machine_id, a) for a in filter(see, actions.AREAS)}
         punteggi = {a: s["score"] for a, s in ultime.items() if s}
-        valori: Dict[str, Optional[float]] = {f"area:{a}": punteggi.get(a) for a in actions.AREAS}
+        valori: Dict[str, Optional[float]] = {f"area:{a}": punteggi.get(a) for a in ultime}
         valori["overall"] = advisor.overall_score(punteggi) if punteggi else None
         valori["open_issues"] = sum(len((s.get("data") or {}).get("recommendations", [])) for s in ultime.values() if s)
         sistema = self.store.last_scan(self.machine_id, "system")
@@ -38,10 +39,11 @@ class AgentPlus:
         valori["c_free_pct"] = round(100 * c["free_gb"] / c["total_gb"], 1) if c and c.get("free_gb") is not None and c.get("total_gb") else None
         return valori
 
-    def plus_goals(self) -> list:
-        return plus212.evaluate_goals(appsettings.load(self.data_dir)["goals"], self.plus_metrics())
+    def plus_goals(self, see: See = everything) -> list:
+        nascosti = {f"area:{a}" for a in areas.hidden(see)}
+        return plus212.evaluate_goals([g for g in appsettings.load(self.data_dir)["goals"] if g.get("metric") not in nascosti], self.plus_metrics(see))
 
-    def plus_changes(self, dal: str = "", programmi: bool = True, cronologia: bool = True) -> dict:
+    def plus_changes(self, dal: str = "", programmi: bool = True, cronologia: bool = True, see: See = everything) -> dict:
         """What changed since yesterday, or since `dal` (2.19: the last visit), with the programs installed meanwhile."""
         prima = (datetime.now() - timedelta(hours=20)).isoformat(timespec="seconds")
         if dal:
@@ -49,10 +51,10 @@ class AgentPlus:
                 prima = max(datetime.fromisoformat(dal), datetime.now() - timedelta(days=365)).isoformat(timespec="seconds")
             except (TypeError, ValueError):
                 raise ApiError(400, "Invalid 'since'.") from None
-        attuali = {a: self.store.last_scan(self.machine_id, a) for a in actions.AREAS}
-        precedenti = {a: self.store.scan_before(self.machine_id, a, prima) for a in actions.AREAS}
+        attuali = {a: self.store.last_scan(self.machine_id, a) for a in filter(see, actions.AREAS)}
+        precedenti = {a: self.store.scan_before(self.machine_id, a, prima) for a in attuali}
         inizio = min((p["created"] for p in precedenti.values() if p), default=prima)
-        esecuzioni = [r for r in self.store.runs(self.machine_id, limit=300) if str(r.get("started") or "") >= inizio] if cronologia else []
+        esecuzioni = [r for r in self.store.runs(self.machine_id, limit=300, without=areas.hidden(see)) if str(r.get("started") or "") >= inizio] if cronologia else []
         esito = plus212.changes(attuali, precedenti, esecuzioni)
         if dal:
             esecuzioni = [r for r in esecuzioni if str(r.get("started") or "") >= prima]
@@ -154,10 +156,10 @@ class HandlerPlus:
     # ---------- dashboard ----------
     def plus_changes(self, query):
         vede = lambda p: self.user is None or p in self.user["permissions"]  # noqa: E731 - the programs and the runs have their own pages
-        self._json(200, self.agent.plus_changes(str(query.get("since", ""))[:40], vede("view.apps"), vede("view.history")))
+        self._json(200, self.agent.plus_changes(str(query.get("since", ""))[:40], vede("view.apps"), vede("view.history"), sees(self.user)))
 
     def plus_goals(self, query):
-        self._json(200, {"goals": self.agent.plus_goals(), "metrics": list(plus212.METRICS)})
+        self._json(200, {"goals": self.agent.plus_goals(sees(self.user)), "metrics": list(plus212.METRICS)})
 
     # ---------- hardware and support ----------
     def plus_label(self, query):
@@ -165,14 +167,14 @@ class HandlerPlus:
         self._json(200, plus212.inventory_label(central.collect_inventory(), self.agent.hostname, self.agent.machine_id, asset))
 
     def plus_diagnostic(self, query):
-        a = self.agent
+        a, see = self.agent, sees(self.user)
         sistema = a.store.last_scan(a.machine_id, "system")
         parti = {
             "about": {"app": wmm.VERSION, "pc": socket.gethostname(), "machine_id": a.machine_id, "admin": getattr(a, "admin", None),
                       "preview": a.preview, "created": plus212.now()},
-            "dashboard": a.dashboard(), "recommendations": a.recommendations(), "system": (sistema or {}).get("data") or {},
-            "history": a.store.runs(a.machine_id, limit=200), "schedules": a.store.schedules(), "health": a.health(False),
-            "app_settings": appsettings.load(a.data_dir), "goals": a.plus_goals(),
+            "dashboard": a.dashboard(see), "recommendations": a.recommendations(a._latest(see)), "system": areas.state((sistema or {}).get("data") or {}, see),
+            "history": a.store.runs(a.machine_id, limit=200, without=areas.hidden(see)), "schedules": [s for s in a.store.schedules() if areas.visible(s["action_id"], see)],
+            "health": a.health(False), "app_settings": appsettings.load(a.data_dir), "goals": a.plus_goals(see),
         }
         nome = f"wmm-diagnostic-{socket.gethostname()}-{datetime.now().strftime('%Y%m%d-%H%M')}.zip"
         self._send(200, plus212.diagnostic_package(parti), "application/zip", {"Content-Disposition": f'attachment; filename="{nome}"'})

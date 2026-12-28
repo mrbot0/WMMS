@@ -269,6 +269,12 @@
   };
   var AREAS = ["performance", "cleanup", "storage", "startup", "services", "integrity", "security", "updates", "network"];
 
+  /* 2.28.1: the areas an answer speaks about (the ones the role does not show are not in its maps), and the line that says so. */
+  function areasOf(map) { return AREAS.filter(function (a) { return a in (map || {}); }); }
+  function areasNote(partial) {
+    return partial ? '<div class="callout callout-info">' + icon("lock") + "<div><span>You see only the areas your role allows.</span></div></div>" : "";
+  }
+
   function statusIcon(tone) {
     return '<span class="status-icon ' + tone + '">' + icon(tone === "ok" ? "check" : tone === "skipped" ? "info" : tone === "warning" ? "alert" : "x") + "</span>";
   }
@@ -698,7 +704,7 @@
   window.UI = {
     runsTable: runsTable, areaParts: areaParts, bindArea: bindArea, areaSummary: areaSummary, ORIGIN_LABEL: ORIGIN_LABEL, pref: pref,
     pageTabs: pageTabs, hasCard: hasCard,
-    AREAS: AREAS, statusIcon: statusIcon, checklist: checklist, toneOf: toneOf,
+    AREAS: AREAS, areasOf: areasOf, areasNote: areasNote, statusIcon: statusIcon, checklist: checklist, toneOf: toneOf,
     esc: esc, formatBytes: formatBytes, formatDate: formatDate, relative: relative, duration: duration, icon: icon, tone: tone,
     kpi: kpi, card: card, table: table, definition: definition, riskBadge: riskBadge, statusBadge: statusBadge, impactBadge: impactBadge,
     kindBadge: kindBadge, verdictBadge: verdictBadge, toolCard: toolCard, installCallout: installCallout, hint: hint,

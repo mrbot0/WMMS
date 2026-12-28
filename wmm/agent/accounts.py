@@ -94,6 +94,7 @@ def catalog() -> List[dict]:
 
 ALL = frozenset(v["id"] for v in catalog())
 ADMIN_ROLE = "admin"
+AUDITOR_ROLE = "auditor"
 
 
 def _pages(*nomi) -> List[str]:
@@ -1079,6 +1080,12 @@ def check_grant(actor: Optional[dict], permessi, nome: str = "") -> None:
 
 def has(user: Optional[dict], permesso: str) -> bool:
     return bool(user) and permesso in user.get("permissions", ())
+
+
+def sees(user: Optional[dict], area: str) -> bool:
+    """Whether a user may know what the scans and the runs of an area say (2.28.1): everybody without accounts, then who may open its
+    page. The Auditor of the program opens none and reads the History and the reports of all of them: that is what the role is for."""
+    return user is None or has(user, f"view.{area}") or user.get("role_id") == AUDITOR_ROLE
 
 
 def can_run(user: Optional[dict], action) -> bool:

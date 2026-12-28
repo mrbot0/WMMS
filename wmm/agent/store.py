@@ -7,7 +7,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional, Sequence
 
 from . import migrations
 
@@ -227,12 +227,16 @@ class Store:
             riga = db.execute("SELECT action_id FROM runs WHERE id = ?", (run_id,)).fetchone()
         return riga[0] if riga else None
 
-    def runs(self, machine_id: str, area: Optional[str] = None, limit: int = 100) -> List[dict]:
+    def runs(self, machine_id: str, area: Optional[str] = None, limit: int = 100, without: Sequence[str] = ()) -> List[dict]:
+        """The latest runs, newest first: of one area, or without some areas (the ones a role does not show)."""
         query = f"SELECT {RUN_FIELDS} FROM runs WHERE machine_id = ?"
         parametri: list = [machine_id]
         if area:
             query += " AND area = ?"
             parametri.append(area)
+        if without:
+            query += f" AND area NOT IN ({', '.join('?' * len(without))})"
+            parametri.extend(without)
         query += " ORDER BY id DESC LIMIT ?"
         parametri.append(limit)
         with self._db() as db:

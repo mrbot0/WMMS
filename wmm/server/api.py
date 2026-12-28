@@ -35,7 +35,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ..agent import (actions, advisor, apps, autostart, restore, collectors, core, events, hardware, health, inventory, live, processes, registry,
                      routines, scheduler, scripts, shutdown)
-from ..agent import accounts, appsettings, custom_tools, nextstep, undo, verify
+from ..agent import accounts, appsettings, areas, custom_tools, nextstep, undo, verify
+from ..agent.areas import See, everything, sees
 from . import permissions
 from ..agent.jobs import ConfirmationRequired, JobManager, RunInProgress, TaskRegistry
 from ..agent.store import Store
@@ -52,7 +53,7 @@ from .routes222 import CARE_ROUTES, AgentCare, HandlerCare
 from .routes223 import HELP_ROUTES, AgentHelp, HandlerHelp
 from .routes224 import NAV_ROUTES, AgentNav, HandlerNav
 from .routes226 import START_ROUTES, AgentStart, HandlerStart, dress
-from .routes227 import AGENT_ROUTES, AgentAgents, HandlerAgents, sees
+from .routes227 import AGENT_ROUTES, AgentAgents, HandlerAgents
 from .routes228 import TEAM_ROUTES, AgentTeam, HandlerTeam
 
 WEB = Path(wmm.__file__).resolve().parent / "web"
@@ -203,7 +204,7 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
         dati["warnings"] = dati.get("warnings", []) + avvisi
         return dati
 
-    def scan_all(self) -> dict:
+    def scan_all(self, see: See = everything) -> dict:
         task_id = self.tasks.start("scan", "Full scan · all areas", len(actions.AREAS) + 1)
         stato = "error"
         try:
@@ -221,18 +222,20 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
             stato = "ok"
         finally:
             self.tasks.finish(task_id, stato)
-        return self.dashboard()
+        return self.dashboard(see)
 
-    def activity(self) -> dict:
-        adesso = datetime.now()
+    def activity(self, utente: Optional[dict] = None) -> dict:
+        """The runs of this session, the scans and what is scheduled: only what `utente` may know about (nobody: everything)."""
+        adesso, see = datetime.now(), sees(utente)
         prossime = []
         for voce in self.store.schedules():
-            quando = scheduler.next_run(voce, adesso)
+            quando = scheduler.next_run(voce, adesso) if areas.visible(voce["action_id"], see) else None
             if quando:
                 prossime.append({"id": voce["id"], "action_id": voce["action_id"],
                                  "title": routines.describe(voce["action_id"])["title"], "next_run": quando})
         prossime.sort(key=lambda v: v["next_run"])
-        return {"jobs": self.jobs.list(), "tasks": self.tasks.list(), "schedules": prossime[:6], "progress": self.progress(),
+        in_corso = [v for v in self.progress() if areas.may_follow(v.get("actions") or (), utente) and areas.visible(v["page"].replace("#/", "", 1), see)]
+        return {"jobs": [j for j in self.jobs.list() if areas.may_follow(j["titles"], utente)], "tasks": self.tasks.list(), "schedules": prossime[:6], "progress": in_corso,
                 "run_active": self.jobs.busy, "now": time.time()}
 
     def _last_or_scan(self, area: str) -> dict:
@@ -252,45 +255,50 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
             "runs": self.store.runs(self.machine_id, area=area, limit=20),
         }
 
-    def _latest(self) -> Dict[str, Optional[dict]]:
-        return {area: self.store.last_scan(self.machine_id, area) for area in actions.AREAS}
+    def _latest(self, see: See = everything) -> Dict[str, Optional[dict]]:
+        """The last scan of each area; `see`: only the areas a user may know about (areas.py)."""
+        return {area: self.store.last_scan(self.machine_id, area) for area in filter(see, actions.AREAS)}
 
     def recommendations(self, ultime: Optional[Dict[str, Optional[dict]]] = None) -> List[dict]:
         elenco: List[dict] = []
-        for area, scansione in (ultime or self._latest()).items():
+        for area, scansione in (self._latest() if ultime is None else ultime).items():
             if scansione:
                 elenco += [dict(r, scanned=scansione["created"]) for r in scansione["data"].get("recommendations", [])]
         elenco.sort(key=lambda r: (r["priority"], advisor.RISK_ORDER.get(r["risk"], 3)))
         return elenco
 
-    def dashboard(self) -> dict:
+    def dashboard(self, see: See = everything) -> dict:
+        """The whole PC at a glance. Areas a user does not see are missing from the maps, and a figure about one of them is None."""
         # Never scans areas here (some take minutes): unscanned areas report None.
-        ultime = self._latest()
+        ultime, nascoste = self._latest(see), areas.hidden(see)
         punteggi: Dict[str, Optional[int]] = {a: (s["score"] if s else None) for a, s in ultime.items()}
         scansioni = {a: (s["created"] if s else None) for a, s in ultime.items()}
         presenti = {a: p for a, p in punteggi.items() if p is not None}
         punteggi["overall"] = advisor.overall_score(presenti) if presenti else None
         raccomandazioni = self.recommendations(ultime)
-        sistema = self.store.last_scan(self.machine_id, "system")
-        dati = lambda a, chiave, predefinito=None: ((ultime[a] or {}).get("data") or {}).get(chiave, predefinito)  # noqa: E731
+        ultimo = self.store.last_scan(self.machine_id, "system")
+        sistema = ultimo["data"] if ultimo else self.system()
+        dati = lambda a, chiave, predefinito=None: ((ultime.get(a) or {}).get("data") or {}).get(chiave, predefinito)  # noqa: E731
         adesso = nextstep.live()
+        passi = nextstep.steps(adesso, sistema.get("security") or {}, scansioni, raccomandazioni)
         return {
-            "next": nextstep.steps(adesso, (sistema["data"] if sistema else self.system()).get("security") or {}, scansioni, raccomandazioni),
+            "partial": bool(nascoste),
+            "next": [p for p in passi if p["kind"] != "page" or areas.visible(p["target"], see)],
             "live": adesso,
             "scores": punteggi, "scanned": scansioni,
-            "system": sistema["data"] if sistema else self.system(),
+            "system": areas.state(sistema, see),
             "recommendations": raccomandazioni[:8], "open_issues": len(raccomandazioni),
             "issues_by_impact": {i: sum(1 for r in raccomandazioni if r["impact"] == i) for i in ("high", "medium", "low")},
             "highlights": {
                 "recoverable_bytes": dati("cleanup", "recoverable_bytes"),
-                "pending_updates": len(dati("updates", "pending", []) or []) if ultime["updates"] else None,
-                "startup_enabled": sum(1 for v in dati("startup", "items", []) or [] if v.get("enabled")) if ultime["startup"] else None,
-                "security_issues": sum(1 for r in raccomandazioni if r["area"] == "security"),
+                "pending_updates": len(dati("updates", "pending", []) or []) if ultime.get("updates") else None,
+                "startup_enabled": sum(1 for v in dati("startup", "items", []) or [] if v.get("enabled")) if ultime.get("startup") else None,
+                "security_issues": sum(1 for r in raccomandazioni if r["area"] == "security") if see("security") else None,
                 "network": dati("network", "targets"),
             },
-            "runs": self.store.runs(self.machine_id, limit=10),
-            "activity": self.store.runs(self.machine_id, limit=2000),
-            "trends": {area: self.store.trend(self.machine_id, area) for area in actions.AREAS},
+            "runs": self.store.runs(self.machine_id, limit=10, without=nascoste),
+            "activity": self.store.runs(self.machine_id, limit=2000, without=nascoste),
+            "trends": {area: self.store.trend(self.machine_id, area) for area in ultime},
         }
 
     def playbooks(self) -> List[dict]:
@@ -503,12 +511,14 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
         return self._logged_change("integrity.history_cleanup", f"Delete history older than {giorni} days",
                                    lambda: {"deleted": self.store.prune_runs(self.machine_id, giorni)})
 
-    def history(self, area: Optional[str], limit: int) -> dict:
+    def history(self, area: Optional[str], limit: int, see: See = everything) -> dict:
         if area and area not in actions.AREAS:
             raise ApiError(404, f"Unknown area: {area}")
+        nascoste = areas.hidden(see)
         return {
-            "runs": self.agents_of_runs(self.store.runs(self.machine_id, area=area, limit=limit)),
-            "trends": {a: self.store.trend(self.machine_id, a, limit=90) for a in actions.AREAS},
+            "partial": bool(nascoste),
+            "runs": self.agents_of_runs(self.store.runs(self.machine_id, area=area, limit=limit, without=nascoste)),
+            "trends": {a: self.store.trend(self.machine_id, a, limit=90) for a in filter(see, actions.AREAS)},
         }
 
     # ---------- changes ----------
@@ -841,11 +851,11 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
 
     # ---------- export ----------
 
-    def export(self, scope: str, formato: str) -> Tuple[bytes, str, str]:
+    def export(self, scope: str, formato: str, see: See = everything) -> Tuple[bytes, str, str]:
         if scope != "all" and scope not in actions.AREAS:
             raise ApiError(404, f"Unknown area: {scope}")
         area = None if scope == "all" else scope
-        runs = self.store.runs(self.machine_id, area=area, limit=10000)
+        runs = self.store.runs(self.machine_id, area=area, limit=10000, without=areas.hidden(see))
         timbro = datetime.now().strftime("%Y%m%d-%H%M")
         nome = f"wmm-{scope}-{self.hostname}-{timbro}.{formato}"
         if formato == "csv":
@@ -860,8 +870,8 @@ class Agent(AgentTeam, AgentAgents, AgentStart, AgentNav, AgentHelp, AgentCare, 
             if area:
                 dati["area"] = self.area_view(area)
             else:
-                dati["dashboard"] = self.dashboard()
-                dati["areas"] = {a: self.area_view(a) for a in actions.AREAS}
+                dati["dashboard"] = self.dashboard(see)
+                dati["areas"] = {a: self.area_view(a) for a in filter(see, actions.AREAS)}
             dati["runs"] = runs
             return json.dumps(dati, indent=2, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", nome
         raise ApiError(404, f"Unknown format: {formato}")
@@ -1141,15 +1151,22 @@ class Handler(HandlerTeam, HandlerAgents, HandlerStart, HandlerNav, HandlerHelp,
         self._json(200, self.agent.info())
 
     def dashboard(self, query):
-        self._json(200, dict(self.agent.dashboard(), agents_waiting=self.agent.agents_waiting(sees(self.user))))
+        see = sees(self.user)
+        self._json(200, dict(self.agent.dashboard(see), agents_waiting=self.agent.agents_waiting(see)))
 
     def scan_all(self, query):
-        self._json(200, self.agent.scan_all())
+        self._json(200, self.agent.scan_all(sees(self.user)))
 
     def area(self, query, area):
         self._json(200, self.agent.area_view(area))
 
+    def _see_area(self, area: Optional[str]) -> None:
+        """The refusal of the page of an area, for the other ways to ask for it by name."""
+        if area in actions.AREAS and not accounts.sees(self.user, str(area)):
+            raise ApiError(403, f"Your role does not allow this (view.{area}).")
+
     def scan_area(self, query, area):
+        self._see_area(area)  # the answer is the area
         self.agent.scan(area)
         self._json(200, self.agent.area_view(area))
 
@@ -1185,29 +1202,37 @@ class Handler(HandlerTeam, HandlerAgents, HandlerStart, HandlerNav, HandlerHelp,
         self._json(202, {"id": self.agent.start_run(ids, False, origin="auto"), "actions": ids})
 
     def current_run(self, query):
-        self._json(200, {"id": self.agent.jobs.current_id, "active": self.agent.jobs.busy})
+        jobs = self.agent.jobs
+        id_ora = jobs.current_id
+        noto = id_ora is None or areas.may_follow(jobs.status(id_ora)["titles"], self.user)
+        self._json(200, {"id": id_ora if noto else None, "active": jobs.busy})
 
     def run_status(self, query, job_id):
         try:
-            self._json(200, self.agent.jobs.status(job_id))
+            stato = self.agent.jobs.status(job_id)
         except KeyError:
             raise ApiError(404, "Run not found.") from None
+        if not areas.may_follow(stato["titles"], self.user):
+            raise ApiError(404, "Run not found.")
+        self._json(200, stato)
 
     def history(self, query):
         try:
             limite = max(1, min(5000, int(query.get("limit", 200))))
         except ValueError:
             raise ApiError(400, "Invalid limit.") from None
-        self._json(200, self.agent.history(query.get("area") or None, limite))
+        self._see_area(query.get("area"))
+        self._json(200, self.agent.history(query.get("area") or None, limite, sees(self.user)))
 
     def run_log(self, query, run_id):
         log = self.agent.store.run_log(int(run_id))
-        if log is None:
+        if log is None or not areas.visible(self.agent.store.run_action(int(run_id)) or "", sees(self.user)):
             raise ApiError(404, "Run not found.")
         self._json(200, {"id": int(run_id), "log": log})
 
     def export(self, query, scope, formato):
-        corpo, tipo, nome = self.agent.export(scope, formato)
+        self._see_area(scope)
+        corpo, tipo, nome = self.agent.export(scope, formato, sees(self.user))
         self._send(200, corpo, tipo, {"Content-Disposition": f'attachment; filename="{nome}"'})
 
     def live(self, query):
@@ -1218,10 +1243,11 @@ class Handler(HandlerTeam, HandlerAgents, HandlerStart, HandlerNav, HandlerHelp,
         self._json(200, {"samples": self.agent.monitor.request(dal), "error": self.agent.monitor.last_error})
 
     def recommendations(self, query):
-        self._json(200, {"items": self.agent.recommendations()})
+        see = sees(self.user)
+        self._json(200, {"items": self.agent.recommendations(self.agent._latest(see)), "partial": bool(areas.hidden(see))})
 
     def activity(self, query):
-        self._json(200, self.agent.activity())
+        self._json(200, self.agent.activity(self.user))
 
     def pair(self, query):
         self._json(200, self.agent.pair())

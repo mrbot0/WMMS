@@ -120,11 +120,12 @@
         var s = d.system || {}, os = s.os || {}, mem = s.memory || {}, st = s.stability || {}, h = d.highlights || {};
         var c = volumeC(s), cFree = c.total_gb ? Math.round(100 * c.free_gb / c.total_gb) : null;
         var memFree = mem.total_gb ? Math.round(100 * mem.free_gb / mem.total_gb) : null;
-        var scanned = UI.AREAS.filter(function (a) { return d.scores[a] != null; });
+        var seen9 = UI.areasOf(d.scanned), sees = function (a) { return seen9.indexOf(a) >= 0; };  // 2.28.1: the areas of this role
+        var scanned = seen9.filter(function (a) { return d.scores[a] != null; });
         App.setSubtitle(os.name ? os.name + " · build " + os.build : "");
 
-        if (!scanned.length) {
-          el.innerHTML = '<section class="card"><div class="empty-state">' + UI.icon("dashboard") +
+        if (!scanned.length && seen9.length) {
+          el.innerHTML = UI.areasNote(d.partial) + '<section class="card"><div class="empty-state">' + UI.icon("dashboard") +
             "<h2>Welcome to Windows Maintenance Manager</h2><p>Run the first full scan to assess performance, storage, security, updates, network and more. " +
             "It takes one to three minutes and changes nothing on this PC.</p>" +
             '<button class="btn btn-primary btn-lg" id="first-scan" type="button">' + UI.icon("refresh") + "Run the first full scan</button>" +
@@ -169,14 +170,14 @@
             "</span><span>" + esc(q[1]) + "</span></button>";
         }).join("") + "</div>";
         var hero = '<section class="card hero" data-card="dashboard|Overall health"><div>' + Charts.gauge(d.scores.overall, { label: "Overall health" }) + '</div><div><div class="hero-title">' + esc(v[0]) +
-          '</div><div class="hero-text">' + esc(v[1]) + " " + scanned.length + " of " + UI.AREAS.length + " areas assessed.</div>" +
+          '</div><div class="hero-text">' + esc(v[1]) + " " + scanned.length + " of " + seen9.length + " areas assessed.</div>" +
           '<div class="hero-chips"><span class="pill pill-' + (byImpact.high ? "warning" : "ok") + '">' + (byImpact.high || 0) + " high impact</span>" +
           '<span class="pill pill-info">' + (byImpact.medium || 0) + " medium</span><span class=\"pill pill-info\">" + (byImpact.low || 0) + " low</span></div>" +
           '<div class="hero-meta"><div><b>' + d.open_issues + "</b>open improvements</div><div><b>" + (d.activity || []).length + "</b>actions recorded</div><div><b>" +
           act.schedules.length + "</b>upcoming schedules</div></div></div>" +
           '<div class="hero-actions"><div class="kpi-title" style="margin-bottom:4px">Quick actions</div>' + quick + "</div></section>";
 
-        var tiles = '<div class="tiles">' + UI.AREAS.map(function (a) {
+        var tiles = '<div class="tiles">' + seen9.map(function (a) {
           var score = d.scores[a], tone = score == null ? "none" : UI.tone(score);
           var trend = (d.trends[a] || []).map(function (p) { return p.score; });
           var issues = d.recommendations.filter(function (x) { return x.area === a; });
@@ -203,10 +204,10 @@
           UI.kpi("Free memory", mem.free_gb != null ? Components.num(mem.free_gb) + " <small>GB</small>" : "—", memFree != null ? memFree + "% of " + esc(mem.total_gb) + " GB" : "", UI.toneOf(memFree, 20, 10)) +
           UI.kpi("Uptime", os.uptime_hours != null ? (os.uptime_hours >= 48 ? Components.num(Math.round(os.uptime_hours / 24)) + " <small>days</small>" : Components.num(os.uptime_hours) + " <small>h</small>") : "—",
             s.reboot_pending ? "Restart pending" : "No restart pending", s.reboot_pending || os.uptime_hours >= 168 ? "warning" : "info") +
-          UI.kpi("Recoverable", h.recoverable_bytes != null ? esc(UI.formatBytes(h.recoverable_bytes)) : "—", "Temporary files and caches", "info") +
-          UI.kpi("Pending updates", h.pending_updates != null ? Components.num(h.pending_updates) : "—", h.pending_updates == null ? "Scan Updates & Drivers" : "Windows Update", h.pending_updates ? "warning" : h.pending_updates == null ? "" : "ok") +
-          UI.kpi("Startup programs", h.startup_enabled != null ? Components.num(h.startup_enabled) : (os.startup_items != null ? Components.num(os.startup_items) : "—"),
-            h.security_issues + " security finding(s)", h.startup_enabled > 12 ? "warning" : "info") + "</div>";
+          (!sees("cleanup") ? "" : UI.kpi("Recoverable", h.recoverable_bytes != null ? esc(UI.formatBytes(h.recoverable_bytes)) : "—", "Temporary files and caches", "info")) +
+          (!sees("updates") ? "" : UI.kpi("Pending updates", h.pending_updates != null ? Components.num(h.pending_updates) : "—", h.pending_updates == null ? "Scan Updates & Drivers" : "Windows Update", h.pending_updates ? "warning" : h.pending_updates == null ? "" : "ok")) +
+          (!sees("startup") ? "" : UI.kpi("Startup programs", h.startup_enabled != null ? Components.num(h.startup_enabled) : (os.startup_items != null ? Components.num(os.startup_items) : "—"),
+            h.security_issues == null ? "" : h.security_issues + " security finding(s)", h.startup_enabled > 12 ? "warning" : "info")) + "</div>";
 
         var keyAreas = ["performance", "storage", "security", "updates"].filter(function (a) { return (d.trends[a] || []).length; });
         if (!keyAreas.length) keyAreas = scanned.slice(0, 4);
@@ -224,13 +225,14 @@
           .sort(function (x, y) { return x.value - y.value; }), { format: function (x) { return x + " / 100"; } });
 
         var sec = s.security || {};
-        var health = UI.checklist([
+        // A part of the state that is missing is unknown to this role: its rows are left out, they would read "On" or "0".
+        var health = UI.checklist((s.security ? [
           ["Real-time protection", sec.defender === true ? "ok" : sec.defender === false ? "error" : "skipped", sec.defender === true ? "On" : sec.defender === false ? "Off" : "Unknown"],
-          ["Firewall", sec.firewall_off ? "error" : "ok", sec.firewall_off ? "Off on a profile" : "On"],
+          ["Firewall", sec.firewall_off ? "error" : "ok", sec.firewall_off ? "Off on a profile" : "On"]] : []).concat(s.stability ? [
           ["Unexpected shutdowns (30 days)", st.unexpected_shutdowns ? "warning" : "ok", String(st.unexpected_shutdowns || 0)],
-          ["Hardware errors (WHEA)", st.whea ? "error" : "ok", String(st.whea || 0)],
+          ["Hardware errors (WHEA)", st.whea ? "error" : "ok", String(st.whea || 0)]] : [], [
           ["Pending restart", s.reboot_pending ? "warning" : "ok", s.reboot_pending ? "Yes" : "No"]
-        ]);
+        ]));
         var storageSeries = c.total_gb ? [{ label: "Used", value: Math.round((c.total_gb - c.free_gb) * 10) / 10, color: "#2563EB" }, { label: "Free", value: c.free_gb, color: "#9CC5EA" }] : [];
         var gb = function (x) { return x + " GB"; };
         var storage = storageSeries.length ? '<div class="chart-row">' + Charts.donut(storageSeries, { center: (100 - cFree) + "%", sub: "used on C:", format: gb }) +
@@ -260,7 +262,7 @@
         var freedToday = ranToday.reduce(function (s, x) { return s + (x.bytes_freed || 0); }, 0);
         var todayCard = UI.definition([
           ["Actions run", String(ranToday.length)], ["Failed", failedToday ? '<span class="badge badge-status-error">' + failedToday + "</span>" : "0"],
-          ["Space freed", freedToday ? esc(UI.formatBytes(freedToday)) : "—"], ["Areas scanned today", String(scanned.filter(function (a) { return String(d.scanned[a]).slice(0, 10) === day; }).length) + " of " + UI.AREAS.length],
+          ["Space freed", freedToday ? esc(UI.formatBytes(freedToday)) : "—"], ["Areas scanned today", String(scanned.filter(function (a) { return String(d.scanned[a]).slice(0, 10) === day; }).length) + " of " + seen9.length],
           ["Open improvements", String(d.open_issues)]]);
         var visit = visitState(), doneCount = VISIT.filter(function (v) { return visit.done[v[0]]; }).length;
         var checklist = '<div class="visit-progress"><div class="progress"><div style="width:' + Math.round(100 * doneCount / VISIT.length) + '%"></div></div><span class="muted small">' +
@@ -272,10 +274,10 @@
           '<button class="btn btn-sm btn-primary" type="button" id="notes-save">' + UI.icon("check") + "Save notes</button></div>";
         var hidden = hiddenSections(), show = function (key, html) { return hidden.indexOf(key) >= 0 ? "" : html; };
         var catScores = {};
-        UI.AREAS.forEach(function (a) { catScores[a] = d.scores[a]; });
+        seen9.forEach(function (a) { catScores[a] = d.scores[a]; });
         var now = show("next", '<div id="next-step">' + Clarity.nextCard(d.next) + "</div>") +
           show("boost", '<section class="card boost-card" data-card="dashboard|Boost"><header class="card-head"><h2>' + UI.icon("bolt") + 'Boost</h2><a class="btn btn-sm btn-ghost" href="#/performance">Open Performance</a></header><div class="card-body" id="boost"></div></section>');
-        el.innerHTML = toolbar + pinnedRow + (now ? '<div class="now-row">' + now + "</div>" : "") + "<div data-plus-host></div>" + hero +
+        el.innerHTML = UI.areasNote(d.partial) + toolbar + pinnedRow + (now ? '<div class="now-row">' + now + "</div>" : "") + "<div data-plus-host></div>" + (seen9.length ? hero : "") +
           show("categories", section("dashboard", "All categories", 'Click a category for its page, or go straight to a page · <a href="#" data-guide-open="dashboard">How to use the console</a>') +
             Hubs.overview(catScores)) +
           show("visit", section("check", "This visit", '<a href="#/settings">Customize the dashboard</a>') + '<div class="grid grid-3">' + UI.card("Today on this PC", todayCard) +
@@ -283,7 +285,7 @@
               '<button class="btn btn-sm btn-ghost" type="button" id="visit-reset">Reset</button>') +
             UI.card("Technician notes", notes, '<button class="btn btn-sm btn-ghost" type="button" id="notes-stamp" title="Insert the date and time at the cursor">' + UI.icon("clock") + "Time stamp</button>") + "</div>") +
           show("favorites", pinned) +
-          show("tiles", section("dashboard", "Health by area", scanned.length + " of " + UI.AREAS.length + ' assessed · <a href="#" id="score-help">How scores work</a>') + tiles) +
+          show("tiles", !seen9.length ? "" : section("dashboard", "Health by area", scanned.length + " of " + seen9.length + ' assessed · <a href="#" id="score-help">How scores work</a>') + tiles) +
           show("live", section("performance", "Live system", '<a href="#/performance">Open Performance</a>') + live) +
           show("figures", section("gauge", "Key figures") + kpis) +
           show("insights", section("sparkle", "Insights") +
@@ -291,7 +293,7 @@
               '<a class="btn btn-sm" href="#/recommendations">View all ' + d.open_issues + "</a>") + UI.card("Scores by area", areaScores) + "</div>" +
             '<div class="grid grid-2-1">' + UI.card("Score trend · key areas", trend) + UI.card("Activity · last 22 weeks", heat) + "</div>") +
           show("operations", section("cpu", "System & operations") +
-            '<div class="grid grid-3">' + UI.card("Security & stability", health) + UI.card("Storage", storage) + UI.card("Network latency", network) + "</div>" +
+            '<div class="grid grid-3">' + UI.card("Security & stability", health) + (s.volumes ? UI.card("Storage", storage) : "") + (sees("network") ? UI.card("Network latency", network) : "") + "</div>" +
             '<div class="grid grid-3">' + UI.card("System", info, '<button class="btn btn-sm" type="button" id="copy-info">' + UI.icon("download") + "Copy</button>") + UI.card("Up next", upcoming, '<a class="btn btn-sm" href="#/activity">Activity</a>') +
             UI.card("Recent activity", UI.runsTable(d.runs.slice(0, 6), title), '<a class="btn btn-sm" href="#/history">History</a>', "card-flush") + "</div>");
 
@@ -396,8 +398,8 @@
         });
         el.querySelector("#dash-auto").addEventListener("change", function (e) { Components.store("dashAuto", e.target.checked); });
         el.querySelector("#dash-copy").addEventListener("click", function () {
-          var lines = [(App.state.info ? App.state.info.hostname + " · " : "") + "overall health " + d.scores.overall + "/100 · " + UI.formatDate(new Date().toISOString()), ""];
-          UI.AREAS.forEach(function (a) { if (d.scores[a] != null) lines.push(UI.AREA_LABEL[a] + ": " + d.scores[a] + "/100"); });
+          var lines = [(App.state.info ? App.state.info.hostname + " · " : "") + (d.scores.overall == null ? "" : "overall health " + d.scores.overall + "/100 · ") + UI.formatDate(new Date().toISOString()), ""];
+          seen9.forEach(function (a) { if (d.scores[a] != null) lines.push(UI.AREA_LABEL[a] + ": " + d.scores[a] + "/100"); });
           if (d.recommendations.length) {
             lines.push("", "Top improvements (" + d.open_issues + " open):");
             d.recommendations.slice(0, 8).forEach(function (x) { lines.push("- [" + String(x.impact).toUpperCase() + "] " + x.title + " (" + (UI.AREA_LABEL[x.area] || x.area) + ")"); });
