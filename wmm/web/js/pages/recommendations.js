@@ -91,7 +91,7 @@
           UI.button("Copy checklist", 'id="rec-copy" title="The listed improvements as a Markdown checklist, for a ticket or an email"', "", "copy") +
           UI.button("CSV", 'id="rec-csv" title="Download the listed improvements as CSV"', "", "download") +
           UI.button("Scan all", 'id="rec-scan"', "", "refresh") + UI.button("Apply all safe fixes", 'id="rec-safe"' + (safeIds.length ? "" : " disabled"), "", "bolt") +
-          UI.button("Apply selected", 'id="rec-selected" disabled', "btn-primary", "play")) + kpis +
+          UI.button("Apply selected", 'id="rec-selected" disabled', "btn-primary", "play")) + UI.areasNote(r.partial) + kpis +
           '<div class="grid grid-2-1"><div class="stack">' + UI.card("Filters", bar) + UI.card("Improvements", '<div id="rec-list"></div>', '<span class="muted small" id="rec-count"></span>' +
             '<button type="button" class="btn btn-sm" id="rec-pick-all" title="Tick every one-click fix in the list">Select all fixes</button>') + "</div>" +
           '<div class="stack">' + UI.card("By area", '<div class="chart-row">' + Charts.donut(areaSeries, { center: all.length, sub: "open", empty: "Nothing open" }) + Charts.legend(areaSeries) + "</div>") +

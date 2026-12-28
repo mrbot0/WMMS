@@ -4,17 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional
 
-from ..agent import accounts
 from ..agent.agents import AGENTS, playbook, state, supervisor
 from ..agent.agents.observe import conditions
 from ..agent.agents.roster import TEAM
 from ..agent.agents.rounds import AgentsError, Rounds
+from ..agent.areas import sees
 from .errors import ApiError
-
-
-def sees(utente: Optional[dict]) -> Callable[[str], bool]:
-    """Which areas a user may look at; everything without accounts. The page of the agents tells nothing about the others."""
-    return lambda area: utente is None or accounts.has(utente, f"view.{area}")
 
 
 class AgentAgents:

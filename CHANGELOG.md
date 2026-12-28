@@ -3,6 +3,27 @@
 All notable changes to Windows Maintenance Manager. The console shows the same notes under **What's new**
 (sidebar version, status bar or command palette); they come from `wmm/changelog.py`.
 
+## 2.28.1 — 2026-12-28
+
+**The shared pages show only the areas of your role.**
+
+- **What happened**: with accounts on, a role made by you could be denied `view.<area>` for some areas. The pages of those
+  areas were closed, but Dashboard, History, Recommendations, Reports and other shared answers still told their scores,
+  improvements and runs.
+- **Now** (`wmm/agent/areas.py`): one rule for every shared answer, applied by the agent and not by the page. Scores,
+  improvements, runs and their logs, exports, metrics, goals, changes, Boost, the periodic report on screen, the summary PDF and
+  the numbers of this PC among the PCs follow the role. The log of a run of a hidden area answers 404, as if it were not there;
+  asking for a hidden area answers 403. An API token follows the role of who made it.
+- The overall health is the average of the areas the role sees. The answers carry `partial: true` and the pages say "You see
+  only the areas your role allows."; they no longer say that the whole PC is in order to someone who sees only a part of it.
+- **The roles that come with the console see what they saw before.** The Auditor has no page of an area, but reads the results
+  of all of them; a copy of the Auditor follows the permissions of the copy.
+- Not filtered: the pages of the phone, of the central server and of the other PCs, which use the key of a PC and not a role;
+  approvals and incidents.
+- In Italian too: the pages of the categories (Health, Optimize...), the names in the goals of the Dashboard and some titles of the
+  reports.
+- Tests: `tests/test_v2281.py`, and `tests/e2e/roles_check.js` in the browser with three roles.
+
 ## 2.28.0 — 2026-12-28
 
 **Twenty agents with a name, and you can talk with them.**

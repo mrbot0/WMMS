@@ -20,6 +20,7 @@ from ..agent import (accounts, actions, advisor, apps, appsettings, assistant, b
                      kev, netscan, notify, phone, process_audit, radio, registry, restore, service_audit, shutdown, suspicious, symptoms, trends, undo, updater, upnp, watch)
 import ottimizza_pc as op  # noqa: E402  (after wmm, which puts the suite folder on the path)
 from typing import Any, Optional  # noqa: E402
+from ..agent.areas import See, everything, hidden, sees
 from ..agent.jobs import RunInProgress
 from .errors import ApiError
 
@@ -435,8 +436,9 @@ class AgentFeatures:
 
     # ---------- 2.8: periodic report and assistant ----------
 
-    def digest_view(self) -> dict:
-        return digest.preview(self.data_dir, self.store, self.machine_id, self.hostname)
+    def digest_view(self, see: See = everything) -> dict:
+        """The report as this user may read it; the one that is sent has every area, for the people the administrator chose."""
+        return dict(digest.preview(self.data_dir, self.store, self.machine_id, self.hostname, see), partial=bool(hidden(see)))
 
     def digest_settings(self, corpo: dict) -> dict:
         try:
@@ -487,15 +489,17 @@ class AgentFeatures:
         risultato = (job.get("results") or [{}])[0]
         return {"log": job.get("log", []), "status": risultato.get("status"), "note": risultato.get("note", "")}
 
-    def _assistant_kit(self) -> assistant.Toolkit:
+    def _assistant_kit(self, user=None) -> assistant.Toolkit:
+        see = sees(user)
+
         def riassunto():
-            return dict(self.pc_summary(), problems=[{k: r.get(k) for k in ("title", "area", "risk", "action_id")} for r in self.recommendations()[:20]])
+            return dict(self.pc_summary(see), problems=[{k: r.get(k) for k in ("title", "area", "risk", "action_id")} for r in self.recommendations(self._latest(see))[:20]])
         return assistant.Toolkit(actions.CATALOG, self._assistant_report, riassunto, lambda s: diagnose.diagnose(s),
                                  lambda q: symptoms.search(q, actions.CATALOG, 5))
 
     def assistant_chat(self, corpo: dict, user=None) -> dict:
         def kit():  # the assistant reads only with the tools the signed-in user may run (2.9)
-            k = self._assistant_kit()
+            k = self._assistant_kit(user)
             if user is not None:
                 k.catalog = {i: a for i, a in actions.CATALOG.items() if accounts.can_run(user, a)}
             return k
@@ -636,9 +640,9 @@ class AgentFeatures:
     def fleet(self) -> fleet.Fleet:
         return fleet.for_data_dir(self.data_dir)
 
-    def pc_summary(self) -> dict:
+    def pc_summary(self, see: See = everything) -> dict:
         """What this PC shares: scores, counts and free space; no files, users or settings, nothing that can change it."""
-        ultime = self._latest()
+        ultime = self._latest(see)
         punteggi = {a: (s["score"] if s else None) for a, s in ultime.items()}
         presenti = {a: v for a, v in punteggi.items() if v is not None}
         try:
@@ -698,9 +702,9 @@ class AgentFeatures:
         except fleet.FleetError as errore:
             raise ApiError(409, str(errore)) from None
 
-    def fleet_view(self) -> dict:
+    def fleet_view(self, see: See = everything) -> dict:
         condivisione = dict(self.fleet.share(), running=getattr(self, "_fleet_server", None) is not None)
-        return {"share": condivisione, "this_pc": self.pc_summary(), "pcs": self.fleet.gather()}
+        return {"share": condivisione, "this_pc": self.pc_summary(see), "pcs": self.fleet.gather()}
 
     def fleet_share(self, corpo: dict) -> dict:
         self._guard_changes()

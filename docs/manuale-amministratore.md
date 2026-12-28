@@ -53,13 +53,15 @@ Gli account sono spenti di default: chi apre la console sul PC la usa senza acce
 | Tecnico | Tutte le pagine e gli strumenti, pianificazioni, script, registro e altri PC; niente utenti, ruoli o criteri. |
 | Operatore | Scansioni, report e correzioni sicure nelle pagine delle aree. |
 | Visualizzatore | Vede lo stato del PC e i report; esegue solo report in sola lettura. |
-| Revisore | Cronologia, report, utenti e registro di controllo, in sola lettura. |
+| Revisore | Cronologia, report, utenti e registro di controllo, in sola lettura. Non apre le pagine delle aree, ma legge i risultati di tutte. |
 
 Nella pagina **Utenti e ruoli** si creano ruoli nuovi, anche copiando un ruolo esistente, e si sceglie permesso per permesso:
 
 - cosa il ruolo **vede** (`view.<pagina>`);
 - cosa **esegue** (`run.<area>.<rischio>`: report, sicuro, moderato o alto per ogni area);
 - cosa **gestisce** (per esempio `users.manage`, `central.manage`, `approvals.decide`).
+
+Dashboard, Cronologia, Consigli, Report e le altre pagine comuni mostrano solo le aree che il ruolo vede (`view.<area>`): punteggi, miglioramenti, esecuzioni con i loro registri ed esportazioni delle altre non arrivano al browser, e la pagina avvisa "Vedi solo le aree che il tuo ruolo permette." La salute generale è la media delle aree visibili. I ruoli predefiniti vedono tutto quello che vedevano prima; una **copia** del Revisore, invece, segue i permessi della copia: se deve leggere un'area, aggiungi `view.<area>`. Vale anche per i token API, che seguono il ruolo di chi li ha creati. Il telefono, il server centrale e gli altri PC usano la chiave del PC e non un ruolo: lì questa regola non si applica.
 
 Nessuno può dare a un ruolo permessi che non ha lui stesso.
 

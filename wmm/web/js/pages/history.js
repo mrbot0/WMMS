@@ -42,6 +42,8 @@
       // #/history?area=cleanup opens the runs of one area (area pages link here).
       var fromUrl = /[?&]area=(\w+)/.exec(location.hash);
       if (fromUrl && UI.AREAS.indexOf(fromUrl[1]) >= 0) filters.area = fromUrl[1];
+      if (filters.area && !App.state.areas) return App.refreshScores().then(function () { App.state.areas = App.areas(); return self.render(el, App); });
+      if (App.areas().indexOf(filters.area) < 0) filters.area = "";  // 2.28.1: a link to an area this role does not see
       return API.get("/history?limit=5000" + (filters.area ? "&area=" + filters.area : "")).then(function (h) {
         var midnight = new Date(); midnight.setHours(0, 0, 0, 0);
         var since = filters.days === "today" ? midnight.getTime() : filters.days ? Date.now() - Number(filters.days) * 86400e3 : 0;
@@ -58,7 +60,7 @@
         var title = function (id) { var a = App.action(id); return a ? a.title : id; };
         var freed = runs.reduce(function (a, r) { return a + (r.bytes_freed || 0); }, 0);
         var ok = runs.filter(function (r) { return r.status === "ok" || r.status === "preview"; }).length;
-        var areas = filters.area ? [filters.area] : UI.AREAS;
+        var seen = UI.areasOf(h.trends), areas = filters.area ? [filters.area] : seen;  // 2.28.1: only the areas of this role
         App.setSubtitle("Every scan and action recorded on this device");
 
         var kpis = '<div class="grid grid-4">' +
@@ -103,8 +105,8 @@
 
         el.innerHTML = UI.pageHeader("History", "Retained locally in dati\\wmm.db",
           '<button type="button" class="btn" data-api-download="/export/' + esc(filters.area || "all") + '.csv">' + UI.icon("download") + "Export CSV</button>" +
-          '<button type="button" class="btn" data-api-download="/export/' + esc(filters.area || "all") + '.json">' + UI.icon("download") + "Export JSON</button>") +
-          '<div class="grid">' + UI.card("Filters", '<div class="filters"><label>Area<select data-filter="area"><option value="">All areas</option>' + UI.AREAS.map(function (a) {
+          '<button type="button" class="btn" data-api-download="/export/' + esc(filters.area || "all") + '.json">' + UI.icon("download") + "Export JSON</button>") + UI.areasNote(h.partial) +
+          '<div class="grid">' + UI.card("Filters", '<div class="filters"><label>Area<select data-filter="area"><option value="">All areas</option>' + seen.map(function (a) {
             return '<option value="' + a + '"' + (filters.area === a ? " selected" : "") + ">" + esc(UI.AREA_LABEL[a]) + "</option>";
           }).join("") + '</select></label><label>Period<select data-filter="days">' + [["today", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["", "All time"]].map(function (o) {
             return '<option value="' + o[0] + '"' + (filters.days === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
@@ -129,7 +131,7 @@
           if (!box) return;
           var a = new Date(el.querySelector("#cmp-a").value + "T23:59:59").getTime(), b = new Date(el.querySelector("#cmp-b").value + "T23:59:59").getTime();
           var between = h.runs.filter(function (r) { var t = new Date(r.started).getTime(); return t > a && t <= b; });
-          box.innerHTML = UI.table([{ title: "Area" }, { title: "Before", cls: "num" }, { title: "After", cls: "num" }, { title: "Change", cls: "num" }], UI.AREAS.map(function (area) {
+          box.innerHTML = UI.table([{ title: "Area" }, { title: "Before", cls: "num" }, { title: "After", cls: "num" }, { title: "Change", cls: "num" }], seen.map(function (area) {
             var x = scoreAt(h.trends[area], a), y = scoreAt(h.trends[area], b);
             var delta = x != null && y != null ? y - x : null;
             return [esc(UI.AREA_LABEL[area]), x == null ? "—" : x, y == null ? "—" : y,

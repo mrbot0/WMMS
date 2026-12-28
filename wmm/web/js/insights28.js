@@ -306,7 +306,7 @@
   function digest(box) {
     if (!box) return;
     function draw(d) {
-      box.innerHTML = '<p class="muted" style="margin-top:0">A summary of the period since the last report (at most a month), sent with the channels above. ' +
+      box.innerHTML = UI.areasNote(d.partial, "The report that is sent speaks of every area.") + '<p class="muted" style="margin-top:0">A summary of the period since the last report (at most a month), sent with the channels above. ' +
         'Schedule "Periodic report" every week or month.</p>' +
         '<div class="form"><label>Language of the report<select id="digest-lang"><option value="it"' + (d.lang === "it" ? " selected" : "") + '>Italiano</option>' +
         '<option value="en"' + (d.lang === "en" ? " selected" : "") + ">English</option></select></label></div>" +

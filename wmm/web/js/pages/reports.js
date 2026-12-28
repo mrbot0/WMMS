@@ -3,7 +3,6 @@
   "use strict";
   window.Pages = window.Pages || {};
   var esc = UI.esc;
-  var SCOPES = ["visit", "full", "dashboard"].concat(UI.AREAS);
   /* Sentences technicians write in almost every report: one click adds them to the notes. */
   var PHRASES = [
     ["Cleanup done", "Temporary files, caches and old logs were removed to free disk space."],
@@ -26,11 +25,14 @@
   window.Pages.reports = {
     title: "Reports",
     render: function (el, App) {
+      var self = this;
+      if (!App.state.areas) return App.refreshScores().then(function () { App.state.areas = App.areas(); return self.render(el, App); });
+      var scopes = ["visit", "full", "dashboard"].concat(App.areas());  // 2.28.1: only the areas of this role
       App.setSubtitle("Customer-ready reports with charts, exportable as HTML, PDF, CSV and JSON");
-      el.innerHTML = UI.pageHeader("Reports", "Reports are generated from the latest scans and the history of this device", "") +
+      el.innerHTML = UI.pageHeader("Reports", "Reports are generated from the latest scans and the history of this device", "") + UI.areasNote(App.areas().length < UI.AREAS.length) +
         '<div class="grid grid-1-2"><div>' + UI.card("Report options",
           '<form class="form" id="report-form" onsubmit="return false">' +
-          '<label>Report<select name="scope">' + SCOPES.map(function (s) {
+          '<label>Report<select name="scope">' + scopes.map(function (s) {
             return '<option value="' + s + '">' + esc(Report.SCOPE_LABEL[s]) + (s === "full" ? " (all areas)" : s === "visit" ? " (what this visit changed)" : "") + "</option>";
           }).join("") + "</select></label>" +
           '<label data-since-row>Changes since<input type="datetime-local" name="since" value="' + esc(startOfToday()) + '"></label>' +

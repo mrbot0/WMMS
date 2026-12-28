@@ -64,13 +64,15 @@
     return i >= 0 ? ' style="color:' + Charts.PALETTE[i % Charts.PALETTE.length] + '"' : "";
   }
 
-  /* The category grid of the dashboard: every category with its child pages. */
+  /* The category grid of the dashboard: every category with its child pages. 2.28.1: `scores` has a key for each area the role
+     sees; the pages of the others are left out, and so is a category with nothing else in it. */
   function overview(scores) {
     return '<div class="hub-grid">' + CATEGORIES.map(function (c) {
-      var avg = average(c, scores);
+      var avg = average(c, scores), pages = c.pages.filter(function (p) { return !isArea(p[0]) || p[0] in scores; });
+      if (!pages.length) return "";
       return '<section class="card hub-card"><a class="hub-card-head" href="#/cat-' + c.id + '"><span class="hub-icon">' + UI.icon(c.icon) + "</span>" +
         '<span class="grow"><strong>' + esc(c.title) + '</strong><span class="cell-sub">' + esc(c.text) + "</span></span>" + (avg != null ? scoreChip(avg) : "") +
-        UI.icon("chevron") + '</a><ul class="hub-links">' + c.pages.map(function (p) {
+        UI.icon("chevron") + '</a><ul class="hub-links">' + pages.map(function (p) {
           return '<li><a href="#/' + p[0] + '"><span class="hub-link-icon"' + iconColor(p[0]) + ">" + UI.icon(p[0]) + "</span>" + esc(p[1]) +
             (isArea(p[0]) ? scoreChip(scores[p[0]]) : "") + "</a></li>";
         }).join("") + "</ul></section>";
@@ -83,11 +85,12 @@
       title: c.title,
       hub: true,
       render: function (el, App) {
-        App.setSubtitle(c.pages.length + " pages");
         // Scores are loaded here too: right after a reload the hub can render before the shell has them.
         return Promise.all([API.get("/recommendations").catch(function () { return { items: [] }; }), App.refreshScores()]).then(function (all) {
           var r = all[0];
-          var scores = App.state.scores || {}, areas = c.pages.map(function (p) { return p[0]; }).filter(isArea);
+          var seen = App.areas(), pages = c.pages.filter(function (p) { return !isArea(p[0]) || seen.indexOf(p[0]) >= 0; });  // 2.28.1: only the areas of this role
+          var scores = App.state.scores || {}, areas = pages.map(function (p) { return p[0]; }).filter(isArea);
+          App.setSubtitle(pages.length + " pages");
           var recs = r.items.filter(function (x) { return areas.indexOf(x.area) >= 0; });
           var avg = average(c, scores), high = recs.filter(function (x) { return x.impact === "high"; }).length;
           var tools = Object.keys(App.state.actions).filter(function (id) { return areas.indexOf(App.state.actions[id].area) >= 0; }).length;
@@ -98,13 +101,13 @@
             UI.kpi("Open improvements", Components.num(recs.length), high + " high impact", recs.length ? (high ? "error" : "warning") : "ok") +
             UI.kpi("Tools", Components.num(tools), "Fixes and reports in these areas", "info") +
             UI.kpi("Oldest scan", esc(oldest ? UI.relative(oldest) : "never"), "Scan again for fresh data", "info") + "</div>" : "";
-          el.innerHTML = '<section class="card hub-hero"><span class="hub-icon hub-icon-lg">' + UI.icon(c.icon) + '</span><div class="grow"><h2>' + esc(c.title) + "</h2><p>" + esc(c.text) + "</p></div>" +
+          el.innerHTML = UI.areasNote(pages.length < c.pages.length) + '<section class="card hub-hero"><span class="hub-icon hub-icon-lg">' + UI.icon(c.icon) + '</span><div class="grow"><h2>' + esc(c.title) + "</h2><p>" + esc(c.text) + "</p></div>" +
             (areas.length ? '<div class="hub-hero-actions">' + UI.button("Scan these areas", 'id="hub-scan"', "", "refresh") +
               (weakest ? '<a class="btn" href="#/' + weakest + '" title="The page with the lowest score in this category">' + UI.icon(weakest) + "Weakest: " + esc(App.pageTitle(weakest)) + "</a>" : "") +
               UI.button("Copy summary", 'id="hub-copy" title="Scores and open improvements of this category, as text"', "", "copy") +
               (recs.some(function (x) { return x.action_id && x.risk === "safe"; }) ? UI.button("Apply safe fixes", 'id="hub-safe"', "btn-primary", "bolt") : "") + "</div>" : "") +
-            "</section>" + kpis + '<div class="section-title">' + UI.icon(c.icon) + 'Pages in this category<span class="extra">' + c.pages.length + "</span></div>" +
-            '<div class="hub-pages">' + c.pages.map(function (p) {
+            "</section>" + kpis + '<div class="section-title">' + UI.icon(c.icon) + 'Pages in this category<span class="extra">' + pages.length + "</span></div>" +
+            '<div class="hub-pages">' + pages.map(function (p) {
               var page = p[0], sub = isArea(page) ? (App.state.scanned[page] ? "Scanned " + UI.relative(App.state.scanned[page]) : "Not scanned yet") : "";
               var n = recs.filter(function (x) { return x.area === page; }).length;
               return '<a class="card hub-page" href="#/' + page + '"><span class="hub-page-icon"' + iconColor(page) + ">" + UI.icon(page) + "</span>" +

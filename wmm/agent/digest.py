@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from ottimizza_pc import Esito, Stato
 
@@ -73,16 +73,17 @@ def _since(dati: dict, adesso: datetime) -> datetime:
     return max(inizio, adesso - timedelta(days=MAX_DAYS))
 
 
-def collect(data_dir: Path, store=None, machine_id: Optional[str] = None, now: Optional[datetime] = None, events=None) -> dict:
-    """Everything the report says, as data (the page shows the same preview the message carries)."""
-    from . import actions, advisor, crashes, drift, trends, watch
+def collect(data_dir: Path, store=None, machine_id: Optional[str] = None, now: Optional[datetime] = None, events=None,
+            see: Callable[[str], bool] = lambda area: True) -> dict:
+    """Everything the report says, as data (the page shows the same preview the message carries); `see`: the areas its reader may know about."""
+    from . import actions, advisor, areas, crashes, drift, trends, watch
     adesso = now or datetime.now()
     inizio = _since(settings(data_dir), adesso)
     da = inizio.isoformat(timespec="seconds")
     punteggi, variazioni, liberi = {}, {}, None
     corse: List[dict] = []
     if store is not None and machine_id:
-        for area in actions.AREAS:
+        for area in filter(see, actions.AREAS):
             serie = store.trend(machine_id, area, limit=200)
             if serie:
                 punteggi[area] = serie[-1]["score"]
@@ -92,7 +93,7 @@ def collect(data_dir: Path, store=None, machine_id: Optional[str] = None, now: O
         volumi = ((sistema or {}).get("data") or {}).get("volumes") or []
         c = next((v for v in volumi if v.get("letter") == "C"), None)
         liberi = c.get("free_gb") if c else None
-        corse = [r for r in store.runs(machine_id, limit=2000) if (r.get("started") or "") >= da]
+        corse = [r for r in store.runs(machine_id, limit=2000, without=areas.hidden(see)) if (r.get("started") or "") >= da]
     verifiche = [r.get("verify") for r in corse if isinstance(r.get("verify"), dict)]
     conn = watch.connection_history(data_dir)
     cadute = [o for o in conn["outages"] if o["from"] >= da]
@@ -120,10 +121,12 @@ def collect(data_dir: Path, store=None, machine_id: Optional[str] = None, now: O
                  "fixed": sum(1 for v in verifiche if v.get("verdict") in ("fixed", "applied", "freed")),
                  "not_fixed": sum(1 for v in verifiche if v.get("verdict") in ("not_fixed", "worse", "nothing_freed")),
                  "failed": [{"action_id": r["action_id"], "note": (r.get("note") or "")[:120]} for r in corse if r["status"] == "error"][:10]},
-        "outages": [{"from": o["from"], "until": o["until"], "cause": o["cause"]} for o in cadute][:20],
-        "drift": sum(h.get("total", 0) for h in cambi), "bsod": len(blu),
-        "signals": [s for s in segni.get("signals", []) if s.get("growing")], "forecasts": segni.get("forecasts", []),
-        "alerts": avvisi, "disks": [{"name": d.get("name"), "wear": d.get("wear"), "worn_out": d.get("worn_out")} for d in tendenze.get("disks", [])],
+        "outages": [{"from": o["from"], "until": o["until"], "cause": o["cause"]} for o in cadute][:20] if see("network") else None,
+        # None and not zero: the reader does not see that area. The signs of a failure are of System Integrity, the wear of the disks also of Storage.
+        "drift": sum(h.get("total", 0) for h in cambi) if see("security") else None, "bsod": len(blu) if see("integrity") else None,
+        "signals": [s for s in segni.get("signals", []) if s.get("growing") and see("integrity")], "forecasts": segni.get("forecasts", []) if see("integrity") else [],
+        "alerts": avvisi, "disks": [{"name": d.get("name"), "wear": d.get("wear"), "worn_out": d.get("worn_out")} for d in tendenze.get("disks", [])
+                                      if see("storage") or see("integrity")],
     }
 
 
@@ -148,9 +151,9 @@ def render(dati: dict, lang: str, host: str, titles=None) -> tuple:
             righe.append(f"  {t['failed_list']}: {nome}" + (f" — {f['note']}" if f["note"] else ""))
     else:
         righe.append(t["no_runs"])
-    righe.append(f"{t['outages']}: " + (str(len(dati["outages"])) if dati["outages"] else t["no_outages"]))
-    righe.append(f"{t['drift']}: {dati['drift']}")
-    righe.append(f"{t['bsod']}: {dati['bsod']}")
+    if dati["outages"] is not None:
+        righe.append(f"{t['outages']}: " + (str(len(dati["outages"])) if dati["outages"] else t["no_outages"]))
+    righe += [f"{t[k]}: {dati[k]}" for k in ("drift", "bsod") if dati[k] is not None]
     if dati["signals"]:
         righe.append(f"{t['signals']}: " + ", ".join(s["title_it" if lang == "it" else "title"] for s in dati["signals"]))
     for p in dati["forecasts"]:
@@ -174,11 +177,11 @@ def send(data_dir: Path, store=None, machine_id: Optional[str] = None, host: str
     return {"title": titolo, "text": testo, "channels": esiti, "sent": any(v == "ok" for v in esiti.values())}
 
 
-def preview(data_dir: Path, store=None, machine_id: Optional[str] = None, host: str = "") -> dict:
+def preview(data_dir: Path, store=None, machine_id: Optional[str] = None, host: str = "", see: Callable[[str], bool] = lambda area: True) -> dict:
     from . import actions
     import socket
     impostazioni = settings(data_dir)
-    dati = collect(data_dir, store, machine_id)
+    dati = collect(data_dir, store, machine_id, see=see)
     titolo, testo = render(dati, impostazioni["lang"], host or socket.gethostname(), {a: x.title for a, x in actions.CATALOG.items()})
     return dict(impostazioni, title=titolo, text=testo, data=dati,
                 channels=notify.Notifier.channels(notify.for_data_dir(data_dir)._read()))

@@ -11,7 +11,7 @@ import os
 import shutil
 import winreg
 from ctypes import wintypes
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from . import inventory
 
@@ -193,6 +193,17 @@ def items(s: dict, processi: Optional[dict], servizi: Optional[dict], recuperabi
                       "With no page file, or one too small, programs crash or freeze when memory fills up. Applies after a restart.",
                       ["storage.pagefile_auto"] if stato == "improve" else []))
     return voci
+
+
+# The area each check is about, the one of its tool (2.28.1): who does not see an area is not told of its checks.
+AREA = {"processes": "performance", "services": "services", "startup": "startup", "space": "cleanup", "trim": "storage", "power": "performance", "games": "performance",
+        "edge": "startup", "uploads": "updates", "pagefile": "storage"}
+
+
+def for_areas(dati: dict, see: Callable[[str], bool]) -> dict:
+    """An analysis with only the checks and the figures of the areas a user sees."""
+    nascosti = {k for k in ("processes", "startup") if not see(AREA[k])}
+    return dict(dati, items=[v for v in dati["items"] if see(AREA[v["id"]])], metrics={k: None if k in nascosti else v for k, v in dati["metrics"].items()})
 
 
 def analyze(processi: Optional[dict], servizi: Optional[dict], recuperabili: Optional[int], stato: Optional[dict] = None) -> dict:

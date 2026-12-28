@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 A4 = (595, 842)
 MARGIN = 50
@@ -141,10 +141,12 @@ def build(dati: dict, lang: str = "it") -> bytes:
         pdf.y -= 15
     pdf.y -= 10
     r = dati["runs"]
-    for titolo, righe in ((t["work"], [f"{r['total']} {t['runs']} · {r['fixed']} {t['fixed']} · {r['not_fixed']} {t['not_fixed']} · {r['failed']} {t['failed']}"]),
-                          (t["incidents"], [f"{dati['incidents']['open']} {t['open']} · {dati['incidents']['closed']} {t['closed']}"]),
-                          (t["updates"], [f"{dati['updates']['pending']} {t['pending']} · {dati['updates']['critical']} {t['critical']}" +
-                                          (f" · {t['last']} {dati['updates']['days']} {t['days']}" if dati['updates'].get('days') is not None else "")])):
+    capitoli = [(t["work"], [f"{r['total']} {t['runs']} · {r['fixed']} {t['fixed']} · {r['not_fixed']} {t['not_fixed']} · {r['failed']} {t['failed']}"]),
+                (t["incidents"], [f"{dati['incidents']['open']} {t['open']} · {dati['incidents']['closed']} {t['closed']}"])]
+    u = dati["updates"]
+    if u:  # nothing when the reader does not see that area
+        capitoli.append((t["updates"], [f"{u['pending']} {t['pending']} · {u['critical']} {t['critical']}" + (f" · {t['last']} {u['days']} {t['days']}" if u.get("days") is not None else "")]))
+    for titolo, righe in capitoli:
         pdf.need(40)
         pdf.text(MARGIN, pdf.y, titolo, 13, True)
         pdf.y -= 17
@@ -168,9 +170,10 @@ def build(dati: dict, lang: str = "it") -> bytes:
     return pdf.bytes()
 
 
-def collect(data_dir: Path, store=None, machine_id: str = "", central_server=None, org: str = "", lang: str = "it", days: int = 30) -> dict:
-    """The figures of the report: the central server's PCs when there are any, else this PC."""
-    from . import actions, advisor, digest, incidents
+def collect(data_dir: Path, store=None, machine_id: str = "", central_server=None, org: str = "", lang: str = "it", days: int = 30,
+            see: Callable[[str], bool] = lambda area: True) -> dict:
+    """The figures of the report: the central server's PCs when there are any, else this PC; `see`: the areas of this PC its reader may know about."""
+    from . import actions, advisor, areas, digest, incidents
     nomi = {**digest.AREA_NAMES.get(lang, digest.AREA_NAMES["en"])}
     adesso = datetime.now()
     inizio = adesso - timedelta(days=days)
@@ -191,13 +194,13 @@ def collect(data_dir: Path, store=None, machine_id: str = "", central_server=Non
                 "weak": sum(1 for a in agenti if (a["overall"] or 100) < 60), "compliance": round(sum(conf) / len(conf), 1) if conf else None,
                 "areas": [(nomi.get(k, k), round(sum(v) / len(v))) for k, v in sorted(aree.items())], "risks": rischi[:20], "warranty": garanzie[:20]}
     else:
-        dati = digest.collect(data_dir, store, machine_id, now=adesso, events={"bsod": [], "warning": {"signals": [], "forecasts": []}})
+        dati = digest.collect(data_dir, store, machine_id, now=adesso, events={"bsod": [], "warning": {"signals": [], "forecasts": []}}, see=see)
         from . import baselines
-        conf = baselines.last_summary(data_dir).get("percent")
+        conf = baselines.last_summary(data_dir).get("percent") if see("security") else None
         base = {"pcs": 1, "online": 1, "overall": dati["overall"], "weak": 1 if (dati["overall"] or 100) < 60 else 0, "compliance": conf,
-                "areas": [(nomi.get(k, k), dati["scores"].get(k)) for k in actions.AREAS], "risks": [], "warranty": []}
+                "areas": [(nomi.get(k, k), dati["scores"].get(k)) for k in filter(see, actions.AREAS)], "risks": [], "warranty": []}
         base["risks"] = [f"{nomi.get(k, k)}: {v}/100" for k, v in dati["scores"].items() if v is not None and v < 60]
-    corse = [r for r in (store.runs(machine_id, limit=5000) if store is not None else []) if (r.get("started") or "") >= inizio.isoformat()]
+    corse = [r for r in (store.runs(machine_id, limit=5000, without=areas.hidden(see)) if store is not None else []) if (r.get("started") or "") >= inizio.isoformat()]
     verdetti = [r.get("verify") for r in corse if isinstance(r.get("verify"), dict)]
     inc = incidents.listing(data_dir)
     inc = [i for i in inc if i["at"] >= inizio.isoformat()]
@@ -211,5 +214,5 @@ def collect(data_dir: Path, store=None, machine_id: str = "", central_server=Non
                       "not_fixed": sum(1 for v in verdetti if v.get("verdict") in ("not_fixed", "worse", "nothing_freed")),
                       "failed": sum(1 for r in corse if r["status"] == "error")},
                 incidents={"open": sum(1 for i in inc if i["status"] != "closed"), "closed": sum(1 for i in inc if i["status"] == "closed")},
-                updates={"pending": len(u.get("pending", [])), "critical": u.get("critical", 0), "days": u.get("days_since_last")},
+                updates={"pending": len(u.get("pending", [])), "critical": u.get("critical", 0), "days": u.get("days_since_last")} if agenti or see("updates") else None,
                 overall_check=advisor.overall_score({}) if False else None)

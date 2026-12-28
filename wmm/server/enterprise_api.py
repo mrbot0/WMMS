@@ -19,6 +19,7 @@ import wmm
 
 from ..agent import (accounts, appsettings, baselines, canary, central, centralmove, deploy, governance, incidents, pdfreport, scheduler, securestore, service, sso,
                      tickets, tlsutil, updatepolicy)
+from ..agent.areas import sees
 from .errors import ApiError
 
 
@@ -615,7 +616,7 @@ class HandlerEnterprise:
         ambito = self._scope
         srv = _ScopedServer(self._srv, ambito) if self._srv.agents(scope=ambito) else None  # only the clients this user sees (2.11)
         dati = pdfreport.collect(self.agent.data_dir, self.agent.store, self.agent.machine_id, srv, appsettings.load(self.agent.data_dir)["org_name"],
-                                 lingua, giorni)
+                                 lingua, giorni, see=sees(self.user))
         self._send(200, pdfreport.build(dati, lingua), "application/pdf", {"Content-Disposition": 'attachment; filename="wmm-executive-report.pdf"'})
 
 

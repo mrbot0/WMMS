@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "2.28.1",
+        "date": "2026-12-28",
+        "title": "The shared pages show only the areas of your role",
+        "highlights": [
+            "With accounts on, a role made by you that does not see some areas no longer reads about them in Dashboard, History, Recommendations, Reports and the other shared pages",
+            "Those pages say it: You see only the areas your role allows. The roles that come with the console see what they saw before",
+        ],
+        "changes": [
+            "The agent decides it, not the page: scores, improvements, runs with their logs, exports, goals, Boost, the summary PDF and the periodic report on screen follow the role",
+            "The overall health of such a role is the average of the areas it sees, and a page never says that the whole PC is in order to someone who sees only a part of it",
+            "The pages of the categories, like Health and Optimize, and some titles of the reports are in Italian too",
+        ],
+    },
+    {
         "version": "2.28.0",
         "date": "2026-12-28",
         "title": "Twenty agents with a name, and you can talk with them",

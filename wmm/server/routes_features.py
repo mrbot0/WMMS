@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from ..agent import actions
+from ..agent import actions, boost
+from ..agent.areas import sees
 from . import permissions
 from .errors import ApiError
 
@@ -47,7 +48,7 @@ class HandlerFeatures:
         self._json(200, self.agent.suspicious_settings(self._body()))
 
     def digest_get(self, query):
-        self._json(200, self.agent.digest_view())
+        self._json(200, self.agent.digest_view(sees(self.user)))
 
     def digest_put(self, query):
         self._json(200, self.agent.digest_settings(self._body()))
@@ -203,10 +204,10 @@ class HandlerFeatures:
         self._json(200, self.agent.processes_audit_end(self._body()))
 
     def boost_get(self, query):
-        self._json(200, self.agent.boost(query.get("fresh") == "1"))
+        self._json(200, boost.for_areas(self.agent.boost(query.get("fresh") == "1"), sees(self.user)))
 
     def fleet_get(self, query):
-        self._json(200, self.agent.fleet_view())
+        self._json(200, self.agent.fleet_view(sees(self.user)))
 
     def fleet_share_put(self, query):
         self._json(200, self.agent.fleet_share(self._body()))
